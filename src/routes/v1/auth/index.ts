@@ -8,6 +8,8 @@ import {
 import { validateInput } from "middlewares/validateInput";
 import { emailLogin, emailSignUp, googleAuth, refreshToken } from "controllers";
 import { asyncWrapper } from "utils/helpers";
+import { validateJwtToken } from "middlewares";
+import { IRequest } from "utils/types";
 
 const router = Router();
 
@@ -44,11 +46,11 @@ router.post(
   }),
 );
 
-router.post(
+router.get(
   "/refresh-token",
-  validateInput(refreshTokenSchema),
-  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    const { userId } = req.body;
+  validateJwtToken(true),
+  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
+    const userId = req.userId as string
 
     const result = await refreshToken(userId);
     res.json(result);

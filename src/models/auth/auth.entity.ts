@@ -1,5 +1,4 @@
 import {
-    Auth,
   BaseEntity,
   Column,
   CreateDateColumn,
@@ -23,9 +22,6 @@ export class AuthEntity extends BaseEntity {
   @Column("varchar", { name: "user_id" })
   userId: string;
 
-  @Column("varchar", { name: "refresh_token", nullable: true })
-  refreshToken: string;
-
   @Column("varchar", { name: "last_login_option", nullable: true })
   lastLoginOption: LoginOption;
 
@@ -37,7 +33,7 @@ export class AuthEntity extends BaseEntity {
 
   static async getAuthByParams(
     params: FindOptionsWhere<AuthEntity>,
-  ): Promise<AuthEntity> {
+  ): Promise<AuthEntity | null> {
     return this.getRepository().findOne({ where: params });
   }
 
@@ -48,7 +44,7 @@ export class AuthEntity extends BaseEntity {
   static async updateAuth(
     criteria: FindOptionsWhere<AuthEntity>,
     data: Partial<AuthEntity>,
-  ): Promise<AuthEntity> {
+  ): Promise<AuthEntity | null> {
     await this.getRepository().update(criteria, data);
     const auth = await this.getAuthByParams(criteria);
 

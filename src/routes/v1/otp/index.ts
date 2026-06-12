@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { validateInput } from "middlewares/validateInput";
 import { resendOtpSchema, verifyOtpSchema } from "./validation.otp";
-import { resendOtp, verifyOtp } from "controllers";
+import { resendOtp, verifyAuthOtp } from "controllers";
 import { asyncWrapper } from "utils/helpers";
 
 const router = Router();
@@ -9,25 +9,19 @@ const router = Router();
 router.post(
   "/resend",
   validateInput(resendOtpSchema),
-  async (req, res, next) => {
-    try {
-      const { email, type } = req.body;
-      const result = await resendOtp(email, type);
-
-      res.json(result);
-    } catch (error) {
-      next(error);
-    }
-  },
+  asyncWrapper(async (req: Request, res: Response) => {
+    const { email } = req.body;
+    const result = await resendOtp(email);
+    res.json(result);
+  }),
 );
 
 router.post(
-  "/verify",
+  "/auth/verify",
   validateInput(verifyOtpSchema),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    const { email, code, type } = req.body;
-    const result = await verifyOtp(email, code, type);
-
+    const { email, code } = req.body;
+    const result = await verifyAuthOtp(email, code);
     res.json(result);
   }),
 );

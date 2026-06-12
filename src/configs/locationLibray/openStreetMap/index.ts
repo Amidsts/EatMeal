@@ -8,7 +8,7 @@ export const formatLocationFromCoords = async (lat: string, lng) => {
   const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1`;
 
   const res = await axiosApi(url, "get", {
-    headers: { "User-Agent": "GetAMeal/1.0 (getameal@gmail.com)" },
+    headers: { "User-Agent": "eatMeal/1.0 (eatMeal@gmail.com)" },
   });
   logger.info("location response from OpenStreetMap", { res });
 

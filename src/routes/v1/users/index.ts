@@ -47,7 +47,7 @@ router.post(
   }),
 );
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken(false), requireAuth);
 
 router.get(
   "/me",
@@ -90,7 +90,6 @@ router.post(
     }
 
     const { userId } = req;
-    console.log("public id: ", String(req.query.publicId));
     const result = await uploadProfilePicture({
       file: req.file,
       userId,

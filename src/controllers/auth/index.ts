@@ -1,19 +1,16 @@
-import { InternalError, RouteError } from "configs/errors";
+import { RouteError } from "configs/errors";
 import createLogger, { ModuleType } from "utils/logger";
 import { UserEntity } from "models/users/users.entity";
 import { createOtp } from "controllers/otp";
-import { OtpType } from "controllers/otp/types_otp";
 import { verifyGoogleToken } from "configs/googleAuthLibrary";
 import { generateToken } from "./util_auth";
 import { AuthEntity, LoginOption } from "models/auth/auth.entity";
-import appConfig from "configs";
-import { IToken } from "utils/types";
-import jwt from "jsonwebtoken";
+import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { getUser, prepareLoginToken } from "utils";
 import { sendOtpEmail } from "configs/mailgun/emailTemplates";
+import { v4 as uuidv4 } from 'uuid'
 
 const logger = createLogger(ModuleType.Controller, "AUTH");
-const { jwtRefreshTokenExpiresIn, jwtRefreshTokenSecret } = appConfig;
 
 export async function emailSignUp(email: string) {
   logger.info("email signup request", { email });
@@ -33,7 +30,7 @@ export async function emailSignUp(email: string) {
     }
   }
 
-  const otp = await createOtp(email, OtpType.AUTH);
+  const otp = await createOtp(email);
   await sendOtpEmail(email, otp.code);
 
   logger.info("otp sent to email", { email, otp });
@@ -46,14 +43,15 @@ export async function emailLogin(email: string) {
 
   if (!user) {
     const error = new RouteError("Account does not exist");
-    logger.info("email login failed", { email, error });
+    logger.info("Account does not exist", { email, error });
 
     throw error;
   }
 
-  const otp = await createOtp(email, OtpType.AUTH);
+  const otp = await createOtp(email);
   await sendOtpEmail(email, otp.code);
 
+  //TODO: remove otp from logs
   logger.info("otp sent to email", { email, otp });
   return { message: "OTP code has been sent to your email" };
 }
@@ -65,21 +63,17 @@ export async function googleAuth({ googleToken }: { googleToken: string }) {
   logger.info("email signup request", { email });
 
   let user = await UserEntity.findByParams({ email });
-  let userAuth: AuthEntity;
   if (!user) {
     logger.info("creating new user...", { email });
     user = await UserEntity.createUser({ email });
-    userAuth = await AuthEntity.createAuth({ userId: user.id });
+    await AuthEntity.createAuth({ userId: user.id });
   }
 
-  let response;
-  response.user = user;
-
-  if (user.isComplete) {
-    response = await completedUserLoginResponse(user, LoginOption.GOOGLE);
+  if (!user.isComplete) {
+    return { user };
   }
 
-  return response;
+  return completedUserLoginResponse(user, LoginOption.GOOGLE);
 }
 
 export async function refreshToken(userId: string) {
@@ -87,21 +81,19 @@ export async function refreshToken(userId: string) {
 
   const user = await getUser(userId);
 
-  const auth = await AuthEntity.getAuthByParams({ userId });
-  if (!auth) {
-    throw new InternalError("Account not found");
-  }
-
-  console.log("refresh token", auth.refreshToken);
-  const payload = jwt.decode(auth.refreshToken) as IToken;
-  if (payload.exp*1000 < Date.now()) {
-    logger.info("refresh token expired", { userId });
-    throw new RouteError("expired token. Please login again");
+  const storedToken = await RefreshTokenEntity.findByParams({ userId });
+  if (!storedToken || storedToken.revoked || storedToken.expiresAt < new Date()) {
+    logger.info("refresh token invalid or expired", { userId });
+    throw new RouteError("expired session. Please login again");
   }
 
   const accessToken = generateToken({
     data: { userId: user.id, role: user.role },
   });
+
+  //rotate refresh token for better security
+  const newRefreshToken = uuidv4()
+  await RefreshTokenEntity.update(user.id, { refreshToken: newRefreshToken });
 
   return { accessToken };
 }
@@ -113,26 +105,18 @@ export async function completedUserLoginResponse(
   logger.info("generating login response for completed user", {
     userId: user.id,
   });
-  let userAuth = await AuthEntity.getAuthByParams({ userId: user.id });
 
-  if (!userAuth) {
-    logger.error("Invalid auth record or missing refresh token", {
-      userId: user.id,
-    });
-    throw new InternalError("Invalid auth record or missing refresh token");
-  }
+  const { accessToken } = await prepareLoginToken(user);
 
-  const { accessToken, refreshToken } = await prepareLoginToken(user, userAuth);
-
-  userAuth = await AuthEntity.updateAuth(
+  await AuthEntity.updateAuth(
     { userId: user.id },
-    { lastLoginOption, refreshToken },
+    { lastLoginOption },
   );
 
   return {
     accessToken,
     ...user,
-    lastLoginOption: userAuth.lastLoginOption,
+    lastLoginOption,
   };
 }
 

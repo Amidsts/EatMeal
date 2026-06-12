@@ -13,7 +13,7 @@ export function generateToken({
 }: JwtTokenPayload): string {
   return jwt.sign(data, secret, {
     expiresIn: expiresIn as any,
-    issuer: `getameal`,
+    issuer: `eatMeal`,
     audience: `${audience}-user`,
   });
 }

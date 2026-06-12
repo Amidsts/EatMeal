@@ -71,7 +71,7 @@ export class UserEntity extends BaseEntity {
   static async updateUser(
     criteria: FindOptionsWhere<UserEntity>,
     data: Partial<UserEntity>,
-  ): Promise<UserEntity> {
+  ): Promise<UserEntity | null> {
     await this.getRepository().update(criteria, data);
     const user = await this.findByParams(criteria);
 

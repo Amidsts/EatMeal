@@ -1,4 +1,3 @@
-import { OtpType } from "controllers/otp/types_otp";
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -29,7 +28,7 @@ export class OtpEntity extends BaseEntity {
   isUsed: boolean;
 
   @Column({ name: "type", type: "varchar", length: 50 })
-  type: OtpType;
+  type: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -44,7 +43,7 @@ export class OtpEntity extends BaseEntity {
     code: string;
     email: string;
     expireAt: Date;
-    type: OtpType;
+    type: string;
   }): Promise<OtpEntity> {
     return this.getRepository().save(data);
   }

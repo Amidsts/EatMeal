@@ -25,7 +25,7 @@ const { port, environment } = appConfig;
   try {
     await createDbConnection();
     logger.info(
-      `Connected to getAMeal database in ${environment} environment`,
+      `Connected to eatMeal database in ${environment} environment`,
       {},
     );
 
@@ -38,7 +38,7 @@ const { port, environment } = appConfig;
     // console.log("meal", meal);
   } catch (error) {
     logger.error(
-      `Error connecting to getAMeal database in ${environment} environment`,
+      `Error connecting to eatMeal database in ${environment} environment`,
       {
         reason: error.message,
         error,

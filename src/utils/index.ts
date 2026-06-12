@@ -1,18 +1,16 @@
 import { addItem, getItemByKey } from "configs/redis";
 import {
-  IToken,
   PaginateParams,
   PaginateResult,
   PaginateResultMeta,
 } from "./types";
 import { InternalError } from "configs/errors";
 import { UserEntity } from "models/users/users.entity";
-import { AuthEntity } from "models/auth/auth.entity";
+import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { generateToken } from "controllers/auth/util_auth";
-import jwt from "jsonwebtoken";
+import { randomUUID } from "crypto";
 import appConfig from "configs";
 
-const { jwtRefreshTokenSecret, jwtRefreshTokenExpiresIn } = appConfig;
 export const handlePaginate = ({
   page,
   per_page,
@@ -62,31 +60,16 @@ export async function getUser(userId: string) {
   return user;
 }
 
-export async function prepareLoginToken(
-  user: UserEntity,
-  userAuth: AuthEntity,
-) {
+export async function prepareLoginToken(user: UserEntity) {
   const accessToken = generateToken({
     data: { userId: user.id, role: user.role },
   });
 
-  let refreshTokenExpiresAt;
-  if (userAuth.refreshToken) {
-    const { exp } = jwt.decode(userAuth.refreshToken) as IToken;
+  const refreshToken = randomUUID();
+  const expiresAt = new Date(Date.now() + appConfig.refreshTokenTtlDays * 24 * 60 * 60 * 1000);
 
-    refreshTokenExpiresAt = exp;
-  }
+  await RefreshTokenEntity.upsertToken(user.id, { refreshToken, expiresAt });
 
-  const refreshToken =
-    !refreshTokenExpiresAt || refreshTokenExpiresAt < Date.now()
-      ? generateToken({
-          data: { userId: user.id, role: user.role },
-          secret: jwtRefreshTokenSecret,
-          expiresIn: jwtRefreshTokenExpiresIn,
-        })
-      : userAuth.refreshToken;
-
-  await AuthEntity.updateAuth({ id: userAuth.id }, { refreshToken });
-
-  return { accessToken, refreshToken };
+  return { accessToken}
+  // return { accessToken, refreshToken };
 }

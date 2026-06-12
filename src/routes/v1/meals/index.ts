@@ -1,6 +1,6 @@
 import {
   addMeal,
-  getAMeal,
+  eatMeal,
   getMealsByCook,
   uploadMealImage,
 } from "controllers/meal";
@@ -11,7 +11,7 @@ import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import {
   addAMealByCookIdSchema,
-  getAMealSchema,
+  eatMealSchema,
   getMealsByCookIdSchema,
   imageUploadSchema,
 } from "./validations.meals";
@@ -31,7 +31,6 @@ router.post(
     }
 
     const { userId } = req;
-    console.log("public id: ", String(req.query.publicId));
     const result = await uploadMealImage({
       file: req.file,
       userId,
@@ -42,15 +41,15 @@ router.post(
   }),
 );
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken(false), requireAuth);
 
 router.get(
   "/:mealId",
-  validateInput(getAMealSchema, "params"),
+  validateInput(eatMealSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     const { userId } = req;
     const { mealId } = req.params;
-    const result = await getAMeal(mealId as string, userId);
+    const result = await eatMeal(mealId as string, userId);
     res.json(result);
   }),
 );

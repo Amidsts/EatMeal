@@ -60,7 +60,7 @@ export async function addMeal(params: {
   return meal;
 }
 
-export async function getAMeal(mealId: string, userId?: string) {
+export async function eatMeal(mealId: string, userId?: string) {
   logger.info("Fetching a meal", { mealId, userId });
   const user = await getUser(userId);
 
@@ -97,6 +97,7 @@ export async function getMealsByCook({
   return meals;
 }
 
+//TODO: improve this to upload image to GCP
 export async function uploadMealImage({
   userId,
   file,

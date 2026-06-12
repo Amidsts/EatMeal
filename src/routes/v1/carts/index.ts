@@ -17,7 +17,7 @@ import {
 } from "./validations.cart";
 
 const router = Router();
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken(false), requireAuth);
 
 router.post(
   "/add",

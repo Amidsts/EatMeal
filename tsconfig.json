@@ -15,7 +15,8 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "baseUrl": "./src",
-    "rootDirs": []
+    "rootDirs": [],
+    "strictPropertyInitialization": false
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules"]

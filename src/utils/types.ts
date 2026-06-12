@@ -4,8 +4,8 @@ import { Request } from "express";
 export interface IRequest extends Request, IToken {}
 
 export interface IToken {
-  userId: string;
-  role?: UserRole
+  userId?: string;
+  role?: UserRole;
   exp?: number | undefined;
 }
 

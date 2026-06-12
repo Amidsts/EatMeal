@@ -1,7 +1,7 @@
 import Joi from "joi";
 import { Currency, DeliveryOption, QuantityUnit } from "models/meal/types_meal_entity";
 
-export const getAMealSchema = Joi.object({
+export const eatMealSchema = Joi.object({
   mealId: Joi.string().required(),
 });
 

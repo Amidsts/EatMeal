@@ -11,8 +11,7 @@ import {
 } from "typeorm";
 
 import { OrderEntity } from "../orders/order.entity";
-
-export type OrderStatus = "pending" | "paid" | "cancelled" | "completed";
+import { OrderStatus } from "models/orders/order.types";
 
 @Entity({ name: "order_items" })
 export class OrderItemEntity extends BaseEntity {

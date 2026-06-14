@@ -3,7 +3,6 @@ import {
   emailLoginSchema,
   emailSignUpSchema,
   googleAuthSchema,
-  refreshTokenSchema,
 } from "./validation.auth";
 import { validateInput } from "middlewares/validateInput";
 import { emailLogin, emailSignUp, googleAuth, refreshToken } from "controllers";

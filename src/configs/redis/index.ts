@@ -58,7 +58,7 @@ export async function getItemByKey(key: string): Promise<string | null> {
 export async function addItem(
   key: string,
   value: string,
-  ttlSeconds?: number,
+  ttlSeconds: number = 60 * 15,
 ): Promise<void> {
   if (ttlSeconds) {
     await redis.set(key, value, "EX", ttlSeconds);

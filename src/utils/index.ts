@@ -8,7 +8,7 @@ import { InternalError } from "configs/errors";
 import { UserEntity } from "models/users/users.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { generateToken } from "controllers/auth/util_auth";
-import { randomUUID } from "crypto";
+import { v4 as uuidv4 } from 'uuid'
 import appConfig from "configs";
 
 export const handlePaginate = ({
@@ -65,7 +65,7 @@ export async function prepareLoginToken(user: UserEntity) {
     data: { userId: user.id, role: user.role },
   });
 
-  const refreshToken = randomUUID();
+  const refreshToken = uuidv4();
   const expiresAt = new Date(Date.now() + appConfig.refreshTokenTtlDays * 24 * 60 * 60 * 1000);
 
   await RefreshTokenEntity.upsertToken(user.id, { refreshToken, expiresAt });

@@ -1,5 +1,5 @@
 import { RouteError } from "configs/errors";
-import { getCustomerCart, addMealItemToCart } from "controllers/carts/util_cart";
+import { getCustomerCartItems, addMealItemToCart } from "controllers/carts/util_cart";
 import { CartItem } from "controllers/carts/carts_types";
 import { MealEntity } from "models/meal/meal.entity";
 import { OrderEntity } from "models/orders/order.entity";
@@ -13,7 +13,7 @@ export async function createOrderFromCart(userId: string) {
   logger.info("creating order from cart", { userId });
   await getUser(userId);
 
-  const cart = (await getCustomerCart(userId)) as CartItem[];
+  const cart = (await getCustomerCartItems(userId)) as CartItem[];
   if (!cart.length) {
     throw new RouteError("Cart is empty", 400);
   }
@@ -55,7 +55,7 @@ export async function createOrderFromCart(userId: string) {
     createdItems.push(orderItem);
   }
 
-  await addMealItemToCart({ customerId: userId, cart: [] });
+  await addMealItemToCart({ customerId: userId, cartItems: [] });
 
   logger.info("orders created from cart", { userId, count: createdItems.length });
   return createdItems;

@@ -1,5 +1,5 @@
 import appConfig from "configs";
-import { NextFunction, Response } from "express";
+import { NextFunction, Response, Request } from "express";
 import jwt from "jsonwebtoken";
 import createLogger, { ModuleType } from "utils/logger";
 import { IRequest, IToken } from "utils/types";
@@ -8,7 +8,7 @@ const { jwtAccessTokenSecret } = appConfig;
 const logger = createLogger(ModuleType.Middleware, "AUTH");
 
 export function validateJwtToken(refresh: boolean) {
-  return (req: IRequest, _res: Response, next: NextFunction) => {
+  return (req: Request, _res: Response, next: NextFunction) => {
     logger.info("validating jwt token for incoming request", {});
     let token = req.headers["authorization"] as string;
     token = token?.replace("Bearer ", "");
@@ -20,8 +20,8 @@ export function validateJwtToken(refresh: boolean) {
         ? jwt.verify(token, jwtAccessTokenSecret)
         : jwt.decode(token);
 
-      req.userId = (decoded as IToken).userId;
-      req.role = (decoded as IToken).role;
+      (req as IRequest).userId = (decoded as IToken).userId;
+      (req as IRequest).role = (decoded as IToken).role;
 
       logger.info("decoded token", { decoded });
       return next();

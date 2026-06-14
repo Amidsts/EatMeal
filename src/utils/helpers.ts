@@ -18,16 +18,16 @@ export const axiosApi = async (
   return data;
 };
 
-export const asyncWrapper = (
+export const asyncWrapper = <T extends Request>(
   fn: (
-    req: Request | IRequest,
+    req: T,
     res: Response,
     next: NextFunction,
   ) => Promise<any>,
 ) => {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await fn(req, res, next);
+      await fn(req as T, res, next);
     } catch (error) {
       next(error);
     }

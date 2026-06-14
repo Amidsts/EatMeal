@@ -1,5 +1,8 @@
 import { DeliveryOption } from "models/meal/types_meal_entity";
-import { OrderItemEntity } from "models/order_items/order_item.entity";
+import {
+  OrderItemEntity,
+  OrderStatus,
+} from "models/order_items/order_item.entity";
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -8,7 +11,7 @@ import {
   FindOptionsWhere,
   CreateDateColumn,
   UpdateDateColumn,
-  OneToMany
+  OneToMany,
 } from "typeorm";
 
 @Entity({ name: "orders" })
@@ -30,7 +33,14 @@ export class OrderEntity extends BaseEntity {
     type: "enum",
     enum: ["pickup", "delivery"],
   })
-  deliveryOption: DeliveryOption
+  deliveryOption: DeliveryOption;
+
+  @Column({
+    name: "status",
+    type: "varchar",
+    default: OrderStatus.PENDING,
+  })
+  status: OrderStatus;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

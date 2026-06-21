@@ -1,0 +1,2 @@
+TODO: 
+- persit app theme (dark mode/ light mode), when user changes it

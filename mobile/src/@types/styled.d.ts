@@ -46,6 +46,8 @@ declare module "styled-components/native" {
       buttonDefault: { fontSize: number; fontWeight: string; lineHeight: number; padding: number };
       buttonSmall: { fontSize: number; fontWeight: string; lineHeight: number; padding: number };
       buttonTiny: { fontSize: number; fontWeight: string; lineHeight: number; padding: number };
+      textDefault: { fontSize: number; fontWeight: string; lineHeight: number; padding: number };
+      textBold: { fontSize: number; fontWeight: string; lineHeight: number; padding: number };
     };
   }
 

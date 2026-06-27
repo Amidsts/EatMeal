@@ -1,20 +1,31 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button, Input, Text } from "@/ui";
-import { authService } from "@/services";
+import { signInSchema } from "@/lib/schemas";
+
+// import { authService } from "@/services";
+// import { parseError } from "@/lib/errors";
 
 export function SignIn() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async () => {
+    const result = signInSchema.safeParse({ email });
+    if (!result.success) {
+      setError(result.error.issues[0].message);
+      return;
+    }
+
     setError(null);
     setLoading(true);
     try {
-      const response = await authService.signIn({ email });
-      console.log("Sign in success:", response);
+      // await authService.signIn({ email });
+      navigate("/otp");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      // setError(parseError(err));
     } finally {
       setLoading(false);
     }
@@ -45,7 +56,7 @@ export function SignIn() {
             variant="default"
             className="w-full h-[61px] mt-4"
             onClick={handleSubmit}
-            disabled={loading || !email}
+            disabled={loading}
           >
             {loading ? "Signing in..." : "Sign In"}
           </Button>

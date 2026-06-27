@@ -1,21 +1,31 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button, Text, Input } from "@/ui";
+import { signUpSchema } from "@/lib/schemas";
 
-import { authService } from "@/services";
+// import { authService } from "@/services";
+// import { parseError } from "@/lib/errors";
 
 export function SignUp() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSignup = async () => {
+    const result = signUpSchema.safeParse({ email });
+    if (!result.success) {
+      setError(result.error.issues[0].message);
+      return;
+    }
+
     setError(null);
     setLoading(true);
     try {
-      const response = await authService.signUp({ email });
-      console.log("Sign up success:", response);
+      // await authService.signUp({ email });
+      navigate("/otp");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      // setError(parseError(err));
     } finally {
       setLoading(false);
     }
@@ -46,7 +56,7 @@ export function SignUp() {
             variant="default"
             className="w-full h-[61px] mt-4"
             onClick={handleSignup}
-            disabled={loading || !email}
+            disabled={loading}
           >
             {loading ? "Signing up..." : "Sign Up"}
           </Button>

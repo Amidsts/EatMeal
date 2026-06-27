@@ -1,3 +1,4 @@
+import { ApiError, NetworkError } from "@/lib/errors";
 import { BASE_URL } from "./config";
 
 type RequestOptions = {
@@ -12,18 +13,23 @@ export async function apiClient<T>(
 ): Promise<T> {
   const { method = "GET", body, headers = {} } = options;
 
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let response: Response;
+
+  try {
+    response = await fetch(`${BASE_URL}${endpoint}`, {
+      method,
+      headers: { "Content-Type": "application/json", ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new NetworkError();
+  }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: "Request failed" }));
-    throw new Error(error.message ?? "Request failed");
+    const payload = await response.json().catch(() => ({}));
+    const message = payload?.message ?? "Request failed";
+    const code = payload?.code;
+    throw new ApiError(response.status, message, code);
   }
 
   return response.json() as Promise<T>;

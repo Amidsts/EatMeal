@@ -1,0 +1,119 @@
+import { useRef, useState, type KeyboardEvent, type ClipboardEvent } from "react";
+import { Button, Text } from "@/ui";
+import { otpSchema } from "@/lib/schemas";
+
+const OTP_LENGTH = 6;
+
+export function OTP() {
+  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+
+  const focusBox = (index: number) => {
+    setActiveIndex(index);
+    inputs.current[index]?.focus();
+  };
+
+  const handleChange = (value: string) => {
+    if (!/^[a-zA-Z0-9]*$/.test(value)) return;
+    const updated = [...otp];
+    updated[activeIndex] = value;
+    setOtp(updated);
+    if (value && activeIndex < OTP_LENGTH - 1) focusBox(activeIndex + 1);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace") {
+      if (otp[activeIndex]) {
+        const updated = [...otp];
+        updated[activeIndex] = "";
+        setOtp(updated);
+      } else if (activeIndex > 0) {
+        focusBox(activeIndex - 1);
+      }
+    }
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData("text").replace(/[^a-zA-Z0-9]/g, "").slice(0, OTP_LENGTH);
+    const updated = [...otp];
+    pasted.split("").forEach((char, i) => { updated[i] = char; });
+    setOtp(updated);
+    focusBox(Math.min(pasted.length, OTP_LENGTH - 1));
+  };
+
+  const handleSubmit = async () => {
+    const code = otp.join("");
+    const result = otpSchema.safeParse({ code });
+    if (!result.success) {
+      setError(result.error.issues[0].message);
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      // await authService.verifyOtp({ code });
+    } catch {
+      setError("Invalid or expired code. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen flex justify-center">
+      <div className="w-full max-w-screen-md flex flex-col justify-center px-8 pb-16">
+        <Text as="h1" className="mb-2">
+          Verify your email
+        </Text>
+        <Text className="mb-10 text-foreground opacity-70">
+          Enter the 6-digit code sent to your email
+        </Text>
+
+        <div className="flex gap-3 justify-center mb-6">
+          {otp.map((digit, index) => (
+            <input
+              key={index}
+              ref={(el) => { inputs.current[index] = el; }}
+              type="text"
+              maxLength={1}
+              value={digit}
+              readOnly={index !== activeIndex}
+              onClick={() => focusBox(activeIndex)}
+              onChange={(e) => handleChange(e.target.value)}
+              onKeyDown={(e) => handleKeyDown(e)}
+              onPaste={handlePaste}
+              className="w-12 h-14 text-center text-xl font-semibold rounded-xl border border-ring outline-none focus:ring-2 focus:ring-ring text-foreground bg-background"
+            />
+          ))}
+        </div>
+
+        {error && (
+          <Text className="text-sm text-destructive text-center mb-4">
+            {error}
+          </Text>
+        )}
+
+        <Button
+          variant="default"
+          className="w-full h-[61px]"
+          onClick={handleSubmit}
+          disabled={loading}
+        >
+          {loading ? "Verifying..." : "Verify"}
+        </Button>
+
+        <button
+          className="mt-4 text-sm text-center bg-transparent border-none cursor-pointer"
+          style={{ color: "var(--primary)" }}
+          onClick={() => { setOtp(Array(OTP_LENGTH).fill("")); focusBox(0); }}
+        >
+          Resend code
+        </button>
+      </div>
+    </main>
+  );
+}

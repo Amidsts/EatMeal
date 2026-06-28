@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type ClipboardEvent } from "react";
 import { Button, Text } from "@/ui";
 import { otpSchema } from "@/lib/schemas";
+import { useNavigate } from "react-router-dom";
 
 const OTP_LENGTH = 6;
 
@@ -10,6 +11,7 @@ export function OTP() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const navigate = useNavigate();
 
   const focusBox = (index: number) => {
     setActiveIndex(index);
@@ -56,6 +58,7 @@ export function OTP() {
     setLoading(true);
     try {
       // await authService.verifyOtp({ code });
+      navigate("/complete-profile");
     } catch {
       setError("Invalid or expired code. Please try again.");
     } finally {
@@ -86,7 +89,11 @@ export function OTP() {
               onChange={(e) => handleChange(e.target.value)}
               onKeyDown={(e) => handleKeyDown(e)}
               onPaste={handlePaste}
-              className="w-12 h-14 text-center text-xl font-semibold rounded-xl border border-ring outline-none focus:ring-2 focus:ring-ring text-foreground bg-background"
+              className={`w-12 h-14 text-center text-xl font-semibold rounded-xl border outline-none text-foreground transition-colors ${
+                index === activeIndex
+                  ? "border-ring focus:ring-2 focus:ring-ring bg-background cursor-text"
+                  : "border-ring/30 bg-background/50 text-foreground/40 cursor-default"
+              }`}
             />
           ))}
         </div>
@@ -106,13 +113,13 @@ export function OTP() {
           {loading ? "Verifying..." : "Verify"}
         </Button>
 
-        <button
-          className="mt-4 text-sm text-center bg-transparent border-none cursor-pointer"
-          style={{ color: "var(--primary)" }}
+        <Button
+          variant="ghost"
+          className="mt-2 text-primary"
           onClick={() => { setOtp(Array(OTP_LENGTH).fill("")); focusBox(0); }}
         >
           Resend code
-        </button>
+        </Button>
       </div>
     </main>
   );

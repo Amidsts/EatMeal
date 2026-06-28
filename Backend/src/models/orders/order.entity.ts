@@ -1,7 +1,6 @@
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import {
-  OrderItemEntity,
-  OrderStatus,
+  OrderItemEntity
 } from "models/order_items/order_item.entity";
 import {
   Entity,
@@ -13,6 +12,7 @@ import {
   UpdateDateColumn,
   OneToMany,
 } from "typeorm";
+import { OrderStatus } from "./order.types";
 
 @Entity({ name: "orders" })
 export class OrderEntity extends BaseEntity {

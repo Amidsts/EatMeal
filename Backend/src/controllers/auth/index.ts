@@ -7,7 +7,7 @@ import { generateToken } from "./util_auth";
 import { AuthEntity, LoginOption } from "models/auth/auth.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { getUser, prepareLoginToken } from "utils";
-import { sendOtpEmail } from "configs/mailgun/emailTemplates";
+// import { sendOtpEmail } from "configs/mailgun/emailTemplates";
 import { v4 as uuidv4 } from 'uuid'
 
 const logger = createLogger(ModuleType.Controller, "AUTH");
@@ -31,7 +31,7 @@ export async function emailSignUp(email: string) {
   }
 
   const otp = await createOtp(email);
-  await sendOtpEmail(email, otp.code);
+  // await sendOtpEmail(email, otp.code);
 
   logger.info("otp sent to email", { email, otp });
   return { message: "OTP code has been sent to your email" };
@@ -49,9 +49,8 @@ export async function emailLogin(email: string) {
   }
 
   const otp = await createOtp(email);
-  await sendOtpEmail(email, otp.code);
+  // await sendOtpEmail(email, otp.code);
 
-  //TODO: remove otp from logs
   logger.info("otp sent to email", { email, otp });
   return { message: "OTP code has been sent to your email" };
 }

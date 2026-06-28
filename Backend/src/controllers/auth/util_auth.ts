@@ -3,11 +3,11 @@ import { JwtTokenPayload } from "controllers/users/types_users";
 import appConfig from "configs";
 import fs from "fs";
 
-const { jwtAccessTokenExpiresIn, jwtAccessTokenSecret } = appConfig;
+const { jwtAccessTokenTtlInMinutes, jwtAccessTokenSecret } = appConfig;
 
 export function generateToken({
   data,
-  expiresIn = jwtAccessTokenExpiresIn,
+  expiresIn = jwtAccessTokenTtlInMinutes,
   audience = "app",
   secret = jwtAccessTokenSecret,
 }: JwtTokenPayload): string {

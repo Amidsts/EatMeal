@@ -6,7 +6,7 @@ import createLogger, { ModuleType } from "utils/logger";
 import { VerifyOtpResponse } from "./types_otp";
 import appConfig from "configs";
 import { UserEntity } from "models/users/users.entity";
-import { sendOtpEmail } from "configs/mailgun/emailTemplates";
+// import { sendOtpEmail } from "configs/mailgun/emailTemplates";
 import { prepareLoginToken } from "utils";
 
 const logger = createLogger(ModuleType.Controller, "OTP");
@@ -54,7 +54,7 @@ export async function verifyAuthOtp(
 export async function resendOtp(email: string): Promise<{ message: string }> {
   logger.info("otp resend request", { email });
   const otp = await createOtp(email);
-  await sendOtpEmail(email, otp.code);
-  logger.info("otp resent to email", { email });
+  // await sendOtpEmail(email, otp.code);
+  logger.info("otp resent to email", { email, otp });
   return { message: "OTP code has been sent to your email" };
 }

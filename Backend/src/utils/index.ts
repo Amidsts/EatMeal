@@ -1,14 +1,10 @@
 import { addItem, getItemByKey } from "configs/redis";
-import {
-  PaginateParams,
-  PaginateResult,
-  PaginateResultMeta,
-} from "./types";
+import { PaginateParams, PaginateResult, PaginateResultMeta } from "./types";
 import { InternalError } from "configs/errors";
 import { UserEntity } from "models/users/users.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { generateToken } from "controllers/auth/util_auth";
-import { v4 as uuidv4 } from 'uuid'
+import { v4 as uuidv4 } from "uuid";
 import appConfig from "configs";
 
 export const handlePaginate = ({
@@ -66,10 +62,12 @@ export async function prepareLoginToken(user: UserEntity) {
   });
 
   const refreshToken = uuidv4();
-  const expiresAt = new Date(Date.now() + appConfig.refreshTokenTtlDays * 24 * 60 * 60 * 1000);
+  const expiresAt = new Date(
+    Date.now() + appConfig.refreshTokenTtlDays * 24 * 60 * 60 * 1000,
+  );
 
   await RefreshTokenEntity.upsertToken(user.id, { refreshToken, expiresAt });
 
-  return { accessToken}
+  return { accessToken };
   // return { accessToken, refreshToken };
 }

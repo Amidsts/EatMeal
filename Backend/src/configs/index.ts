@@ -11,9 +11,8 @@ const appConfig = {
   synchronizeOrm: env.SYNCHRONIZE_ORM || false,
 
   jwtAccessTokenSecret: env.JWT_ACCESS_TOKEN_SECRET || "",
-  jwtAccessTokenExpiresIn: env.JWT_ACCESS_TOKEN_EXPIRES_IN || "1d", //15m = 15 minutes in prod
-  jwtRefreshTokenSecret: env.JWT_REFRESH_TOKEN_SECRET || "",
-  jwtRefreshTokenExpiresIn: env.JWT_REFRESH_TOKEN_EXPIRES_IN || "60d",
+  jwtAccessTokenTtlInMinutes: env.JWT_ACCESS_TOKEN_TTL_IN_MINUTES || "15", //15m = 15 minutes in prod
+  refreshTokenTtlDays: Number(env.REFRESH_TOKEN_TTL_DAYS) || 30,
 
   mailgunApiKey: env.MAILGUN_API_KEY,
   mailgunDomain: env.MAILGUN_DOMAIN,
@@ -25,7 +24,6 @@ const appConfig = {
   cloudinaryApiSecret: env.CLOUDINARY_API_SECRET,
   redisUrl: env.REDIS_URL || "redis://localhost:6379",
   otpTtlSeconds: Number(env.OTP_TTL_SECONDS) || 3600,
-  refreshTokenTtlDays: Number(env.REFRESH_TOKEN_TTL_DAYS) || 30,
 
   //these hasn't been added to .env file yet
   googleOAuthClientId: env.GOOGLE_OAUTH_CLIENT_ID || "",

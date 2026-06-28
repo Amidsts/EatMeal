@@ -12,6 +12,7 @@ import {
   Index,
 } from "typeorm";
 import { Country } from "utils/types";
+
 @Index(["latitude", "longitude"], { unique: true })
 @Entity({ name: "locations" })
 export class LocationEntity extends BaseEntity {

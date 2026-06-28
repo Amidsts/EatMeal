@@ -11,7 +11,6 @@ import {
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
 
 @Index(["userId"], { unique: true })
-@Index(["userId"])
 @Entity({ name: "carts" })
 export class CartEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")

@@ -107,6 +107,7 @@ export function CompleteProfile() {
     //   loginOption: "EMAIL",
     // });
     navigate("/home");
+    sessionStorage.removeItem("pendingEmail");
   };
 
   return (

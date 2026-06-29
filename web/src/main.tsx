@@ -1,14 +1,14 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
-import './index.css'
-import App from './App.tsx'
-import { ErrorBoundary } from './components/ErrorBoundary.tsx'
-import { SignUp, SignIn, OTP, CompleteProfile, Home } from '@/pages/index.ts'
-import { CartProvider } from '@/hooks/useCart.tsx'
-import '@/services/config'
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import "./index.css";
+import App from "./App.tsx";
+import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
+import { SignUp, SignIn, OTP, CompleteProfile, Home } from "@/pages/index.ts";
+import { CartProvider } from "@/hooks/useCart.tsx";
+import "@/lib/config.ts";
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
       <CartProvider>
@@ -25,4 +25,4 @@ createRoot(document.getElementById('root')!).render(
       </CartProvider>
     </ErrorBoundary>
   </StrictMode>,
-)
+);

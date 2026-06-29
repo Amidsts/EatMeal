@@ -1,7 +1,14 @@
-import { useRef, useState, type KeyboardEvent, type ClipboardEvent } from "react";
+import {
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ClipboardEvent,
+} from "react";
 import { Button, Text } from "@/ui";
 import { otpSchema } from "@/lib/schemas";
 import { useNavigate } from "react-router-dom";
+import { otpService } from "@/services";
+import { tokenStore } from "@/lib/tokenStore";
 
 const OTP_LENGTH = 6;
 
@@ -12,6 +19,7 @@ export function OTP() {
   const [error, setError] = useState<string | null>(null);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const navigate = useNavigate();
+  const email = sessionStorage.getItem("pendingEmail") ?? "";
 
   const focusBox = (index: number) => {
     setActiveIndex(index);
@@ -40,9 +48,14 @@ export function OTP() {
 
   const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/[^a-zA-Z0-9]/g, "").slice(0, OTP_LENGTH);
+    const pasted = e.clipboardData
+      .getData("text")
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .slice(0, OTP_LENGTH);
     const updated = [...otp];
-    pasted.split("").forEach((char, i) => { updated[i] = char; });
+    pasted.split("").forEach((char, i) => {
+      updated[i] = char;
+    });
     setOtp(updated);
     focusBox(Math.min(pasted.length, OTP_LENGTH - 1));
   };
@@ -56,9 +69,18 @@ export function OTP() {
     }
     setError(null);
     setLoading(true);
+
     try {
-      // await authService.verifyOtp({ code });
-      navigate("/complete-profile");
+      const res = await otpService.verify({ email, code });
+
+      if (!res.user?.isComplete) {
+        navigate("/complete-profile");
+        return;
+      }
+
+      tokenStore.set(res.accessToken);
+      sessionStorage.removeItem("pendingEmail");
+      navigate("/home");
     } catch {
       setError("Invalid or expired code. Please try again.");
     } finally {
@@ -80,7 +102,9 @@ export function OTP() {
           {otp.map((digit, index) => (
             <input
               key={index}
-              ref={(el) => { inputs.current[index] = el; }}
+              ref={(el) => {
+                inputs.current[index] = el;
+              }}
               type="text"
               maxLength={1}
               value={digit}
@@ -116,7 +140,11 @@ export function OTP() {
         <Button
           variant="ghost"
           className="mt-2 text-primary"
-          onClick={() => { setOtp(Array(OTP_LENGTH).fill("")); focusBox(0); }}
+          onClick={async () => {
+            setOtp(Array(OTP_LENGTH).fill(""));
+            focusBox(0);
+            await otpService.resend({ email });
+          }}
         >
           Resend code
         </Button>

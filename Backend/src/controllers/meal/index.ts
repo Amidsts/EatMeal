@@ -8,7 +8,8 @@ import {
   DeliveryOption,
   QuantityUnit,
 } from "models/meal/types_meal_entity";
-import { getUser, handlePaginate } from "utils";
+import { handlePaginate } from "utils";
+import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "MEALS");

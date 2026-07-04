@@ -3,7 +3,7 @@ import { UserEntity } from "models/users/users.entity";
 import { FavouritesEntity } from "models/favourites/favourites.entity";
 import { RouteError } from "configs/errors";
 import { UserRole } from "./types_users";
-import { getUser } from "utils";
+import { getUser } from "controllers/auth/util_auth";
 import { LoginOption } from "models/auth/auth.entity";
 import { LocationEntity } from "models/location/location.entity";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";

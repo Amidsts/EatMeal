@@ -3,12 +3,11 @@ import createLogger, { ModuleType } from "utils/logger";
 import { UserEntity } from "models/users/users.entity";
 import { createOtp } from "controllers/otp";
 import { verifyGoogleToken } from "configs/googleAuthLibrary";
-import { generateToken } from "./util_auth";
+import { verifyRefreshToken } from "./util_auth";
 import { AuthEntity, LoginOption } from "models/auth/auth.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
-import { getUser, prepareLoginToken } from "utils";
+import { getUser, prepareLoginToken } from "./util_auth";
 // import { sendOtpEmail } from "configs/mailgun/emailTemplates";
-import { v4 as uuidv4 } from 'uuid'
 
 const logger = createLogger(ModuleType.Controller, "AUTH");
 
@@ -34,7 +33,7 @@ export async function emailSignUp(email: string) {
   // await sendOtpEmail(email, otp.code);
 
   logger.info("otp sent to email", { email, otp });
-  return { message: "OTP code has been sent to your email" };
+  return;
 }
 
 export async function emailLogin(email: string) {
@@ -52,7 +51,6 @@ export async function emailLogin(email: string) {
   // await sendOtpEmail(email, otp.code);
 
   logger.info("otp sent to email", { email, otp });
-  return { message: "OTP code has been sent to your email" };
 }
 
 export async function googleAuth({ googleToken }: { googleToken: string }) {
@@ -75,26 +73,38 @@ export async function googleAuth({ googleToken }: { googleToken: string }) {
   return completedUserLoginResponse(user, LoginOption.GOOGLE);
 }
 
-export async function refreshToken(userId: string) {
-  logger.info("refresh token request", { userId });
+export async function refreshToken(refreshTokenValue: string) {
+  const { storedToken, tokenId } =
+    await validateRefreshToken(refreshTokenValue);
+  const user = await getUser(storedToken.userId);
 
-  const user = await getUser(userId);
-
-  const storedToken = await RefreshTokenEntity.findByParams({ userId });
-  if (!storedToken || storedToken.revoked || storedToken.expiresAt < new Date()) {
-    logger.info("refresh token invalid or expired", { userId });
-    throw new RouteError("expired session. Please login again");
-  }
-
-  const accessToken = generateToken({
-    data: { userId: user.id, role: user.role },
+  const {
+    accessToken,
+    refreshToken: newRefreshToken,
+    refreshTokenExpiresAt,
+  } = await prepareLoginToken({
+    user,
+    refreshTokenExpiry: storedToken.expiresAt,
+    refreshToken: tokenId,
   });
 
-  //rotate refresh token for better security
-  const newRefreshToken = uuidv4()
-  await RefreshTokenEntity.update(user.id, { refreshToken: newRefreshToken });
+  logger.info("refresh token rotated", { userId: storedToken.userId });
+  return { accessToken, newRefreshToken, expiresAt: refreshTokenExpiresAt };
+}
 
-  return { accessToken };
+export async function logout(refreshToken: string) {
+  const decoded = verifyRefreshToken(refreshToken);
+  const storedToken = await RefreshTokenEntity.findByParams({
+    userId: decoded.userId,
+    refreshToken: decoded.tokenId,
+  });
+
+  if (!storedToken) return;
+
+  await RefreshTokenEntity.revokeForUser(storedToken.id);
+  logger.info("refresh token revoked on logout", {
+    userId: storedToken.userId,
+  });
 }
 
 export async function completedUserLoginResponse(
@@ -105,20 +115,45 @@ export async function completedUserLoginResponse(
     userId: user.id,
   });
 
-  const { accessToken } = await prepareLoginToken(user);
+  const { accessToken, refreshToken, refreshTokenExpiresAt } =
+    await prepareLoginToken({ user });
 
-  await AuthEntity.updateAuth(
-    { userId: user.id },
-    { lastLoginOption },
-  );
+  await AuthEntity.updateAuth({ userId: user.id }, { lastLoginOption });
 
   return {
     accessToken,
+    refreshToken,
+    refreshTokenExpiresAt,
     ...user,
     lastLoginOption,
   };
 }
 
+async function validateRefreshToken(refreshToken: string) {
+  const decoded = verifyRefreshToken(refreshToken);
+
+  const { userId, tokenId } = decoded;
+  const storedToken = await RefreshTokenEntity.findByParams({
+    userId,
+    refreshToken: tokenId,
+  });
+
+  if (!storedToken || storedToken.expiresAt < new Date()) {
+    throw new RouteError("expired session. Please login again", 401);
+  }
+
+  if (storedToken.revoked) {
+    logger.warn("suspicious or invalid refresh token — revoking session", {
+      userId,
+      revoked: !!storedToken?.revoked,
+    });
+
+    await RefreshTokenEntity.revokeForUser(storedToken.id);
+    throw new RouteError("expired session. Please login again", 401);
+  }
+
+  return { storedToken, tokenId };
+}
 // export async function appleAuth({
 //   appleIdToken,
 //   code,

@@ -7,7 +7,7 @@ import { VerifyOtpResponse } from "./types_otp";
 import appConfig from "configs";
 import { UserEntity } from "models/users/users.entity";
 // import { sendOtpEmail } from "configs/mailgun/emailTemplates";
-import { prepareLoginToken } from "utils";
+import { prepareLoginToken } from "controllers/auth/util_auth";
 
 const logger = createLogger(ModuleType.Controller, "OTP");
 
@@ -44,8 +44,8 @@ export async function verifyAuthOtp(
 
   if (user && user.isComplete) {
     logger.info("generating access token for user", { userId: user.id });
-    const { accessToken } = await prepareLoginToken(user);
-    response = { accessToken, ...response };
+    const { accessToken, refreshToken, refreshTokenExpiresAt } = await prepareLoginToken({user});
+    response = { accessToken, refreshToken, refreshTokenExpiresAt, ...response };
   }
 
   return response;

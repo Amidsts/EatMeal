@@ -12,6 +12,7 @@ const appConfig = {
 
   jwtAccessTokenSecret: env.JWT_ACCESS_TOKEN_SECRET || "",
   jwtAccessTokenTtlInMinutes: env.JWT_ACCESS_TOKEN_TTL_IN_MINUTES || "15", //15m = 15 minutes in prod
+  jwtRefreshTokenSecret: env.JWT_REFRESH_TOKEN_SECRET || "",
   refreshTokenTtlDays: Number(env.REFRESH_TOKEN_TTL_DAYS) || 30,
 
   mailgunApiKey: env.MAILGUN_API_KEY,

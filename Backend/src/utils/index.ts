@@ -1,11 +1,6 @@
 import { addItem, getItemByKey } from "configs/redis";
 import { PaginateParams, PaginateResult, PaginateResultMeta } from "./types";
 import { InternalError } from "configs/errors";
-import { UserEntity } from "models/users/users.entity";
-import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
-import { generateToken } from "controllers/auth/util_auth";
-import { v4 as uuidv4 } from "uuid";
-import appConfig from "configs";
 
 export const handlePaginate = ({
   page,
@@ -45,29 +40,4 @@ export async function acquireLock(key: string, value: string) {
 
   await addItem(key, value, 10); // 10 seconds TTL
   return true;
-}
-
-export async function getUser(userId: string) {
-  const user = await UserEntity.findByParams({ id: userId });
-  if (!user) {
-    const error = new InternalError("Account not found");
-    throw error;
-  }
-  return user;
-}
-
-export async function prepareLoginToken(user: UserEntity) {
-  const accessToken = generateToken({
-    data: { userId: user.id, role: user.role },
-  });
-
-  const refreshToken = uuidv4();
-  const expiresAt = new Date(
-    Date.now() + appConfig.refreshTokenTtlDays * 24 * 60 * 60 * 1000,
-  );
-
-  await RefreshTokenEntity.upsertToken(user.id, { refreshToken, expiresAt });
-
-  return { accessToken };
-  // return { accessToken, refreshToken };
 }

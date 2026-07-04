@@ -41,7 +41,7 @@ router.get(
   }),
 );
 
-router.use(validateJwtToken(false), requireAuth);
+router.use(validateJwtToken, requireAuth);
 
 router.get(
   "/user",

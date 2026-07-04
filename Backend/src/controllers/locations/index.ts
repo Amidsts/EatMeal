@@ -4,7 +4,8 @@ import { formatLocationFromCoords } from "configs/locationLibray/openStreetMap";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
 import { InternalError, RouteError } from "configs/errors";
 import createLogger, { ModuleType } from "utils/logger";
-import { getUser, handlePaginate } from "utils";
+import { handlePaginate } from "utils";
+import { getUser } from "controllers/auth/util_auth";
 
 const logger = createLogger(ModuleType.Controller, "LOCATIONS");
 

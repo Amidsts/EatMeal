@@ -8,7 +8,7 @@ import Joi from "joi";
 
 const router = Router();
 
-router.use(validateJwtToken(false), requireAuth);
+router.use(validateJwtToken, requireAuth);
 
 const getUserOrdersSchema = Joi.object({
   count: Joi.number().integer().min(1).max(100).optional(),

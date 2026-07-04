@@ -4,4 +4,6 @@ export interface VerifyOtpResponse {
   isOtpVerified: boolean;
   user?: UserEntity;
   accessToken?: string;
+  refreshToken?: string;
+  refreshTokenExpiresAt?: Date;
 }

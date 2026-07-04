@@ -7,6 +7,7 @@ export interface IToken {
   userId: string;
   role?: UserRole;
   exp?: number | undefined;
+  tokenId?: string;
 }
 
 export enum Country {

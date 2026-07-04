@@ -23,7 +23,7 @@ import {
 } from "controllers/reviews";
 
 const router = Router();
-router.use(validateJwtToken(false), requireAuth);
+router.use(validateJwtToken, requireAuth);
 
 router.post(
   "/",

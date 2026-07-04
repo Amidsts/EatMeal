@@ -1,4 +1,5 @@
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import express, { Response, Request, NextFunction } from "express";
 import helmet from "helmet";
 
@@ -14,7 +15,8 @@ const { allowedOrigins: origin } = appConfig;
 const logger = createLogger(ModuleType.Config, "app");
 
 app
-  .use(cors({ origin }))
+  .use(cors({ origin, credentials: true }))
+  .use(cookieParser())
   .use(express.json({ limit: "10mb" }))
   .use(express.urlencoded({ limit: "10mb", extended: true }))
   .use(helmet());
@@ -38,14 +40,14 @@ app
       err.message === "invalid token"
     ) {
       logger.error("invalid jwt token", { error: err });
-      error = { message: "Invalid token", statusCode: 401 };
+      error = { message: "Invalid auth", statusCode: 401 };
     } else if (
       err.name === "TokenExpiredError" ||
       err.message === "authentication expired"
     ) {
       logger.error("jwt token expired", { error: err });
       error = {
-        message: "Authentication expired. Please login again",
+        message: "session expired. Please login again",
         statusCode: 401,
       };
     } else {

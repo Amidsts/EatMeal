@@ -5,10 +5,16 @@ import {
   googleAuthSchema,
 } from "./validation.auth";
 import { validateInput } from "middlewares/validateInput";
-import { emailLogin, emailSignUp, googleAuth, refreshToken } from "controllers";
+import {
+  emailLogin,
+  emailSignUp,
+  googleAuth,
+  logout,
+  refreshToken,
+} from "controllers";
 import { asyncWrapper } from "utils/helpers";
-import { validateJwtToken } from "middlewares";
-import { IRequest } from "utils/types";
+import { RouteError } from "configs/errors";
+import appConfig from "configs";
 
 const router = Router();
 
@@ -18,8 +24,8 @@ router.post(
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const { email } = req.body;
 
-    const result = await emailSignUp(email);
-    res.json(result);
+    await emailSignUp(email);
+    res.status(201);
   }),
 );
 
@@ -29,8 +35,8 @@ router.post(
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const { email } = req.body;
 
-    const result = await emailLogin(email);
-    res.json(result);
+    await emailLogin(email);
+    res.status(200);
   }),
 );
 
@@ -47,12 +53,35 @@ router.post(
 
 router.get(
   "/refresh-token",
-  validateJwtToken(true),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    const userId = req.userId as string
+  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
+    const token = req.cookies?.refreshToken as string | undefined;
+    if (!token) throw new RouteError("No refresh token provided");
 
-    const result = await refreshToken(userId);
-    res.json(result);
+    const { accessToken, newRefreshToken, expiresAt } =
+      await refreshToken(token);
+
+    res.cookie("refreshToken", newRefreshToken, {
+      httpOnly: true,
+      secure: !appConfig.isDev,
+      sameSite: "strict",
+      expires: expiresAt,
+    });
+
+    res.json({ accessToken, newRefreshToken, expiresAt });
+  }),
+);
+
+router.post(
+  "/logout",
+  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
+    const token = req.cookies?.refreshToken as string | undefined;
+    if (token) await logout(token);
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: !appConfig.isDev,
+      sameSite: "strict",
+    });
+    res.status(200);
   }),
 );
 

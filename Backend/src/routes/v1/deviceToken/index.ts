@@ -9,7 +9,7 @@ import { requireAuth, validateJwtToken } from "middlewares";
 
 const router = Router();
 
-router.use(validateJwtToken(false), requireAuth);
+router.use(validateJwtToken, requireAuth);
 
 router.post(
   "/",

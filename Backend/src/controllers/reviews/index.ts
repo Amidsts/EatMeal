@@ -1,6 +1,6 @@
 import { RouteError } from "configs/errors";
 import { ReviewEntity } from "models/reviews/review.entity";
-import { getUser } from "utils";
+import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "REVIEWS");

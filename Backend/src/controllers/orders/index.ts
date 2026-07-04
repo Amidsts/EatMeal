@@ -4,7 +4,7 @@ import { CartItem } from "controllers/carts/carts_types";
 import { MealEntity } from "models/meal/meal.entity";
 import { OrderEntity } from "models/orders/order.entity";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
-import { getUser } from "utils";
+import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "ORDERS");

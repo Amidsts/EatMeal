@@ -1,7 +1,7 @@
 import { RouteError } from "configs/errors";
 import { MealEntity } from "models/meal/meal.entity";
 import { CartItem } from "./carts_types";
-import { getUser } from "utils";
+import { getUser } from "controllers/auth/util_auth";
 import { addMealItemToCart, getCustomerCartItems } from "./util_cart";
 import createLogger, { ModuleType } from "utils/logger";
 

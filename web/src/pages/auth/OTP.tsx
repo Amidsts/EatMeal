@@ -8,11 +8,14 @@ import { Button, Text } from "@/ui";
 import { otpSchema } from "@/lib/schemas";
 import { useNavigate } from "react-router-dom";
 import { otpService } from "@/services";
-import { tokenStore } from "@/lib/tokenStore";
+import { useDispatch } from "react-redux";
+import { type AppDispatch } from "@/store";
+import { setAuth } from "@/store/authSlice";
 
 const OTP_LENGTH = 6;
 
 export function OTP() {
+  const dispatch = useDispatch<AppDispatch>();
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -73,13 +76,17 @@ export function OTP() {
     try {
       const res = await otpService.verify({ email, code });
 
+      if (res.accessToken && res.user) {
+        dispatch(setAuth({ accessToken: res.accessToken, user: res.user })); //write state to redux
+      }
+
+      sessionStorage.removeItem("pendingEmail");
+
       if (!res.user?.isComplete) {
         navigate("/complete-profile");
         return;
       }
 
-      tokenStore.set(res.accessToken);
-      sessionStorage.removeItem("pendingEmail");
       navigate("/home");
     } catch {
       setError("Invalid or expired code. Please try again.");

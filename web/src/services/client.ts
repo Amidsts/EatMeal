@@ -1,78 +1,95 @@
-import { ApiError, NetworkError } from "@/lib/errors";
-import { BASE_URL } from "../lib/config";
-import { tokenStore } from "@/lib/tokenStore";
+import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from "axios";
+import { BASE_URL } from "@/lib/config";
+import { store } from "@/store";
+import { clearAuth, setAccessToken } from "@/store/authSlice";
+
+// Extend Axios config types to carry the skipAuth flag through the interceptor chain
+declare module "axios" {
+  interface InternalAxiosRequestConfig {
+    skipAuth?: boolean;
+  }
+  interface AxiosRequestConfig {
+    skipAuth?: boolean;
+  }
+}
+
+const axiosClient = axios.create({
+  baseURL: BASE_URL,
+  withCredentials: true,
+  headers: { "Content-Type": "application/json" },
+});
+
+axiosClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  if (config.skipAuth) return config;
+  const token = store.getState().auth.accessToken; // reading state outside react component
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+let isRefreshing = false;
+let refreshQueue: ((token: string) => void)[] = [];
+
+function flushQueue(token: string) {
+  refreshQueue.forEach((cb) => cb(token));
+  refreshQueue = [];
+}
+
+axiosClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const original = error.config as AxiosRequestConfig & { _retry?: boolean; skipAuth?: boolean };
+
+    // Skip refresh for unauthenticated endpoints and already-retried requests
+    if (error.response?.status !== 401 || original._retry || original.skipAuth) {
+      return Promise.reject(error);
+    }
+
+    if (isRefreshing) {
+      return new Promise((resolve) => {
+        refreshQueue.push((newToken) => {
+          original.headers = { ...original.headers, Authorization: `Bearer ${newToken}` };
+          original._retry = true;
+          resolve(axiosClient(original));
+        });
+      });
+    }
+
+    original._retry = true;
+    isRefreshing = true;
+
+    try {
+      const { data } = await axios.get<{ accessToken: string }>(
+        `${BASE_URL}/auth/refresh-token`,
+        { withCredentials: true },
+      );
+      store.dispatch(setAccessToken(data.accessToken)); // writing state outside react component
+      flushQueue(data.accessToken);
+      original.headers = {
+        ...original.headers,
+        Authorization: `Bearer ${data.accessToken}`,
+      };
+      return axiosClient(original);
+    } catch {
+      refreshQueue = [];
+      store.dispatch(clearAuth());
+      sessionStorage.removeItem("pendingEmail");
+      window.location.href = "/signin";
+      return Promise.reject(error);
+    } finally {
+      isRefreshing = false;
+    }
+  },
+);
 
 type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   headers?: Record<string, string>;
+  skipAuth?: boolean;
 };
 
-async function doFetch(endpoint: string, options: RequestOptions, token: string | null): Promise<Response> {
-  const { method = "GET", body, headers = {} } = options;
-
-  const authHeader = token ? { Authorization: `Bearer ${token}` } : {};
-
-  try {
-    return await fetch(`${BASE_URL}${endpoint}`, {
-      method,
-      headers: { "Content-Type": "application/json", ...authHeader, ...headers },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new NetworkError();
-  }
-}
-
-async function refreshAccessToken(): Promise<string> {
-  // Send the expired token — backend accepts it via validateJwtToken(true)
-  const expiredToken = tokenStore.get();
-  const res = await doFetch("/auth/refresh-token", { method: "POST" }, expiredToken);
-
-  if (!res.ok) {
-    throw new Error("Session expired");
-  }
-
-  const data = await res.json();
-  return data.accessToken as string;
-}
-
-function logout() {
-  tokenStore.clear();
-  sessionStorage.removeItem("pendingEmail");
-  window.location.href = "/signin";
-}
-
-export async function apiClient<T>(
-  endpoint: string,
-  options: RequestOptions = {},
-): Promise<T> {
-  const response = await doFetch(endpoint, options, tokenStore.get());
-
-  // Token expired — attempt a silent refresh then retry once
-  if (response.status === 401) {
-    try {
-      const newToken = await refreshAccessToken();
-      tokenStore.set(newToken);
-
-      const retried = await doFetch(endpoint, options, newToken);
-
-      if (!retried.ok) {
-        const payload = await retried.json().catch(() => ({}));
-        throw new ApiError(retried.status, payload?.message ?? "Request failed", payload?.code);
-      }
-
-      return retried.json() as Promise<T>;
-    } catch {
-      logout();
-      throw new ApiError(401, "Session expired. Please log in again.");
-    }
-  }
-
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, payload?.message ?? "Request failed", payload?.code);
-  }
-
-  return response.json() as Promise<T>;
+export async function apiClient<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  const { method = "GET", body, headers, skipAuth } = options;
+  const response = await axiosClient.request<T>({ url: endpoint, method, data: body, headers, skipAuth });
+  return response.data as T;
 }

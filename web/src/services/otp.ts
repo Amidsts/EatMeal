@@ -5,12 +5,14 @@ export const otpService = {
     apiClient<ResendOtpResponse>("/otp/resend", {
       method: "POST",
       body: payload,
+      skipAuth: true,
     }),
 
   verify: (payload: VerifyOtpPayload) =>
     apiClient<VerifyOtpResponse>("/otp/auth/verify", {
       method: "POST",
       body: payload,
+      skipAuth: true,
     }),
 };
 

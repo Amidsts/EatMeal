@@ -32,13 +32,16 @@ export class RefreshTokenEntity extends BaseEntity {
   updatedAt: Date;
 
   static async upsertToken(
-    userId: string,
+    { userId, refreshToken }: { userId: string; refreshToken?: string },
     data: Partial<RefreshTokenEntity>,
   ): Promise<RefreshTokenEntity | null> {
-    const existing = await this.findOne({ where: { userId } });
+    const existing = await this.findOne({ where: { userId, refreshToken } });
     if (existing) {
-      await this.getRepository().update({ userId }, { ...data, revoked: false });
-      return this.findOne({ where: { userId } });
+      await this.getRepository().update(
+        { id: existing.id },
+        { ...data, revoked: false },
+      );
+      return this.findOne({ where: { id: existing.id } });
     }
     return this.getRepository().save({ userId, ...data, revoked: false });
   }
@@ -49,7 +52,10 @@ export class RefreshTokenEntity extends BaseEntity {
     return this.findOne({ where: params });
   }
 
-  static async revokeForUser(userId: string): Promise<void> {
-    await this.getRepository().update({ userId }, { revoked: true });
+  static async revokeForUser(id: string): Promise<void> {
+    await this.getRepository().update(
+      { id},
+      { revoked: true },
+    );
   }
 }

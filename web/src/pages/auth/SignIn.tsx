@@ -3,11 +3,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
 import { Button, Input, Text } from "@/ui";
 import { signInSchema, type SignInInput } from "@/lib/schemas";
-import { authService } from "@/services";
+import { useSignInMutation } from "@/store/api";
 import { parseError } from "@/lib/errors";
 
 export function SignIn() {
   const navigate = useNavigate();
+  const [signIn] = useSignInMutation();
 
   const {
     register,
@@ -20,9 +21,9 @@ export function SignIn() {
 
   const onSubmit = async ({ email }: SignInInput) => {
     try {
-      await authService.signIn({ email });
+      await signIn({ email }).unwrap();
       sessionStorage.setItem("pendingEmail", email);
-      
+
       navigate("/otp");
     } catch (err) {
       setError("email", { message: parseError(err) });

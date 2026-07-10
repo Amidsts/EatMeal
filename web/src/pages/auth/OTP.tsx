@@ -7,7 +7,7 @@ import {
 import { Button, Text } from "@/ui";
 import { otpSchema } from "@/lib/schemas";
 import { useNavigate } from "react-router-dom";
-import { otpService } from "@/services";
+import { useVerifyOtpMutation, useResendOtpMutation } from "@/store/api";
 import { useDispatch } from "react-redux";
 import { type AppDispatch } from "@/store";
 import { setAuth } from "@/store/authSlice";
@@ -16,6 +16,8 @@ const OTP_LENGTH = 6;
 
 export function OTP() {
   const dispatch = useDispatch<AppDispatch>();
+  const [verifyOtp] = useVerifyOtpMutation();
+  const [resendOtp] = useResendOtpMutation();
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -74,19 +76,15 @@ export function OTP() {
     setLoading(true);
 
     try {
-      const res = await otpService.verify({ email, code });
-
-      if (res.accessToken && res.user) {
-        dispatch(setAuth({ accessToken: res.accessToken, user: res.user })); //write state to redux
-      }
+      const res = await verifyOtp({ email, code }).unwrap();
 
       sessionStorage.removeItem("pendingEmail");
-
       if (!res.user?.isComplete) {
         navigate("/complete-profile");
         return;
       }
 
+      dispatch(setAuth({ accessToken: res?.accessToken, user: res?.user })); //write state to redux
       navigate("/home");
     } catch {
       setError("Invalid or expired code. Please try again.");
@@ -150,7 +148,11 @@ export function OTP() {
           onClick={async () => {
             setOtp(Array(OTP_LENGTH).fill(""));
             focusBox(0);
-            await otpService.resend({ email });
+            try {
+              await resendOtp({ email }).unwrap();
+            } catch {
+              setError("Could not resend code. Please try again.");
+            }
           }}
         >
           Resend code

@@ -26,5 +26,18 @@ export function parseError(err: unknown): string {
     return err.message;
   }
 
+  // RTK Query error shapes: FetchBaseQueryError ({status, data}) or SerializedError ({message})
+  if (err && typeof err === "object") {
+    if ("data" in err) {
+      const data = (err as { data?: unknown }).data;
+      if (data && typeof data === "object" && "message" in data && typeof (data as { message?: unknown }).message === "string") {
+        return (data as { message: string }).message;
+      }
+    }
+    if ("message" in err && typeof (err as { message?: unknown }).message === "string") {
+      return (err as { message: string }).message;
+    }
+  }
+
   return "An unexpected error occurred.";
 }

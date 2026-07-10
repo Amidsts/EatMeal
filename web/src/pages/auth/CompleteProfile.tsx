@@ -9,13 +9,17 @@ import {
 } from "@/lib/schemas";
 import { locationsByState, stateNames } from "@/mock/locations";
 import type { LocationEntry } from "@/mock/locations";
-import { reverseGeocode } from "@/services";
+import { reverseGeocode } from "@/lib/geocoding";
+import { useCompleteProfileMutation } from "@/store/api";
+import { store } from "@/store";
+import { parseError } from "@/lib/errors";
 
 type LocationMode = "gps" | "manual" | "idle";
 type Coords = { lat: number; lng: number; label: string };
 
 export function CompleteProfile() {
   const navigate = useNavigate();
+  const [completeProfile] = useCompleteProfileMutation();
 
   const {
     register,
@@ -31,6 +35,7 @@ export function CompleteProfile() {
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [selectedState, setSelectedState] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
@@ -92,22 +97,30 @@ export function CompleteProfile() {
     setGpsError(null);
   };
 
-  const onSubmit = async (_data: CompleteProfileInput) => {
+  const onSubmit = async (data: CompleteProfileInput) => {
     if (!coords) {
       setLocationError("Please provide your location.");
       return;
     }
     setLocationError(null);
+    setSubmitError(null);
 
-    // await userService.completeProfile({
-    //   ...data,
-    //   lat: coords.lat,
-    //   lng: coords.lng,
-    //   userId: "dummy-user-id",
-    //   loginOption: "EMAIL",
-    // });
-    navigate("/home");
-    sessionStorage.removeItem("pendingEmail");
+    //read userId from redux
+    const userId = store.getState().auth.user.id;
+
+    try {
+      await completeProfile({
+        ...data,
+        lat: coords.lat,
+        lng: coords.lng,
+        userId,
+        loginOption: "EMAIL",
+      }).unwrap();
+
+      navigate("/home");
+    } catch (err) {
+      setSubmitError(parseError(err));
+    }
   };
 
   return (
@@ -262,6 +275,10 @@ export function CompleteProfile() {
               <p className="mt-2 text-sm text-destructive">{locationError}</p>
             )}
           </div>
+
+          {submitError && (
+            <p className="text-sm text-destructive text-center">{submitError}</p>
+          )}
 
           <Button
             type="submit"

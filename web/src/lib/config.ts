@@ -5,3 +5,7 @@ function requireEnv(key: string): string {
 }
 
 export const BASE_URL = requireEnv("VITE_API_URL");
+
+export type AppEnv = "development" | "staging" | "production";
+export const ENV = import.meta.env.MODE as AppEnv;
+export const useMockData = ENV === "development";

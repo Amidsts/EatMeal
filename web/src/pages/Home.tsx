@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { mockMeals, mealCategories } from "@/mock/meals";
+import { useMemo, useState } from "react";
 import type { Meal } from "@/mock/types";
 import { CartDrawer, MealCard, MealDetail } from "@/components";
 import { useCart } from "@/hooks";
 import { Button } from "@/ui";
+import { useGetMealsQuery } from "@/store/api";
 
 export function Home() {
   const { totalItems } = useCart();
@@ -11,12 +11,18 @@ export function Home() {
   const [selectedMeal, setSelectedMeal] = useState<Meal | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
+  const { data: meals, refetch: refetchMeals } = useGetMealsQuery();
+
+  const mealCategories = useMemo(
+    () => [...new Set((meals ?? []).map((m) => m.category))],
+    [meals],
+  );
   const categories = ["All", ...mealCategories];
 
   const filtered =
     activeCategory === "All"
-      ? mockMeals
-      : mockMeals.filter((m) => m.category === activeCategory);
+      ? (meals ?? [])
+      : (meals ?? []).filter((m) => m.category === activeCategory);
 
   return (
     <div className="min-h-screen bg-background">
@@ -62,15 +68,24 @@ export function Home() {
         <p className="text-xs text-foreground/40 mb-3">
           {filtered.length} meal{filtered.length !== 1 ? "s" : ""} available
         </p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {filtered.map((meal) => (
-            <MealCard
-              key={meal.id}
-              meal={meal}
-              onClick={() => setSelectedMeal(meal)}
-            />
-          ))}
-        </div>
+        {filtered.length === 0 ? (
+          <button
+            className="text-xs text-primary underline cursor-pointer"
+            onClick={() => refetchMeals()}
+          >
+            Retry
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {filtered.map((meal) => (
+              <MealCard
+                key={meal.id}
+                meal={meal}
+                onClick={() => setSelectedMeal(meal)}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {selectedMeal && (

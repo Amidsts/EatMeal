@@ -1,2 +1,27 @@
 Tools
 - REACTJS
+
+Running each environment
+
+Development (dev server, hot reload, mock meals data, but live auth/backend calls to localhost:7000):
+  cd web
+  npm run dev
+
+Staging - two options depending on whether you want hot reload or a real production-style build:
+  # Option A: dev server but pointed at staging's API + real (non-mock) data
+  npx vite --mode staging
+
+  # Option B: actual staging build + preview it
+  npm run build:staging
+  npx vite preview --mode staging
+
+Production - same pattern:
+  # Option A: dev server pointed at prod API (rarely useful, mostly for debugging)
+  npx vite --mode production
+
+  # Option B: the real deployable build
+  npm run build:production
+  npx vite preview --mode production
+
+Note: only mode === "development" triggers mock data. So npx vite --mode staging gives you live reload
+and real API calls - good for testing against a real staging backend without doing a full build each time.

@@ -13,11 +13,15 @@ import { reverseGeocode } from "@/lib/geocoding";
 import { useCompleteProfileMutation } from "@/store/api";
 import { store } from "@/store";
 import { parseError } from "@/lib/errors";
+import { useDispatch } from "react-redux";
+import { type AppDispatch } from "@/store";
+import { setAuth } from "@/store/authSlice";
 
 type LocationMode = "gps" | "manual" | "idle";
 type Coords = { lat: number; lng: number; label: string };
 
 export function CompleteProfile() {
+  const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
   const [completeProfile] = useCompleteProfileMutation();
 
@@ -109,7 +113,7 @@ export function CompleteProfile() {
     const userId = store.getState().auth.user.id;
 
     try {
-      await completeProfile({
+      const res = await completeProfile({
         ...data,
         lat: coords.lat,
         lng: coords.lng,
@@ -117,7 +121,10 @@ export function CompleteProfile() {
         loginOption: "EMAIL",
       }).unwrap();
 
-      navigate("/home");
+      if (res.user.isComplete) {
+        dispatch(setAuth({ accessToken: res.accessToken, user: res.user }));
+        navigate("/home");
+      }
     } catch (err) {
       setSubmitError(parseError(err));
     }
@@ -277,7 +284,9 @@ export function CompleteProfile() {
           </div>
 
           {submitError && (
-            <p className="text-sm text-destructive text-center">{submitError}</p>
+            <p className="text-sm text-destructive text-center">
+              {submitError}
+            </p>
           )}
 
           <Button

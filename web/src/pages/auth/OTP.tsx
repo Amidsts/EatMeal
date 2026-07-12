@@ -79,13 +79,13 @@ export function OTP() {
       const res = await verifyOtp({ email, code }).unwrap();
 
       sessionStorage.removeItem("pendingEmail");
-      if (!res.user?.isComplete) {
-        navigate("/complete-profile");
-        return;
-      }
+      dispatch(setAuth({ accessToken: res?.accessToken, user: res?.user }));
 
-      dispatch(setAuth({ accessToken: res?.accessToken, user: res?.user })); //write state to redux
-      navigate("/home");
+      if (!res?.user?.isComplete) {
+        navigate("/complete-profile");
+      } else {
+        navigate("/home");
+      }
     } catch {
       setError("Invalid or expired code. Please try again.");
     } finally {

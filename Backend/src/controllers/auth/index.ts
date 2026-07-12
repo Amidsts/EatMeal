@@ -124,7 +124,7 @@ export async function completedUserLoginResponse(
     accessToken,
     refreshToken,
     refreshTokenExpiresAt,
-    ...user,
+    user,
     lastLoginOption,
   };
 }

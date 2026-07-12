@@ -14,7 +14,7 @@ import {
 } from "controllers";
 import { asyncWrapper } from "utils/helpers";
 import { RouteError } from "configs/errors";
-import appConfig from "configs";
+import { applyLoginResponse, clearRefreshTokenCookie } from "utils/cookies";
 
 const router = Router();
 
@@ -47,7 +47,7 @@ router.post(
     const { googleToken } = req.body;
 
     const result = await googleAuth({ googleToken });
-    res.json(result);
+    res.json(applyLoginResponse(res, result));
   }),
 );
 
@@ -60,14 +60,13 @@ router.get(
     const { accessToken, newRefreshToken, expiresAt } =
       await refreshToken(token);
 
-    res.cookie("refreshToken", newRefreshToken, {
-      httpOnly: true,
-      secure: !appConfig.isDev,
-      sameSite: "strict",
-      expires: expiresAt,
-    });
-
-    res.json({ accessToken, newRefreshToken, expiresAt });
+    res.json(
+      applyLoginResponse(res, {
+        accessToken,
+        refreshToken: newRefreshToken,
+        refreshTokenExpiresAt: expiresAt,
+      }),
+    );
   }),
 );
 
@@ -76,11 +75,7 @@ router.post(
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const token = req.cookies?.refreshToken as string | undefined;
     if (token) await logout(token);
-    res.clearCookie("refreshToken", {
-      httpOnly: true,
-      secure: !appConfig.isDev,
-      sameSite: "strict",
-    });
+    clearRefreshTokenCookie(res);
     res.status(200);
   }),
 );

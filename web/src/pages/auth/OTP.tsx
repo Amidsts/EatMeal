@@ -7,10 +7,16 @@ import {
 import { Button, Text } from "@/ui";
 import { otpSchema } from "@/lib/schemas";
 import { useNavigate } from "react-router-dom";
-import { useVerifyOtpMutation, useResendOtpMutation } from "@/store/api";
+import {
+  useVerifyOtpMutation,
+  useResendOtpMutation,
+  mockVerifyOtpResponse,
+  mockResendOtpResponse,
+} from "@/store/api";
 import { useDispatch } from "react-redux";
 import { type AppDispatch } from "@/store";
 import { setAuth } from "@/store/authSlice";
+import { useMockData } from "@/lib/config";
 
 const OTP_LENGTH = 6;
 
@@ -76,7 +82,9 @@ export function OTP() {
     setLoading(true);
 
     try {
-      const res = await verifyOtp({ email, code }).unwrap();
+      const res = useMockData
+        ? mockVerifyOtpResponse(email)
+        : await verifyOtp({ email, code }).unwrap();
 
       sessionStorage.removeItem("pendingEmail");
       dispatch(setAuth({ accessToken: res?.accessToken, user: res?.user }));
@@ -149,7 +157,11 @@ export function OTP() {
             setOtp(Array(OTP_LENGTH).fill(""));
             focusBox(0);
             try {
-              await resendOtp({ email }).unwrap();
+              if (useMockData) {
+                mockResendOtpResponse();
+              } else {
+                await resendOtp({ email }).unwrap();
+              }
             } catch {
               setError("Could not resend code. Please try again.");
             }

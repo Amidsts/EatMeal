@@ -4,29 +4,11 @@ export const otpApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     resendOtp: builder.mutation<ResendOtpResponse, ResendOtpPayload>({
       query: (body) => ({ url: "/otp/resend", method: "POST", body }),
-      extraOptions: {
-        skipAuth: true,
-        mock: () => ({ message: "OTP code has been sent to your email (mock)" }),
-      },
+      extraOptions: { skipAuth: true },
     }),
     verifyOtp: builder.mutation<VerifyOtpResponse, VerifyOtpPayload>({
       query: (body) => ({ url: "/otp/auth/verify", method: "POST", body }),
-      extraOptions: {
-        skipAuth: true,
-        mock: (args) => {
-          const { email } = args.body as VerifyOtpPayload;
-          return {
-            isOtpVerified: true,
-            user: {
-              id: "mock-user-id",
-              email,
-              fullName: null,
-              isComplete: false,
-              role: "USER",
-            },
-          };
-        },
-      },
+      extraOptions: { skipAuth: true },
     }),
   }),
 });
@@ -48,3 +30,19 @@ export type VerifyOtpResponse = {
 };
 
 export const { useResendOtpMutation, useVerifyOtpMutation } = otpApi;
+
+// Dev-only canned responses — used by call sites when useMockData is true, instead of triggering these mutations.
+export const mockResendOtpResponse = (): ResendOtpResponse => ({
+  message: "OTP code has been sent to your email (mock)",
+});
+
+export const mockVerifyOtpResponse = (email: string): VerifyOtpResponse => ({
+  isOtpVerified: true,
+  user: {
+    id: "mock-user-id",
+    email,
+    fullName: null,
+    isComplete: false,
+    role: "USER",
+  },
+});

@@ -25,3 +25,11 @@ Production - same pattern:
 
 Note: only mode === "development" triggers mock data. So npx vite --mode staging gives you live reload
 and real API calls - good for testing against a real staging backend without doing a full build each time.
+
+
+NEXT TODO:
+
+*** TESTING ****
+- add to cart
+- login and signup
+- investigate remove cart items from cahe. i think we should not cache cart items for good user experience 

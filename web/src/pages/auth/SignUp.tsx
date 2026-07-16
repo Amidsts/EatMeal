@@ -3,8 +3,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
 import { Button, Text, Input } from "@/ui";
 import { signUpSchema, type SignUpInput } from "@/lib/schemas";
-import { useSignUpMutation } from "@/store/api";
+import { useSignUpMutation, mockSignUpResponse } from "@/store/api";
 import { parseError } from "@/lib/errors";
+import { useMockData } from "@/lib/config";
 
 export function SignUp() {
   const navigate = useNavigate();
@@ -21,7 +22,11 @@ export function SignUp() {
 
   const onSubmit = async ({ email }: SignUpInput) => {
     try {
-      await signUp({ email }).unwrap();
+      if (useMockData) {
+        mockSignUpResponse();
+      } else {
+        await signUp({ email }).unwrap();
+      }
       sessionStorage.setItem("pendingEmail", email);
 
       navigate("/otp");

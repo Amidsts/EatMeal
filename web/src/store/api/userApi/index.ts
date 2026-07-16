@@ -8,42 +8,10 @@ export const userApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      extraOptions: {
-        mock: (args) => {
-          const body = args.body as CompleteProfilePayload;
-          return {
-            accessToken: "mock-access-token",
-            user: {
-              id: body.userId,
-              email: "mock@eatmeal.dev",
-              fullName: body.fullName,
-              isComplete: true,
-              role: "USER",
-              bio: null,
-              profileImageUrl: null,
-              phoneNumber: body.phoneNumber,
-              phoneNumberCountryCode: body.countryCode,
-            },
-          };
-        },
-      },
       invalidatesTags: ["User"],
     }),
     getProfile: builder.query<UserProfile, void>({
       query: () => ({ url: "/users/me", method: "GET" }),
-      extraOptions: {
-        mock: () => ({
-          id: "mock-user-id",
-          email: "mock@eatmeal.dev",
-          fullName: "Mock User",
-          isComplete: true,
-          role: "USER",
-          bio: null,
-          profileImageUrl: null,
-          phoneNumber: null,
-          phoneNumberCountryCode: null,
-        }),
-      },
       providesTags: ["User"],
     }),
     addFavouriteCook: builder.mutation<{ message: string }, string>({
@@ -51,7 +19,6 @@ export const userApi = baseApi.injectEndpoints({
         url: `/users/add-favourite-cook/${cookId}`,
         method: "GET",
       }),
-      extraOptions: { mock: () => ({ message: "Cook added to favourites (mock)" }) },
       invalidatesTags: ["User"],
     }),
     removeFavouriteCook: builder.mutation<{ message: string }, string>({
@@ -59,7 +26,6 @@ export const userApi = baseApi.injectEndpoints({
         url: `/users/remove-favourite-cook/${cookId}`,
         method: "GET",
       }),
-      extraOptions: { mock: () => ({ message: "Cook removed from favourites (mock)" }) },
       invalidatesTags: ["User"],
     }),
   }),
@@ -98,3 +64,33 @@ export const {
   useAddFavouriteCookMutation,
   useRemoveFavouriteCookMutation,
 } = userApi;
+
+// Dev-only canned responses — used by call sites when useMockData is true, instead of triggering these mutations/queries.
+export const mockCompleteProfileResponse = (
+  payload: CompleteProfilePayload,
+): CompleteProfileResponse => ({
+  accessToken: "mock-access-token",
+  user: {
+    id: payload.userId,
+    email: "mock@eatmeal.dev",
+    fullName: payload.fullName,
+    isComplete: true,
+    role: "USER",
+    bio: null,
+    profileImageUrl: null,
+    phoneNumber: payload.phoneNumber,
+    phoneNumberCountryCode: payload.countryCode,
+  },
+});
+
+export const mockUserProfile = (): UserProfile => ({
+  id: "mock-user-id",
+  email: "mock@eatmeal.dev",
+  fullName: "Mock User",
+  isComplete: true,
+  role: "USER",
+  bio: null,
+  profileImageUrl: null,
+  phoneNumber: null,
+  phoneNumberCountryCode: null,
+});

@@ -10,9 +10,10 @@ import {
 import { locationsByState, stateNames } from "@/mock/locations";
 import type { LocationEntry } from "@/mock/locations";
 import { reverseGeocode } from "@/lib/geocoding";
-import { useCompleteProfileMutation } from "@/store/api";
+import { useCompleteProfileMutation, mockCompleteProfileResponse } from "@/store/api";
 import { store } from "@/store";
 import { parseError } from "@/lib/errors";
+import { useMockData } from "@/lib/config";
 import { useDispatch } from "react-redux";
 import { type AppDispatch } from "@/store";
 import { setAuth } from "@/store/authSlice";
@@ -113,13 +114,16 @@ export function CompleteProfile() {
     const userId = store.getState().auth.user.id;
 
     try {
-      const res = await completeProfile({
+      const payload = {
         ...data,
         lat: coords.lat,
         lng: coords.lng,
         userId,
         loginOption: "EMAIL",
-      }).unwrap();
+      };
+      const res = useMockData
+        ? mockCompleteProfileResponse(payload)
+        : await completeProfile(payload).unwrap();
 
       if (res.user.isComplete) {
         dispatch(setAuth({ accessToken: res.accessToken, user: res.user }));

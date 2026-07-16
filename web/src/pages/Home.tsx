@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import type { Meal } from "@/mock/types";
+import { mockMeals } from "@/mock/meals";
 import { CartDrawer, MealCard, MealDetail } from "@/components";
 import { useCart } from "@/hooks";
 import { Button } from "@/ui";
 import { useGetMealsQuery } from "@/store/api";
+import { useMockData } from "@/lib/config";
 
 export function Home() {
   const { totalItems } = useCart();
@@ -11,7 +13,10 @@ export function Home() {
   const [selectedMeal, setSelectedMeal] = useState<Meal | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
-  const { data: meals, refetch: refetchMeals } = useGetMealsQuery();
+  const { data: apiMeals, refetch: refetchMeals } = useGetMealsQuery(undefined, {
+    skip: useMockData,
+  });
+  const meals = useMockData ? mockMeals : apiMeals;
 
   const mealCategories = useMemo(
     () => [...new Set((meals ?? []).map((m) => m.category))],

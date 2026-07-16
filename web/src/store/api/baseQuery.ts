@@ -4,13 +4,11 @@ import {
   type FetchArgs,
   type FetchBaseQueryError,
 } from "@reduxjs/toolkit/query/react";
-import { BASE_URL, useMockData } from "@/lib/config";
+import { BASE_URL } from "@/lib/config";
 import { setAccessToken, clearAuth } from "../authSlice";
 
 export type ExtraOptions = {
   skipAuth?: boolean;
-  /** Dev-only: when set and ENV === "development", short-circuits the network call and resolves with this instead. */
-  mock?: (args: FetchArgs) => unknown;
 };
 
 const rawBaseQuery = fetchBaseQuery({
@@ -49,11 +47,6 @@ export const baseQueryWithReauth: BaseQueryFn<
   FetchBaseQueryError,
   ExtraOptions
 > = async (args, api, extraOptions) => {
-  if (useMockData && extraOptions?.mock) {
-    const request = typeof args === "string" ? { url: args } : args;
-    return { data: extraOptions.mock(request) };
-  }
-
   let result = await baseQueryWithAuth(args, api, extraOptions);
 
   if (result.error?.status === 401 && !extraOptions?.skipAuth) {

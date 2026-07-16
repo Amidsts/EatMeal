@@ -8,9 +8,10 @@ import {
   ManyToOne,
   JoinColumn,
   Index,
-  In,
+  FindOptionsWhere,
 } from "typeorm";
 import { CartEntity } from "models/cart/cart.entity";
+import { MealEntity } from "models/meal/meal.entity";
 
 @Index(["cartId", "mealId"], { unique: true })
 @Index(["mealId"])
@@ -23,10 +24,10 @@ export class CartItemEntity extends BaseEntity {
   @Column({ name: "cart_id", type: "uuid" })
   cartId: string;
 
-  @Column({ name: "meal_id", type: "varchar" })
+  @Column({ name: "meal_id", type: "uuid" })
   mealId: string;
 
-  @Column({ name: "cook_id", type: "varchar", nullable: true })
+  @Column({ name: "cook_id", type: "uuid", nullable: true })
   cookId: string;
 
   @Column({ name: "quantity", type: "int" })
@@ -47,4 +48,36 @@ export class CartItemEntity extends BaseEntity {
   @ManyToOne(() => CartEntity, (cart) => cart.items, { onDelete: "CASCADE" })
   @JoinColumn({ name: "cart_id" })
   cart: CartEntity;
+
+  @ManyToOne(() => MealEntity, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "meal_id" })
+  meal: MealEntity;
+
+  static async createCartItem(data: Partial<CartItemEntity>): Promise<CartItemEntity> {
+    return this.getRepository().save(data);
+  }
+
+  static async updateCartItem(
+    criteria: FindOptionsWhere<CartItemEntity>,
+    data: Partial<CartItemEntity>,
+  ): Promise<CartItemEntity> {
+    await this.getRepository().update(criteria, data);
+    return this.findOne({ where: criteria });
+  }
+
+  static async deleteCartItem(criteria: FindOptionsWhere<CartItemEntity>): Promise<void> {
+    await this.getRepository().delete(criteria);
+  }
+
+  static async getItemByParams(
+    params: FindOptionsWhere<CartItemEntity>,
+  ): Promise<CartItemEntity | null> {
+    return this.findOne({ where: params, relations:['meal'] });
+  }
+
+  static async getItemsByParams(
+    params: FindOptionsWhere<CartItemEntity>,
+  ): Promise<CartItemEntity[]> {
+    return this.find({ where: params, relations:['meal'] });
+  }
 }

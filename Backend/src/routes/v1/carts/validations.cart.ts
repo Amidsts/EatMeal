@@ -1,12 +1,8 @@
 import Joi from "joi";
 
-export const addMealToCartSchema = Joi.object({
+export const updateCartSchema = Joi.object({
   mealId: Joi.string().required(),
-});
-
-export const removeMealFromCartSchema = Joi.object({
-  mealId: Joi.string().required(),
-  shouldDelete: Joi.boolean().optional(),
+  quantity: Joi.number().integer().min(0).required(),
 });
 
 export const getMealFromCartSchema = Joi.object({

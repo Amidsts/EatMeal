@@ -31,4 +31,15 @@ export class CartEntity extends BaseEntity {
   static async getCartWithItems(userId: string): Promise<CartEntity | null> {
     return this.findOne({ where: { userId }, relations: ["items"] });
   }
+
+  static async getCartWithItemsAndMeals(userId: string): Promise<CartEntity | null> {
+    return this.findOne({ where: { userId }, relations: ["items", "items.meal"] });
+  }
+
+  static async getOrCreateCart(userId: string): Promise<CartEntity> {
+    const cart = await this.findOne({ where: { userId } });
+    if (cart) return cart;
+
+    return this.getRepository().save({ userId });
+  }
 }

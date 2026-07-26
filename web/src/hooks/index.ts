@@ -1,1 +1,1 @@
-export { useCart, CartProvider } from './useCart';
+export { useCart } from './useCart';

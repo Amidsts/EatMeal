@@ -1,21 +1,26 @@
 import { baseApi } from "../baseApi";
+import type { MealType } from "@/mock/types";
 
 export const cartApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getCartItems: builder.query<ServerCartItem[], void>({
+    getCartItems: builder.query<CartItemsQueryResponse, void>({
       query: () => ({ url: "/cart", method: "GET" }),
-      // the backend returns `[]` (not an array of cart items) when the cart is empty/missing
-      transformResponse: (response: ServerCartItem[] | Record<string, never>) =>
-        Array.isArray(response) ? response : [],
+      // the backend returns `{}` (not { items, total }) when the cart is missing entirely
+      transformResponse: (
+        response: CartItemsQueryResponse | Record<string, never>,
+      ) =>
+        Array.isArray((response as CartItemsQueryResponse)?.items)
+          ? (response as CartItemsQueryResponse)
+          : { items: [], total: 0 },
       providesTags: ["Cart"],
     }),
-    getCartItem: builder.query<ServerCartItem | undefined, string>({
+    getCartItem: builder.query<CartItemsResponse | undefined, string>({
       query: (mealId) => ({ url: `/cart/meal/${mealId}`, method: "GET" }),
       providesTags: ["Cart"],
     }),
-    updateCartItem: builder.mutation<
+    updateCartItems: builder.mutation<
       unknown,
-      { mealId: string; quantity: number }
+      { items: { mealId: string; quantity: number }[] }
     >({
       query: (body) => ({ url: "/cart/update", method: "PATCH", body }),
       invalidatesTags: ["Cart"],
@@ -26,10 +31,10 @@ export const cartApi = baseApi.injectEndpoints({
 export const {
   useGetCartItemsQuery,
   useGetCartItemQuery,
-  useUpdateCartItemMutation,
+  useUpdateCartItemsMutation,
 } = cartApi;
 
-export type ServerCartItem = {
+export type CartItemsResponse = {
   id: string;
   cartId: string;
   mealId: string;
@@ -37,11 +42,11 @@ export type ServerCartItem = {
   quantity: number;
   unitPrice: number;
   availableDate: string;
-  meal: {
-    id: string;
-    mealName: string;
-    imageUrl: string;
-    price: number;
-    category: string;
-  };
+  meal: MealType;
+  dirty?: boolean;
+};
+
+export type CartItemsQueryResponse = {
+  items: CartItemsResponse[];
+  total: number;
 };

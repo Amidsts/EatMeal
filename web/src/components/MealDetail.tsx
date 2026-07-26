@@ -1,16 +1,17 @@
-import type { Meal } from "@/mock/types";
+import type { MealType } from "@/mock/types";
 import { useCart } from "@/hooks/useCart";
 import { Button } from "@/ui";
 
 type Props = {
-  meal: Meal;
+  meal: MealType;
   onClose: () => void;
 };
 
 export function MealDetail({ meal, onClose }: Props) {
-  const { addToCart, removeFromCart, updateQuantity, items } = useCart();
-  const cartItem = items.find((i) => i.meal.id === meal.id);
+  const { addToCart, removeFromCart, updateQuantity, items, errors } = useCart();
+  const cartItem = items.find((i) => i.mealId === meal.id);
   const isSoldOut = meal.remainingOrders === 0;
+  const error = errors[meal.id];
 
   const deadline = new Date(meal.orderDeadline).toLocaleString("en-NG", {
     dateStyle: "medium",
@@ -111,6 +112,9 @@ export function MealDetail({ meal, onClose }: Props) {
             >
               Add to Cart — ₦{meal.price.toLocaleString()}
             </Button>
+          )}
+          {error && (
+            <p className="text-xs text-destructive mt-2 text-center">{error}</p>
           )}
         </div>
       </div>

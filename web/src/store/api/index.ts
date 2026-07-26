@@ -36,6 +36,6 @@ export {
   cartApi,
   useGetCartItemsQuery,
   useGetCartItemQuery,
-  useUpdateCartItemMutation,
+  useUpdateCartItemsMutation,
 } from "./cartApi";
-export type { ServerCartItem } from "./cartApi";
+export type { CartItemsResponse, CartItemsQueryResponse } from "./cartApi";

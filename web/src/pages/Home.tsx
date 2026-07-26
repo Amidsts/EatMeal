@@ -1,56 +1,44 @@
 import { useMemo, useState } from "react";
-import type { Meal } from "@/mock/types";
+import type { MealType } from "@/mock/types";
 import { mockMeals } from "@/mock/meals";
-import { CartDrawer, MealCard, MealDetail } from "@/components";
-import { useCart } from "@/hooks";
+import { MealCard, MealDetail } from "@/components";
 import { Button } from "@/ui";
 import { useGetMealsQuery } from "@/store/api";
 import { useMockData } from "@/lib/config";
 
 export function Home() {
-  const { totalItems } = useCart();
   const [activeCategory, setActiveCategory] = useState<string>("All");
-  const [selectedMeal, setSelectedMeal] = useState<Meal | null>(null);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [selectedMeal, setSelectedMeal] = useState<MealType | null>(null);
 
-  const { data: apiMeals, refetch: refetchMeals } = useGetMealsQuery(undefined, {
-    skip: useMockData,
-  });
-  const meals = useMockData ? mockMeals : apiMeals;
+  const { data: mealData, refetch: refetchMeals } = useGetMealsQuery(
+    undefined,
+    {
+      skip: useMockData,
+    },
+  );
+  const meals = useMockData ? mockMeals : mealData;
 
   const mealCategories = useMemo(
-    () => [...new Set((meals ?? []).map((m) => m.category))],
+    () => (meals ?? []).map((m) => m.category),
     [meals],
   );
   const categories = ["All", ...mealCategories];
 
-  const filtered =
+  const filtered = (
     activeCategory === "All"
       ? (meals ?? [])
-      : (meals ?? []).filter((m) => m.category === activeCategory);
+      : (meals ?? []).filter((m) => m.category === activeCategory)
+  ) as MealType[];
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-40 bg-background border-b border-ring/20 px-4 py-4 flex items-center justify-between">
-        <div>
-          <p className="text-xs text-foreground/50">Good day 👋</p>
-          <h1 className="text-lg font-bold text-foreground">
-            What are you eating today?
-          </h1>
-        </div>
-        <button
-          className="relative w-10 h-10 rounded-full flex items-center justify-center border border-ring/20 cursor-pointer"
-          onClick={() => setCartOpen(true)}
-        >
-          🛒
-          {totalItems > 0 && (
-            <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-primary text-white text-xs flex items-center justify-center font-bold">
-              {totalItems}
-            </span>
-          )}
-        </button>
-      </header>
+    <div className="min-h-screen bg-background max-w-screen-lg mx-auto">
+      {/* Greeting */}
+      <div className="px-4 py-4">
+        <p className="text-xs text-foreground/50">Good day 👋</p>
+        <h1 className="text-lg font-bold text-foreground">
+          What are you eating today?
+        </h1>
+      </div>
 
       {/* Category tabs */}
       <div className="flex gap-2 px-4 py-4 overflow-x-auto scrollbar-none">
@@ -81,7 +69,7 @@ export function Home() {
             Retry
           </button>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {filtered.map((meal) => (
               <MealCard
                 key={meal.id}
@@ -96,7 +84,6 @@ export function Home() {
       {selectedMeal && (
         <MealDetail meal={selectedMeal} onClose={() => setSelectedMeal(null)} />
       )}
-      {cartOpen && <CartDrawer onClose={() => setCartOpen(false)} />}
     </div>
   );
 }

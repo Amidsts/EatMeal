@@ -7,24 +7,22 @@ import { Button, Text } from "@/ui";
 function App() {
   const navigate = useNavigate();
   return (
-    <main className="min-h-screen flex justify-center">
-      <div className="w-full max-w-screen-md flex flex-col justify-end px-8 pb-16 shadow-md">
-        <div className="flex justify-center flex-col mb-40">
-          <div className="flex justify-center">
-            <img
-              src={eatMealLogo}
-              className="w-72 h-72 object-cover"
-              alt="eatmeal"
-            />
-          </div>
+    <main className="h-screen overflow-hidden flex justify-center">
+      <div className="w-full max-w-screen-md h-full flex flex-col justify-center px-8 py-6 shadow-md">
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-4">
+          <img
+            src={eatMealLogo}
+            className="w-1/2 max-w-56 h-auto max-h-[35vh] object-contain"
+            alt="eatmeal"
+          />
 
-          <Text as="h1" className="text-center mb-4">
+          <Text as="h1" className="text-center">
             EatMeal
           </Text>
           <Text className="text-center">Good food, delivered fast!</Text>
         </div>
 
-        <div className="flex flex-col">
+        <div className="flex flex-col flex-shrink-0">
           <Button
             variant="default"
             onClick={() => navigate("/signup")}

@@ -11,7 +11,7 @@ export type Cook = {
   totalReviews: number;
 };
 
-export type Meal = {
+export type MealType = {
   id: string;
   cookId: string;
   cook: Cook;
@@ -29,12 +29,8 @@ export type Meal = {
   orderDeadline: string;
   deliveryOption: DeliveryOption;
   deliveryFee: number;
+  nextAvailableDate: string | null;
   pickupAddress: string | null;
-};
-
-export type CartItem = {
-  id: string;
-  meal: Meal;
-  quantity: number;
-  unitPrice: number;
+  createdAt: string;
+  updatedAt: string;
 };

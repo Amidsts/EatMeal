@@ -1,4 +1,4 @@
-import type { Cook, Meal } from "./types";
+import type { Cook, MealType } from "./types";
 
 export const mockCooks: Cook[] = [
   {
@@ -27,7 +27,7 @@ export const mockCooks: Cook[] = [
   },
 ];
 
-export const mockMeals: Meal[] = [
+export const mockMeals: MealType[] = [
   // Rice & Swallow
   {
     id: "meal-1",
@@ -48,6 +48,9 @@ export const mockMeals: Meal[] = [
     deliveryOption: "both",
     deliveryFee: 500,
     pickupAddress: "14 Adeola Odeku St, Victoria Island, Lagos",
+    nextAvailableDate: null,
+    createdAt: "2026-06-20T08:00:00Z",
+    updatedAt: "2026-06-20T08:00:00Z",
   },
   {
     id: "meal-2",
@@ -68,6 +71,9 @@ export const mockMeals: Meal[] = [
     deliveryOption: "delivery",
     deliveryFee: 700,
     pickupAddress: null,
+    nextAvailableDate: null,
+    createdAt: "2026-06-20T08:00:00Z",
+    updatedAt: "2026-06-20T08:00:00Z",
   },
 
   // Soups & Stews
@@ -90,6 +96,9 @@ export const mockMeals: Meal[] = [
     deliveryOption: "pickup",
     deliveryFee: 0,
     pickupAddress: "7 Allen Avenue, Ikeja, Lagos",
+    nextAvailableDate: null,
+    createdAt: "2026-06-20T08:00:00Z",
+    updatedAt: "2026-06-20T08:00:00Z",
   },
   {
     id: "meal-4",
@@ -110,6 +119,9 @@ export const mockMeals: Meal[] = [
     deliveryOption: "both",
     deliveryFee: 600,
     pickupAddress: "7 Allen Avenue, Ikeja, Lagos",
+    nextAvailableDate: null,
+    createdAt: "2026-06-20T08:00:00Z",
+    updatedAt: "2026-06-20T08:00:00Z",
   },
 
   // Grills & BBQ
@@ -132,6 +144,9 @@ export const mockMeals: Meal[] = [
     deliveryOption: "both",
     deliveryFee: 800,
     pickupAddress: "Wuse Market, Abuja",
+    nextAvailableDate: null,
+    createdAt: "2026-06-20T08:00:00Z",
+    updatedAt: "2026-06-20T08:00:00Z",
   },
   {
     id: "meal-6",
@@ -152,6 +167,9 @@ export const mockMeals: Meal[] = [
     deliveryOption: "pickup",
     deliveryFee: 0,
     pickupAddress: "Wuse Market, Abuja",
+    nextAvailableDate: null,
+    createdAt: "2026-06-20T08:00:00Z",
+    updatedAt: "2026-06-20T08:00:00Z",
   },
 
   // Snacks & Sides
@@ -174,6 +192,9 @@ export const mockMeals: Meal[] = [
     deliveryOption: "both",
     deliveryFee: 300,
     pickupAddress: "14 Adeola Odeku St, Victoria Island, Lagos",
+    nextAvailableDate: null,
+    createdAt: "2026-06-20T08:00:00Z",
+    updatedAt: "2026-06-20T08:00:00Z",
   },
   {
     id: "meal-8",
@@ -194,6 +215,9 @@ export const mockMeals: Meal[] = [
     deliveryOption: "delivery",
     deliveryFee: 400,
     pickupAddress: null,
+    nextAvailableDate: null,
+    createdAt: "2026-06-20T08:00:00Z",
+    updatedAt: "2026-06-20T08:00:00Z",
   },
 ];
 

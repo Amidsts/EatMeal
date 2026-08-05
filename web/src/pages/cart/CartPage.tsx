@@ -63,7 +63,7 @@ export function CartPage() {
                       {item.meal.mealName}
                     </p>
                     <p className="text-xs sm:text-sm text-foreground/50 mb-2">
-                      ₦{item.unitPrice.toLocaleString()} each
+                      ₦{item.meal.price.toLocaleString()} each
                     </p>
                     {isOutOfStock ? (
                       <p className="text-xs text-destructive">
@@ -100,7 +100,7 @@ export function CartPage() {
                   </div>
                   <div className="flex flex-col items-end justify-between">
                     <span className="text-sm sm:text-base font-bold text-primary">
-                      ₦{(item.unitPrice * item.quantity).toLocaleString()}
+                      ₦{(item.meal.price * item.quantity).toLocaleString()}
                     </span>
                     <button
                       className="text-xs text-destructive cursor-pointer"

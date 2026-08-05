@@ -170,20 +170,25 @@ carts
   updated_at
 
 cart_items
-  id            uuid PK
-  cart_id       uuid FK -> carts.id (ON DELETE CASCADE)
-  meal_id       uuid FK -> meals.id (ON DELETE CASCADE)
-  cook_id       uuid, nullable   -- copied from meal.cookId at add-time
-  quantity      int
-  unit_price    float, nullable  -- SNAPSHOT of meal.price at add-time
-  available_date timestamptz, nullable  -- SNAPSHOT of meal.availableDate at add-time
+  id              uuid PK
+  cart_id         uuid FK -> carts.id (ON DELETE CASCADE)   -- live reference
+  meal_id         uuid FK -> meals.id (ON DELETE CASCADE)   -- live reference, for display/lookup
+  cook_id         uuid, nullable                            -- SNAPSHOT of meal.cookId
+  unit_price      float, nullable                           -- SNAPSHOT of meal.price
+  available_date  timestamptz, nullable                     -- SNAPSHOT of meal.availableDate
+  quantity        int                                       -- live, mutated by add/update/remove
   created_at
   updated_at
   UNIQUE (cart_id, meal_id)      -- DB-level guard against duplicate line items
   INDEX (meal_id), INDEX (cook_id)
 ```
 
-**Snapshotting is deliberate**: `unit_price` and `available_date` are copied onto the cart item when it's created, not read live from `meals` on every cart fetch. This means a price change to a meal after it's already in someone's cart does not retroactively change what they see/pay in the cart total — `getCartItems` sums `unitPrice * quantity` from the stored snapshot (`Backend/src/controllers/carts/index.ts:105-108`).
+**Snapshotting is deliberate, not an oversight.** `cook_id`, `unit_price`, and `available_date` are copied from the `meals` row onto the `cart_item` the moment it's created (`Backend/src/controllers/carts/index.ts:58-65`) and are never refreshed afterward — even if the meal's price, cook, or availability window subsequently changes. `meal_id` itself stays a live FK (used to join in the current meal's image/name/stock for display), but the three snapshot fields intentionally diverge from it over time.
+
+Why this matters:
+- **Price integrity**: `getCartItems` computes `total = Σ(unit_price × quantity)` from the *stored* `unit_price`, never the live `meals.price` (`Backend/src/controllers/carts/index.ts:105-108`). A cook raising their price after a customer adds the meal doesn't retroactively change what that customer sees or is charged — the number in their cart is contractually the price at add-time.
+- **Consistency with `OrderItems`**: this is the same snapshot pattern used downstream for `OrderItems.unitPrice`/`productName` (see `spec document/databaseModels.md`) — a cart item is effectively a *draft* order line, so it should behave like one from the start rather than needing a second snapshot step at checkout.
+- **Known gap this creates**: because `unit_price`/`available_date` are frozen at add-time but `quantity` keeps mutating live, updating an existing line's quantity (`Backend/src/controllers/carts/index.ts:81-85`) does **not** re-snapshot price or availability — so a meal that's gone stale (price changed, or `available_date` has since passed) can silently have its quantity bumped without either value being refreshed. Whether that's the intended contract (price is locked in forever once added) or a re-sync should happen on every mutation is worth an explicit product decision — see §6.
 
 ---
 

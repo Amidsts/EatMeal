@@ -8,7 +8,6 @@ export interface CartItem {
   mealId: string;
   meal: CartMeal;
   quantity: number;
-  unitPrice: number;
 }
 
 interface CartState {
@@ -74,7 +73,6 @@ const cartSlice = createSlice({
           mealId: meal.id,
           meal,
           quantity: 1,
-          unitPrice: meal.price,
         });
       }
     },

@@ -27,9 +27,6 @@ export class OrderItemEntity extends BaseEntity {
   @Column({ name: "order_id", type: "varchar" })
   orderId: string;
 
-  @Column({ name: "status", type: "varchar", length: 20, default: "pending" })
-  status: OrderStatus;
-
   @Column({ name: "total_amount", type: "float" })
   totalAmount: number;
 

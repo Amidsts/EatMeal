@@ -30,7 +30,6 @@ export function useCart() {
           mealId: item.mealId,
           meal: item.meal,
           quantity: item.quantity,
-          unitPrice: item.unitPrice,
         })),
       ),
     );
@@ -46,7 +45,7 @@ export function useCart() {
 
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
   const totalPrice = items.reduce(
-    (sum, i) => sum + i.unitPrice * i.quantity,
+    (sum, i) => sum + i.meal.price * i.quantity,
     0,
   );
 

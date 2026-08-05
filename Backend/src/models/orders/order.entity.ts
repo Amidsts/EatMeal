@@ -29,13 +29,6 @@ export class OrderEntity extends BaseEntity {
   unitPrice: number;
 
   @Column({
-    name: "delivery_option",
-    type: "enum",
-    enum: ["pickup", "delivery"],
-  })
-  deliveryOption: DeliveryOption;
-
-  @Column({
     name: "status",
     type: "varchar",
     default: OrderStatus.PENDING,

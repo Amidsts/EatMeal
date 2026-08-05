@@ -40,8 +40,6 @@ export type CartItemsResponse = {
   mealId: string;
   cookId: string;
   quantity: number;
-  unitPrice: number;
-  availableDate: string;
   meal: MealType;
   dirty?: boolean;
 };

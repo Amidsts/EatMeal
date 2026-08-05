@@ -57,9 +57,13 @@ export class MealEntity extends BaseEntity {
   @Column({ name: "order_deadline", type: "timestamp with time zone" })
   orderDeadline: Date;
 
-  // Remove this
-  // @Column({ name: "delivery_option", type: "varchar", length: 50 })
-  // deliveryOption: DeliveryOption;
+  @Column({
+    name: "delivery_option",
+    type: "varchar",
+    length: 50,
+    default: DeliveryOption.DELIVERY, //for a start, delivery OPTION is always DELIVERY
+  })
+  deliveryOption: DeliveryOption;
 
   @Column({ name: "delivery_fee", type: "float", default: 0 })
   deliveryFee: number;
@@ -102,7 +106,7 @@ export class MealEntity extends BaseEntity {
   static async getMeals(
     criteria: FindOptionsWhere<MealEntity>,
     take: number = 30,
-    skip: number = 0
+    skip: number = 0,
   ): Promise<MealEntity[] | null> {
     return this.find({
       where: criteria,

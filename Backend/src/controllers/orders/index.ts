@@ -1,8 +1,12 @@
 import { RouteError } from "configs/errors";
-import { getCustomerCartItems, addMealItemToCart } from "controllers/carts/util_cart";
+import {
+  getCustomerCartItems,
+  addMealItemToCart,
+} from "controllers/carts/util_cart";
 import { CartItem } from "controllers/carts/carts_types";
 import { MealEntity } from "models/meal/meal.entity";
 import { OrderEntity } from "models/orders/order.entity";
+import { OrderStatus } from "models/orders/order.types";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
 import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
@@ -32,19 +36,17 @@ export async function createOrderFromCart(userId: string) {
     const order = await OrderEntity.createOrder({
       mealId: meal.id,
       quantity: cartItem.quantity,
-      unitPrice: cartItem.unitPrice,
-      deliveryOption: meal.deliveryOption,
+      unitPrice: meal.price,
     });
 
-    const deliveryFee = meal.deliveryOption === "delivery" ? meal.deliveryFee : 0;
-    const totalAmount = cartItem.unitPrice * cartItem.quantity + deliveryFee;
+    const deliveryFee =
+      meal.deliveryOption === "delivery" ? meal.deliveryFee : 0;
+    const totalAmount = meal.price * cartItem.quantity + deliveryFee;
 
     const orderItem = await OrderItemEntity.createOrderItem({
       userId,
       cookId: meal.cookId,
-      orderId: order.id,
-      status: "pending",
-      totalAmount,
+      orderId: order.id,      totalAmount,
     });
 
     await MealEntity.updateMeal(
@@ -57,7 +59,10 @@ export async function createOrderFromCart(userId: string) {
 
   await addMealItemToCart({ customerId: userId, cartItems: [] });
 
-  logger.info("orders created from cart", { userId, count: createdItems.length });
+  logger.info("orders created from cart", {
+    userId,
+    count: createdItems.length,
+  });
   return createdItems;
 }
 
@@ -76,28 +81,33 @@ export async function getUserOrders(userId: string, count: number = 10) {
 export async function cancelOrder(userId: string, orderItemId: string) {
   logger.info("cancelling order", { userId, orderItemId });
 
-  const orderItem = await OrderItemEntity.getOrderItem({ id: orderItemId, userId });
+  const orderItem = await OrderItemEntity.getOrderItem({
+    id: orderItemId,
+    userId,
+  });
   if (!orderItem) {
     throw new RouteError("Order not found", 404);
   }
-  if (orderItem.status !== "pending") {
+
+  const order = await OrderEntity.getOrder({ id: orderItem.orderId });
+  if (!order) {
+    throw new RouteError("Order not found", 404);
+  }
+  if (order.status !== OrderStatus.PENDING) {
     throw new RouteError("Only pending orders can be cancelled", 400);
   }
 
-  const order = await OrderEntity.getOrder({ id: orderItem.orderId });
-  if (order) {
-    const meal = await MealEntity.getMeal({ id: order.mealId });
-    if (meal) {
-      await MealEntity.updateMeal(
-        { id: meal.id },
-        { remainingOrders: meal.remainingOrders + order.quantity },
-      );
-    }
+  const meal = await MealEntity.getMeal({ id: order.mealId });
+  if (meal) {
+    await MealEntity.updateMeal(
+      { id: meal.id },
+      { remainingOrders: meal.remainingOrders + order.quantity },
+    );
   }
 
-  const updated = await OrderItemEntity.updateOrderItem(
-    { id: orderItemId },
-    { status: "cancelled" },
+  const updated = await OrderEntity.updateOrder(
+    { id: order.id },
+    { status: OrderStatus.CANCELLED },
   );
 
   logger.info("order cancelled", { userId, orderItemId });

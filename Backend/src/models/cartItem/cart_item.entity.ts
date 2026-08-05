@@ -33,12 +33,6 @@ export class CartItemEntity extends BaseEntity {
   @Column({ name: "quantity", type: "int" })
   quantity: number;
 
-  @Column({ name: "unit_price", type: "float", nullable: true })
-  unitPrice: number;
-
-  @Column({ name: "available_date", type: "timestamp with time zone", nullable: true })
-  availableDate: Date;
-
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
 

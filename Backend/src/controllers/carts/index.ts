@@ -60,8 +60,6 @@ export async function updateCartItems({
             mealId: meal.id,
             cookId: meal.cookId,
             quantity: item.quantity,
-            unitPrice: meal.price,
-            availableDate: meal.availableDate,
           });
 
           logger.info(`Added meal to cart`, {
@@ -103,7 +101,7 @@ export async function getCartItems(customerId: string) {
 
   const { cartItems } = await getCustomerCartItems(customerId);
   const total = cartItems.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
+    (sum, item) => sum + item.meal.price * item.quantity,
     0,
   );
 

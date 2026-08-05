@@ -4,68 +4,110 @@ import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { CartItem } from "./carts_types";
 import { getUser } from "controllers/auth/util_auth";
-import { getCustomerCartItem, getCustomerCartItems, verifyMealIsOrderable } from "./util_cart";
+import {
+  getCustomerCartItem,
+  getCustomerCartItems,
+  verifyMealIsOrderable,
+} from "./util_cart";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "CARTS");
 
-export async function updateCart({
+export async function updateCartItems({
   customerId,
-  mealId,
-  quantity,
+  items,
 }: {
   customerId: string;
-  mealId: string;
-  quantity: number;
+  items: {
+    mealId: string;
+    quantity: number;
+  }[];
 }) {
   await getUser(customerId);
-  const meal = await verifyMealIsOrderable(mealId);
 
+  const meals = await verifyMealIsOrderable(items.map((item) => item.mealId));
   const { cart, cartItems } = await getCustomerCartItems(customerId);
-  let cartItem = cartItems.find((item) => item.mealId === meal.id);
 
-  if (!cartItem) {
-    if (quantity <= 0) {
-      logger.info("Meal not in cart", {
-        customerId,
-        mealId,
-      });
+  await Promise.all(
+    items.map(async (item) => {
+      const meal = meals.find((m) => m.id === item.mealId);
 
-      return cartItems;
-    }
+      if (!meal) {
+        logger.info("Skipping unorderable meal", {
+          customerId,
+          mealId: item.mealId,
+        });
+        return;
+      }
 
-    const cartItem = await CartItemEntity.createCartItem({
-      cartId: cart.id,
-      mealId: meal.id,
-      cookId: meal.cookId,
-      quantity,
-      unitPrice: meal.price,
-      availableDate: meal.availableDate,
-    });
+      const cartItem = cartItems.find((ci) => ci.mealId === meal.id);
 
-    logger.info(`Added meal to cart`, { mealId, quantity });
-    return cartItem;
-  }
+      try {
+        if (!cartItem) {
+          if (item.quantity <= 0) {
+            logger.info("Meal not in cart", {
+              customerId,
+              mealId: item.mealId,
+              providedQuantity: item.quantity,
+              availableQuantity: meal.remainingOrders,
+            });
 
-  if (quantity <= 0) {
-    await CartItemEntity.deleteCartItem({ id: cartItem.id });
-    logger.info(`Removed meal from cart`, { mealId });
-    return;
-  }
+            return;
+          }
 
-  cartItem = await CartItemEntity.updateCartItem(
-    { id: cartItem.id },
-    { quantity },
+          const newCartItem = await CartItemEntity.createCartItem({
+            cartId: cart.id,
+            mealId: meal.id,
+            cookId: meal.cookId,
+            quantity: item.quantity,
+            unitPrice: meal.price,
+            availableDate: meal.availableDate,
+          });
+
+          logger.info(`Added meal to cart`, {
+            mealId: item.mealId,
+            quantity: item.quantity,
+            newCartItem,
+          });
+          return;
+        }
+
+        if (item.quantity <= 0) {
+          await CartItemEntity.deleteCartItem({ id: cartItem.id });
+          logger.info(`Removed meal from cart`, { mealId: item.mealId });
+          return;
+        }
+
+        //add/update items that are out of stock anyway
+        await CartItemEntity.updateCartItem(
+          { id: cartItem.id },
+          { quantity: item.quantity },
+        );
+        logger.info(`Updated quantity for meal in cart`, {
+          mealId: item.mealId,
+          quantity: item.quantity,
+        });
+        return;
+      } catch (error) {
+        logger.error(
+          `error updating cart item mealId:${item.mealId}, errorMessage:${error.message}`,
+          error,
+        );
+      }
+    }),
   );
-  logger.info(`Updated quantity for meal in cart`, { mealId, quantity });
-  return cartItem;
 }
 
 export async function getCartItems(customerId: string) {
   await getUser(customerId);
 
   const { cartItems } = await getCustomerCartItems(customerId);
-  return cartItems;
+  const total = cartItems.reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0,
+  );
+
+  return { items: cartItems, total };
 }
 
 export async function getCartItem(

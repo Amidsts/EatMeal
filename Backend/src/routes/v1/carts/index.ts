@@ -4,7 +4,7 @@ import { asyncWrapper } from "utils/helpers";
 
 import { IRequest } from "utils/types";
 import { requireAuth, validateJwtToken } from "middlewares";
-import { getCartItem, getCartItems, updateCart } from "controllers/carts";
+import { getCartItem, getCartItems, updateCartItems } from "controllers/carts";
 import { updateCartSchema, getMealFromCartSchema } from "./validations.cart";
 
 const router = Router();
@@ -15,9 +15,9 @@ router.patch(
   validateInput(updateCartSchema),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     const { userId: customerId } = req;
-    const { mealId, quantity } = req.body;
-    const result = await updateCart({ customerId, mealId, quantity });
-    res.json(result);
+    const { items } = req.body;
+    await updateCartItems({ customerId, items });
+    res.status(200).json({ success: true });
   }),
 );
 

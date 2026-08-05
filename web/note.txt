@@ -33,3 +33,13 @@ NEXT TODO:
 - add to cart
 - login and signup
 - investigate remove cart items from cahe. i think we should not cache cart items for good user experience 
+- manage environment variables using sops or alternatives
+
+
+NEXT TODO: Unrelated to this project. 
+create AI workflow for New Backend project architecture
+- lint
+- env setup
+- error handing
+- logging
+- folder structure

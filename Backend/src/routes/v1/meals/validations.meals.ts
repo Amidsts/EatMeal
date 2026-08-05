@@ -6,8 +6,14 @@ export const eatMealSchema = Joi.object({
 });
 
 export const getMealsByCookIdSchema = Joi.object({
+  limit: Joi.number().optional(),
+  page: Joi.number().optional(),
   cookId: Joi.string().optional(),
-  count: Joi.number().optional(),
+});
+
+export const getMealsSchema = Joi.object({
+  limit: Joi.number().optional(),
+  page: Joi.number().optional(),
 });
 
 export const addAMealByCookIdSchema = Joi.object({

@@ -1,6 +1,7 @@
 import {
   addMeal,
-  eatMeal,
+  getMeal,
+  getMeals,
   getMealsByCook,
   uploadMealImage,
 } from "controllers/meal";
@@ -13,6 +14,7 @@ import {
   addAMealByCookIdSchema,
   eatMealSchema,
   getMealsByCookIdSchema,
+  getMealsSchema,
   imageUploadSchema,
 } from "./validations.meals";
 import { ensureUserIsACook } from "middlewares/ensureUserIsACook";
@@ -49,22 +51,37 @@ router.get(
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     const { userId } = req;
     const { mealId } = req.params;
-    const result = await eatMeal(mealId as string, userId);
+    const result = await getMeal(mealId as string, userId);
+    res.json(result);
+  }),
+);
+
+router.get(
+  "/cook",
+  validateInput(getMealsByCookIdSchema, "query"),
+  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
+    const { userId } = req;
+    const { cookId, limit, page } = req.query;
+
+    const result = await getMealsByCook({
+      userId,
+      cookId: String(cookId),
+      limit: Number(limit),
+      page: Number(page),
+    });
     res.json(result);
   }),
 );
 
 router.get(
   "/",
-  validateInput(getMealsByCookIdSchema, "query"),
+  validateInput(getMealsSchema, "query"),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    const { userId } = req;
-    const { cookId, count } = req.query;
+    const { limit, page } = req.query;
 
-    const result = await getMealsByCook({
-      userId,
-      cookId: String(cookId),
-      count: Number(count),
+    const result = await getMeals({
+      limit: Number(limit),
+      page: Number(page),
     });
     res.json(result);
   }),

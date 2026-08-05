@@ -45,7 +45,9 @@ export async function addMeal(params: {
     ...params,
     remainingOrders: params.maxOrders,
   });
-  logger.info("Meal created successfully, sending push notification", { mealId: meal.id });
+  logger.info("Meal created successfully, sending push notification", {
+    mealId: meal.id,
+  });
 
   try {
     await sendNewMealPushNotification({ mealId: meal.id, cookId: meal.cookId });
@@ -61,41 +63,49 @@ export async function addMeal(params: {
   return meal;
 }
 
-export async function eatMeal(mealId: string, userId?: string) {
+export async function getMeal(mealId: string, userId?: string) {
   logger.info("Fetching a meal", { mealId, userId });
   const user = await getUser(userId);
 
-  const meal = await MealEntity.getMealByIdWithDetails(mealId);
-  logger.info("Fetched meal details", { mealId, found: !!meal });
+  const meal = await MealEntity.getMealById(mealId);
   return meal;
 }
 
 export async function getMealsByCook({
   userId,
   cookId,
-  count = 10,
+  limit,
+  page,
 }: {
   userId: string;
   cookId?: string;
-  count?: number;
+  limit?: number;
+  page?: number;
 }) {
-  logger.info("Fetching meals by cook", { userId, cookId, count });
+  logger.info("Fetching meals by cook", { userId, cookId, limit,page });
   let criteria = cookId || userId;
 
   const user = await getUser(criteria);
   let meals: MealEntity[] = [];
 
-  const { limit } = handlePaginate({ per_page: count });
+  const { limit: count, skip } = handlePaginate({ per_page: limit, page });
+  if (!cookId && user.role !== UserRole.COOK) return;
 
-  if (!cookId && user.role === UserRole.COOK) {
-    logger.info("Getting meals for cook user", { cookId: user.id });
-    meals = await MealEntity.getMeals({ cookId: user.id }, count);
-  } else if (cookId) {
-    logger.info("Getting meals for specified cookId", { cookId });
-    meals = await MealEntity.getMeals({ cookId }, limit);
-  }
-
+  meals = await MealEntity.getMeals({ cookId: criteria }, skip, count);
   return meals;
+}
+
+export async function getMeals({
+  limit,
+  page,
+}: {
+  limit?: number;
+  page?: number;
+}) {
+  logger.info("Fetching meals by cook", { page, limit });
+
+  const { limit: count, skip } = handlePaginate({ per_page: limit, page });
+  return await MealEntity.getMeals({}, skip, count);
 }
 
 //TODO: improve this to upload image to GCP
@@ -119,7 +129,6 @@ export async function uploadMealImage({
       ...(publicId && { publicId }),
     });
 
-    logger.info("Image uploaded successfully", { userId, result });
     return {
       imageUrl: (result as any).secure_url,
       publicId: (result as any).public_id,

@@ -12,8 +12,6 @@ import {
 import { Currency, DeliveryOption, QuantityUnit } from "./types_meal_entity";
 import { UserEntity } from "models/users/users.entity";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
-import { LocationEntity } from "models/location/location.entity";
-import { ReviewEntity } from "models/reviews/review.entity";
 
 @Entity({ name: "meals" })
 export class MealEntity extends BaseEntity {
@@ -59,8 +57,9 @@ export class MealEntity extends BaseEntity {
   @Column({ name: "order_deadline", type: "timestamp with time zone" })
   orderDeadline: Date;
 
-  @Column({ name: "delivery_option", type: "varchar", length: 50 })
-  deliveryOption: DeliveryOption;
+  // Remove this
+  // @Column({ name: "delivery_option", type: "varchar", length: 50 })
+  // deliveryOption: DeliveryOption;
 
   @Column({ name: "delivery_fee", type: "float", default: 0 })
   deliveryFee: number;
@@ -102,12 +101,23 @@ export class MealEntity extends BaseEntity {
 
   static async getMeals(
     criteria: FindOptionsWhere<MealEntity>,
-    count: number = 10,
+    take: number = 30,
+    skip: number = 0
   ): Promise<MealEntity[] | null> {
     return this.find({
       where: criteria,
-      take: Number(count),
+      relations: ["cook"],
+      select: {
+        cook: {
+          id: true,
+          fullName: true,
+          bio: true,
+          profileImageUrl: true,
+        },
+      },
       order: { createdAt: "DESC" },
+      skip,
+      take,
     });
   }
 
@@ -119,28 +129,38 @@ export class MealEntity extends BaseEntity {
     return this.getMeal(criteria);
   }
 
-  static async getMealByIdWithDetails(
-    mealId: string,
-  ): Promise<MealEntity | null> {
-    const meal = await this.getRepository()
-      .createQueryBuilder("meal")
-      .innerJoinAndSelect("meal.cook", "cook", "cook.id = meal.cookId")
-      .innerJoinAndSelect(UserLocationEntity, "ul", "ul.userId = cook.id")
-      .innerJoinAndSelect("ul.location", "location", "location.id = ul.locationId")
-      .leftJoinAndSelect(ReviewEntity, "reviews", "reviews.cookId = cook.id")
-      .where("meal.id = :mealId", { mealId })
-      .getRawOne();
+  // static async getMealByIdWithDetails(
+  //   mealId: string,
+  // ): Promise<MealEntity | null> {
+  //   const meal = await this.getRepository()
+  //     .createQueryBuilder("meal")
+  //     .innerJoinAndSelect("meal.cook", "cook", "cook.id = meal.cookId")
+  //     .innerJoinAndSelect(UserLocationEntity, "ul", "ul.userId = cook.id")
+  //     .innerJoinAndSelect("ul.location", "location", "location.id = ul.locationId")
+  //     .leftJoinAndSelect(ReviewEntity, "reviews", "reviews.cookId = cook.id")
+  //     .where("meal.id = :mealId", { mealId })
+  //     .getRawOne();
 
-    return meal;
+  //   return meal;
+  // }
+
+  static async getMealById(mealId: string): Promise<MealEntity | null> {
+    return this.getRepository().findOneBy({ id: mealId });
   }
 
   //get all meals in the mealId array, join user table to get cook details, join user location to get location details
-  static async getMealsByIdsWithDetails(mealIds: string[]): Promise<MealEntity[]> {
+  static async getMealsByIdsWithDetails(
+    mealIds: string[],
+  ): Promise<MealEntity[]> {
     const meals = await this.getRepository()
       .createQueryBuilder("meal")
       .innerJoinAndSelect("meal.cook", "cook", "cook.id = meal.cookId")
       .innerJoinAndSelect(UserLocationEntity, "ul", "ul.userId = cook.id")
-      .innerJoinAndSelect("ul.location", "location", "location.id = ul.locationId")
+      .innerJoinAndSelect(
+        "ul.location",
+        "location",
+        "location.id = ul.locationId",
+      )
       .where("meal.id IN (:...mealIds)", { mealIds })
       .getRawMany();
 

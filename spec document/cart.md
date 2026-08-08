@@ -7,6 +7,7 @@ Scope: How a customer's cart is represented, mutated, persisted, and synced betw
 ---
 
 ## 1. Overview
+The cart serves as a temporary workspace where users can modify quantities, remove items, or continue shopping without affecting inventory.
 
 The cart is a **client-authoritative, server-persisted** system: the Redux store is the source of truth for what the user sees and interacts with, and the backend is treated as a slower, eventually-consistent mirror. Edits are applied to Redux instantly (optimistic), batched, and flushed to the server on a debounce timer rather than on every click. This trades strict consistency for a fast, non-blocking UI — a stock/quantity conflict is only discovered and surfaced after the fact, not blocked at click-time server-side.
 
@@ -18,8 +19,7 @@ One cart per user is enforced at the database level (`carts.user_id` has a uniqu
 
 ### 2.1 High-Level Overview
 
-```mermaid
-%%{init: {'flowchart': {'curve': 'linear'}}}%%
+```
 flowchart LR
 
     %% Client
@@ -80,8 +80,6 @@ erDiagram
         uuid meal_id FK
         uuid cook_id
         int quantity
-        float unit_price
-        datetime available_date
     }
     MEAL {
         uuid id PK
@@ -154,9 +152,8 @@ CartState {
 
 CartItem {
   mealId: string
-  meal: MealType                 // full meal object, embedded (not just an id)
+  meal: MealType                 // full meal object, embedded — price/stock/availability read live from here
   quantity: number
-  unitPrice: number              // captured at add-time, not re-derived from meal.price
 }
 ```
 
@@ -172,24 +169,14 @@ carts
 cart_items
   id              uuid PK
   cart_id         uuid FK -> carts.id (ON DELETE CASCADE)   -- live reference
-  meal_id         uuid FK -> meals.id (ON DELETE CASCADE)   -- live reference, for display/lookup
-  cook_id         uuid, nullable                            -- SNAPSHOT of meal.cookId
-  unit_price      float, nullable                           -- SNAPSHOT of meal.price
-  available_date  timestamptz, nullable                     -- SNAPSHOT of meal.availableDate
+  meal_id         uuid FK -> meals.id (ON DELETE CASCADE)   -- live reference
+  cook_id         uuid, nullable                            -- SNAPSHOT of meal.cookId at add-time
   quantity        int                                       -- live, mutated by add/update/remove
   created_at
   updated_at
   UNIQUE (cart_id, meal_id)      -- DB-level guard against duplicate line items
   INDEX (meal_id), INDEX (cook_id)
 ```
-
-**Snapshotting is deliberate, not an oversight.** `cook_id`, `unit_price`, and `available_date` are copied from the `meals` row onto the `cart_item` the moment it's created (`Backend/src/controllers/carts/index.ts:58-65`) and are never refreshed afterward — even if the meal's price, cook, or availability window subsequently changes. `meal_id` itself stays a live FK (used to join in the current meal's image/name/stock for display), but the three snapshot fields intentionally diverge from it over time.
-
-Why this matters:
-- **Price integrity**: `getCartItems` computes `total = Σ(unit_price × quantity)` from the *stored* `unit_price`, never the live `meals.price` (`Backend/src/controllers/carts/index.ts:105-108`). A cook raising their price after a customer adds the meal doesn't retroactively change what that customer sees or is charged — the number in their cart is contractually the price at add-time.
-- **Consistency with `OrderItems`**: this is the same snapshot pattern used downstream for `OrderItems.unitPrice`/`productName` (see `spec document/databaseModels.md`) — a cart item is effectively a *draft* order line, so it should behave like one from the start rather than needing a second snapshot step at checkout.
-- **Known gap this creates**: because `unit_price`/`available_date` are frozen at add-time but `quantity` keeps mutating live, updating an existing line's quantity (`Backend/src/controllers/carts/index.ts:81-85`) does **not** re-snapshot price or availability — so a meal that's gone stale (price changed, or `available_date` has since passed) can silently have its quantity bumped without either value being refreshed. Whether that's the intended contract (price is locked in forever once added) or a re-sync should happen on every mutation is worth an explicit product decision — see §6.
-
 ---
 
 ## 4. Backend API
@@ -199,7 +186,7 @@ All routes are mounted at `/api/v1/cart` and require authentication (`validateJw
 | Method  | Path                 | Body / Params                                                                | Success                                    | Notes                                                                 |
 | ------- | -------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------- |
 | `PATCH` | `/cart/update`       | `{ items: [{ mealId, quantity }] }`, `quantity` integer ≥ 0, non-empty array | `200 { success: true }`                    | Batched upsert/remove. `quantity: 0` means remove.                    |
-| `GET`   | `/cart`              | —                                                                            | `200 { items: CartItem[], total: number }` | `total` computed from snapshotted `unit_price`.                       |
+| `GET`   | `/cart`              | —                                                                            | `200 { items: CartItem[], total: number }` | `total` computed live from `meal.price` (see §3).                     |
 | `GET`   | `/cart/meal/:mealId` | `mealId` (route param)                                                       | `200` cart item                            | 422 if meal doesn't exist, 404 if meal exists but isn't in this cart. |
 
 ### Error responses
@@ -238,10 +225,8 @@ function addItem(meal):
     if existing:
         existing.quantity = nextQuantity
     else:
-        items.push({ mealId: meal.id, meal, quantity: 1, unitPrice: meal.price })
+        items.push({ mealId: meal.id, meal, quantity: 1 })   # price read live from meal.price on display
 ```
-
-Stock validation happens **only against locally-known `meal.remainingOrders`** at click time — there is no server round-trip before the UI updates. This can go stale if stock changes elsewhere between page load and the click.
 
 ### 5.2 Debounced sync (client middleware)
 
@@ -287,9 +272,7 @@ function updateCartItems(customerId, items):
         if cartItem missing and item.quantity <= 0:
             no-op                                # nothing to remove
         elif cartItem missing and item.quantity > 0:
-            INSERT cart_items (cartId, mealId, cookId, quantity,
-                                unitPrice = meal.price,            # snapshot
-                                availableDate = meal.availableDate) # snapshot
+            INSERT cart_items (cartId, mealId, cookId, quantity)  # no price/date snapshot — read live from meal
         elif cartItem exists and item.quantity <= 0:
             DELETE cart_items WHERE id = cartItem.id
         elif cartItem exists and item.quantity > 0:
@@ -331,28 +314,3 @@ on "pagehide" OR (visibilitychange AND document.hidden):
       # bypasses RTK Query entirely — no time for its middleware chain before the tab dies
     clearPendingCart()   # optimistic; response isn't awaited or checked
 ```
-
----
-
-## 6. Known Gaps / Deliberate Simplifications
-
-These are called out explicitly so they're a documented decision, not a silent bug:
-
-1. **Stock/availability checks are disabled server-side.** `verifyMealIsOrderable` (`Backend/src/controllers/carts/util_cart.ts`) has the `remainingOrders <= 0` and `availableDate` checks commented out. The only enforcement today is client-side, against a possibly-stale `meal.remainingOrders` in Redux. A user could add more than available stock if two sessions race, or if the local meal snapshot is outdated.
-2. **`PATCH /cart/update` never reports per-item failure.** All per-item errors (e.g. a unique-constraint race from concurrent duplicate adds) are caught and logged server-side, but the response is unconditionally `{ success: true }`. The client's `markSynced` will clear `pendingItems` for an item that may have silently failed to persist, since the mutation as a whole resolved successfully.
-3. **Duplicate `mealId` in one request is a race**, not deterministic — items in a single `PATCH` batch are processed with `Promise.all` against one snapshot of existing cart items fetched up front, so two entries for the same meal in one request can both attempt an insert and rely on the DB unique constraint (`cart_id, meal_id`) to reject one, which is then swallowed by the per-item catch (see #2).
-4. **`orderDeadline` is not checked** anywhere in the cart flow — only `availableDate` was ever intended to gate orderability (and that check is currently disabled per #1).
-5. **Stock is not decremented at cart-add time.** `remainingOrders` is presumably decremented at order-placement time (outside this document's scope); the cart itself never reserves inventory, so stock can be oversold between "added to cart" and "checked out" even once #1 is re-enabled.
-6. **`requireAuth` returns 422, not 401**, for missing/invalid auth — inconsistent with typical REST conventions, worth knowing if writing client-side error handling that branches on status code.
-
----
-
-## 7. Error/UX Behavior Summary (client)
-
-| Condition                                              | Client behavior                                                                                                                      |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Add when `meal.remainingOrders <= 0`                   | Sets `errors[mealId] = "This meal is out of stock"`, no state change, no sync                                                        |
-| Add/set past `remainingOrders`                         | Sets `errors[mealId] = "Only N item(s) available"`, no state change, no sync                                                         |
-| Quantity reaches 0 (via `removeItem` or `setQuantity`) | Item removed from `items`; `pendingItems[mealId] = 0` still queued for sync (server-side delete)                                     |
-| Error displayed on a `MealCard`                        | Auto-dismissed via `dismissError` after 2s (`setTimeout` in a `useEffect`, cleaned up on unmount/re-trigger)                         |
-| Sync request fails                                     | Silent — entry stays in `pendingItems`, retried on the next debounced flush (no user-facing error surfaced for a failed sync itself) |

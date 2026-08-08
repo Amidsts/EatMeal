@@ -1,11 +1,11 @@
 # Database Design
 
-Auth
+**Auth**
 - id: string;
 - userId: string;
 - lastLoginOption: string;
 
-User
+**User**
 - id: string;
 - fullName: string;
 - profile_picture: string;
@@ -18,7 +18,7 @@ User
 - phoneNumber: string;
 - phone_number_country_code: string;
 
-Meal
+**Meal**
 - id: string;
 - cook_id: string;
 - meal_name: string;
@@ -38,7 +38,7 @@ Meal
 - pickup_address: string;
 - cook: UserEntity; // Many:1
 
-Location
+**Location**
 - id: string;
 - latitude: number;
 - longitude: number;
@@ -46,7 +46,7 @@ Location
 - state: string;
 - city: string;
 
-Otp
+**Otp**
 - id: string;
 - code: string;
 - email: string;
@@ -54,32 +54,32 @@ Otp
 - is_used: boolean;
 - type: string;
 
-RefreshToken
+**RefreshToken**
 - id: string;
 - userId: string;
 - refreshToken: string;
 - expiresAt: Date;
 - revoked: boolean;
 
-Reviews
+**Reviews**
 - id: string;
 - customer_id: string;
 - cook_id: string;
 - rating: number;
 - comment: string;
 
-UserLocation
+**UserLocation**
 - id: string;
 - user_id: string;
 - locationId: string;
 - location: LocationEntity; // Many:1
 
-Cart
+**Cart**
 - id: string;
 - user_id: string;
 - items: CartItemEntity[]; // 1:Many
 
-CartItems
+**CartItems**
 - id: string;
 - cart_id: string;
 - meal_id: string;
@@ -90,14 +90,15 @@ CartItems
 - cart: CartEntity; // Many:1
 - meal: MealEntity // Many:1
 
-Order:When the user reaches the point where they are actually purchasing, you create an Order.
+**Order**:When the user reaches the point where they are actually purchasing, you create an Order.
 
-Orders
+**Orders**
 - id: string;
 - customer_id: string;
-- status: AWAITING_PAYMENT | PAID | PROCESSING | COMMUTING | DELIVERED
+- status: PENDING | AWAITING_PAYMENT | PAID | PROCESSING | COMMUTING | DELIVERED
 - delivery_fee: number;
 - service_fee: number; 10% of sub_total
+- delivery address //default to user's address. Could be changed on the order summary screen
 - sub_total: number;
 - total: number;
 - currency: NGN
@@ -105,7 +106,7 @@ Orders
 - dispatcher_id: string
 - delivered_at: Date
 
-OrderItems
+**OrderItems**
 - id: string;
 - order_id: string;
 - meal_id: string;
@@ -114,17 +115,19 @@ OrderItems
 - quantity: number;
 - sub_total: number;
 
-Payments -> user's payment for an order
+**Payments** -> user's payment for an order
 - id: string;
 - order_id: string;
 - provider: string;
 - provider_reference: string;
 - amount: number;
 - currency: NGN
-- status: PENDING | SETTLED | EXPIRED | FAILED | CANCELLED | REFUNDED | DISBURSED | QUEUE_FOR_DISBURSEMENT
+- status: PENDING | PROCESSING | SETTLED | EXPIRED | FAILED | CANCELLED | REFUNDED | DISBURSED | QUEUE_FOR_DISBURSEMENT
 - error_message
+- paymentMethod: CARD | BANK TRANSFER | USSD
+- error_message: string
 
-Disbursements -> payment to cook and dispatch for a delivered order
+**Disbursements** -> payment to cook and dispatch for a delivered order
 - id: string
 - order_id: string             
 - payment_id: string           
@@ -135,25 +138,27 @@ Disbursements -> payment to cook and dispatch for a delivered order
 - status: PENDING | PAID | FAILED
 - paid_at: Date | null
 - user: UserEntity // Many:1
+- error_message: string
 
-
-Wallets: user's balance. topped up immediately an order is delivered
+**Wallets**: user's balance. topped up immediately an order is delivered
 - id: string;
 - user_id: number // base_ngn or user generic id
-- type: USER | BASE | ESCROW
+- type: USER | BASE | ESCROW | SERVICE
 - balance: number
 - currency: NGN
 
-Ledger
+**Ledger**
 - id: string
 - wallet_id: string           
 - amount: number    +/- 
 - journal_id: string
 
-Journals
+**Journals**
 - id: string
-- source_type: DISBURSEMENT | WITHDRAWAL | Deposit | REFUND
+- source_type: DISBURSEMENT | WITHDRAWAL | DEPOSIT | PAYMENT | REFUND
 - source_id: string 
+
+
 
 
 - Record every money movement as two ledger entries
@@ -164,7 +169,8 @@ Journals
 WalletTypes meaning
 - USER: user balance, topped up on a delivered order 
 - ESCROW: hold fund on a successful payment via checkout, this fund is always temporary as it will be disbursed to other wallets on a delivered order
-- BASE: collects the service fee
+- BASE: record inflow on successful payment via checkout, and on withdrawal (outflow)
+- SERVICE: collects the service fee
 
  when a payment settles, the money stays in the system until the order is delivered. immediately the order is delivered, fund the cook and deliverPerson's wallet. There will e two disbursement for an order, one for the cook, and one for the deliveryPerson
 

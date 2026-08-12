@@ -16,8 +16,8 @@ router.patch(
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     const { userId: customerId } = req;
     const { items } = req.body;
-    await updateCartItems({ customerId, items });
-    res.status(200).json({ success: true });
+    const response = await updateCartItems({ customerId, items });
+    res.status(200).json({ response });
   }),
 );
 
@@ -32,10 +32,10 @@ router.get(
 
 router.get(
   "/meal/:mealId",
-  validateInput(getMealFromCartSchema, 'params'),
+  validateInput(getMealFromCartSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     const { userId: customerId } = req;
-    const { mealId } = req.params
+    const { mealId } = req.params;
     const result = await getCartItem(customerId, mealId);
     res.json(result);
   }),

@@ -3,11 +3,7 @@ import { uploadImage } from "configs/fileStorage";
 import { UserRole } from "controllers/users/types_users";
 import { sendNewMealPushNotification } from "jobs/queue";
 import { MealEntity } from "models/meal/meal.entity";
-import {
-  Currency,
-  DeliveryOption,
-  QuantityUnit,
-} from "models/meal/types_meal_entity";
+import { Currency, QuantityUnit } from "models/meal/types_meal_entity";
 import { handlePaginate } from "utils";
 import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
@@ -27,8 +23,6 @@ export async function addMeal(params: {
   availableDate: Date;
   maxOrders: number;
   orderDeadline: Date;
-  deliveryOption: DeliveryOption;
-  deliveryFee?: number;
   pickupAddress?: string;
 }) {
   logger.info("adding new meal", { ...params });

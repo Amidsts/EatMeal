@@ -4,9 +4,7 @@ export enum QuantityUnit {
   PACKS = "packs",
 }
 export enum DeliveryOption {
-  PICKUP = "pickup",
   DELIVERY = "delivery",
-  BOTH = "both",
 }
 export enum Currency {
   NGN = "NGN",

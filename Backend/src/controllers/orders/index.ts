@@ -1,90 +1,138 @@
+import moment from "moment";
 import { RouteError } from "configs/errors";
-import { MealEntity } from "models/meal/meal.entity";
+import { AppDataSource } from "models/datasource";
 import { OrderEntity } from "models/orders/order.entity";
 import { OrderStatus } from "models/orders/order.types";
+import { DeliveryOption } from "models/meal/types_meal_entity";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
+import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
+import {
+  getCheckoutItems,
+  reserveInventory,
+  releaseInventory,
+  prepareOrderDetails,
+  checkStockAvailability,
+} from "./util_order";
+import { UserRole } from "controllers/users/types_users";
 
 const logger = createLogger(ModuleType.Controller, "ORDERS");
 
-// export async function createOrderFromCart(userId: string) {
-//   logger.info("creating order from cart", { userId });
-//   await getUser(userId);
+export async function createOrder({
+  customerId,
+  cartId,
+  cookId,
+  deliveryOption,
+  deliveryAddress,
+}: {
+  customerId: string;
+  cartId: string;
+  cookId: string;
+  deliveryOption?: DeliveryOption;
+  deliveryAddress?: string;
+}): Promise<OrderEntity> {
+  logger.info("creating order", { customerId, cartId, cookId, deliveryOption });
+  const [_user, cook] = await Promise.all([
+    getUser(customerId),
+    getUser(cookId),
+  ]);
 
-//   const cart = (await getCustomerCartItems(userId)) as CartItem[];
-//   if (!cart.length) {
-//     throw new RouteError("Cart is empty", 400);
-//   }
+  if (cook.role !== UserRole.COOK) {
+    logger.info(`${cook.fullName} is not a cook`, { cookId });
+    throw new RouteError(`${cook.fullName} is not a cook`, 400);
+  }
 
-//   const createdItems: OrderItemEntity[] = [];
+  const items = await getCheckoutItems(customerId, cartId, cookId);
+  await checkStockAvailability(items)
 
-//   for (const cartItem of cart) {
-//     const meal = await MealEntity.getMeal({ id: cartItem.mealId });
-//     if (!meal) {
-//       throw new RouteError(`Meal not found: ${cartItem.mealId}`, 404);
-//     }
-//     if (meal.remainingOrders < cartItem.quantity) {
-//       throw new RouteError(`Not enough stock for: ${meal.mealName}`, 400);
-//     }
+  const {
+    deliveryOption: delivery_option,
+    deliveryAddress: delivery_address,
+    deliveryFee,
+    subTotal,
+    serviceFee,
+    total,
+  } = await prepareOrderDetails({
+    customerId,
+    cartItems: items,
+    deliveryOption,
+    deliveryAddress,
+  });
 
-//     const order = await OrderEntity.createOrder({
-//       mealId: meal.id,
-//       quantity: cartItem.quantity,
-//       unitPrice: meal.price,
-//     });
+  return AppDataSource.transaction(async (manager) => {
+    // reserve stock, so any failure rollback the reservation
+    await reserveInventory(manager, items);
 
-//     const deliveryFee =
-//       meal.deliveryOption === "delivery" ? meal.deliveryFee : 0;
-//     const totalAmount = meal.price * cartItem.quantity + deliveryFee;
+    const order = await manager.getRepository(OrderEntity).save({
+      customerId,
+      cookId,
+      status: OrderStatus.PENDING,
+      deliveryOption: delivery_option,
+      deliveryFee,
+      serviceFee,
+      deliveryAddress: delivery_address,
+      subTotal,
+      total,
+      deadline: moment().add(15, "minutes").toDate(),
+    });
 
-//     const orderItem = await OrderItemEntity.createOrderItem({
-//       userId,
-//       cookId: meal.cookId,
-//       orderId: order.id,      totalAmount,
-//     });
+    await manager.getRepository(OrderItemEntity).save(
+      items.map((item) => ({
+        orderId: order.id,
+        mealId: item.mealId,
+        productName: item.meal.mealName,
+        unitPrice: item.meal.price,
+        quantity: item.quantity,
+        subTotal: item.meal.price * item.quantity,
+      })),
+    );
 
-//     await MealEntity.updateMeal(
-//       { id: meal.id },
-//       { remainingOrders: meal.remainingOrders - cartItem.quantity },
-//     );
+    // delete meals from cart
+    // meals from other cooks remains in cart
+    await manager
+      .getRepository(CartItemEntity)
+      .delete(items.map((item) => item.id));
 
-//     createdItems.push(orderItem);
-//   }
-
-//   await addMealItemToCart({ customerId: userId, cartItems: [] });
-
-//   logger.info("orders created from cart", {
-//     userId,
-//     count: createdItems.length,
-//   });
-//   return createdItems;
-// }
-
-export async function getUserOrders(userId: string, count: number = 10) {
-  logger.info("fetching user orders", { userId, count });
-  await getUser(userId);
-
-  return OrderItemEntity.find({
-    where: { userId },
-    order: { createdAt: "DESC" },
-    take: count,
-    relations: ["order"],
+    logger.info("order created", { customerId, orderId: order.id });
+    return (await manager.getRepository(OrderEntity).findOne({
+      where: { id: order.id },
+      relations: ["items"],
+    })) as OrderEntity;
   });
 }
 
-export async function cancelOrder(userId: string, orderItemId: string) {
-  logger.info("cancelling order", { userId, orderItemId });
+export async function getUserOrders(
+  customerId: string,
+  count: number = 10,
+): Promise<OrderEntity[]> {
+  logger.info("fetching user orders", { customerId, count });
+  await getUser(customerId);
 
-  const orderItem = await OrderItemEntity.getOrderItem({
-    id: orderItemId,
-    userId,
-  });
-  if (!orderItem) {
+  return OrderEntity.getOrders({ customerId }, count);
+}
+
+export async function getOrder(
+  customerId: string,
+  orderId: string,
+): Promise<OrderEntity> {
+  await getUser(customerId);
+
+  const order = await OrderEntity.getOrder({ id: orderId, customerId });
+  if (!order) {
     throw new RouteError("Order not found", 404);
   }
 
-  const order = await OrderEntity.getOrder({ id: orderItem.orderId });
+  return order;
+}
+
+export async function cancelOrder(
+  customerId: string,
+  orderId: string,
+): Promise<OrderEntity> {
+  logger.info("cancelling order", { customerId, orderId });
+
+  const order = await OrderEntity.getOrder({ id: orderId, customerId });
   if (!order) {
     throw new RouteError("Order not found", 404);
   }
@@ -92,19 +140,18 @@ export async function cancelOrder(userId: string, orderItemId: string) {
     throw new RouteError("Only pending orders can be cancelled", 400);
   }
 
-  const meal = await MealEntity.getMeal({ id: order.mealId });
-  if (meal) {
-    await MealEntity.updateMeal(
-      { id: meal.id },
-      { remainingOrders: meal.remainingOrders + order.quantity },
-    );
-  }
+  await releaseInventory(
+    order.items.map((item) => ({
+      mealId: item.mealId,
+      quantity: item.quantity,
+    })),
+  );
 
   const updated = await OrderEntity.updateOrder(
     { id: order.id },
     { status: OrderStatus.CANCELLED },
   );
 
-  logger.info("order cancelled", { userId, orderItemId });
-  return updated;
+  logger.info("order cancelled", { customerId, orderId });
+  return updated as OrderEntity;
 }

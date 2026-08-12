@@ -9,33 +9,31 @@ import {
   ManyToOne,
   JoinColumn,
 } from "typeorm";
-
-import { OrderEntity } from "../orders/order.entity";
-import { OrderStatus } from "models/orders/order.types";
+import { OrderEntity } from "models/orders/order.entity";
+import { MealEntity } from "models/meal/meal.entity";
 
 @Entity({ name: "order_items" })
 export class OrderItemEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "user_id", type: "varchar" })
-  userId: string;
-
-  @Column({ name: "cook_id", type: "varchar" })
-  cookId: string;
-
-  @Column({ name: "order_id", type: "varchar" })
+  @Column({ name: "order_id", type: "uuid" })
   orderId: string;
 
-  @Column({ name: "total_amount", type: "float" })
-  totalAmount: number;
+  @Column({ name: "meal_id", type: "uuid" })
+  mealId: string;
 
-  @Column({
-    name: "fulfillment_date",
-    type: "timestamp with time zone",
-    nullable: true,
-  })
-  fulfillmentDate: Date;
+  @Column({ name: "product_name", type: "varchar", length: 255 })
+  productName: string;
+
+  @Column({ name: "unit_price", type: "float" })
+  unitPrice: number;
+
+  @Column({ name: "quantity", type: "int" })
+  quantity: number;
+
+  @Column({ name: "sub_total", type: "float" })
+  subTotal: number;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -43,9 +41,15 @@ export class OrderItemEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamp with time zone" })
   updatedAt: Date;
 
-  @ManyToOne(() => OrderEntity, (order) => order.orderItems, { nullable: false })
+  @ManyToOne(() => OrderEntity, (order) => order.items, {
+    onDelete: "CASCADE",
+  })
   @JoinColumn({ name: "order_id" })
   order: OrderEntity;
+
+  @ManyToOne(() => MealEntity)
+  @JoinColumn({ name: "meal_id" })
+  meal: MealEntity;
 
   static async createOrderItem(
     data: Partial<OrderItemEntity>,
@@ -53,24 +57,9 @@ export class OrderItemEntity extends BaseEntity {
     return this.getRepository().save(data);
   }
 
-  static async getOrderItem(
+  static async getOrderItems(
     criteria: FindOptionsWhere<OrderItemEntity>,
-  ): Promise<OrderItemEntity | null> {
-    return this.findOne({ where: criteria });
-  }
-
-  static async updateOrderItem(
-    criteria: FindOptionsWhere<OrderItemEntity>,
-    data: Partial<OrderItemEntity>,
-  ): Promise<OrderItemEntity | null> {
-    await this.getRepository().update(criteria, data);
-    return this.getOrderItem(criteria);
-  }
-
-  static async deleteOrderItem(
-    criteria: FindOptionsWhere<OrderItemEntity>,
-  ): Promise<boolean> {
-    const result = await this.getRepository().delete(criteria);
-    return result.affected !== undefined && result.affected > 0;
+  ): Promise<OrderItemEntity[]> {
+    return this.find({ where: criteria });
   }
 }

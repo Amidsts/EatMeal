@@ -1,5 +1,5 @@
 import Joi from "joi";
-import { Currency, DeliveryOption, QuantityUnit } from "models/meal/types_meal_entity";
+import { Currency, QuantityUnit } from "models/meal/types_meal_entity";
 
 export const eatMealSchema = Joi.object({
   mealId: Joi.string().required(),
@@ -28,17 +28,9 @@ export const addAMealByCookIdSchema = Joi.object({
   availableDate: Joi.date().iso().required(),
   maxOrders: Joi.number().required(),
   orderDeadline: Joi.date().iso().required(),
-  deliveryOption: Joi.string().valid(...Object.values(DeliveryOption)).required(),
-  deliveryFee: Joi.number().when("deliveryOption", {
-    is: Joi.valid(DeliveryOption.DELIVERY, DeliveryOption.BOTH),
-    then: Joi.required(),
-    otherwise: Joi.forbidden(),
-  }),
-  pickupAddress: Joi.string().when("deliveryOption", {
-    is: Joi.valid("pickup", "both"),
-    then: Joi.required(),
-    otherwise: Joi.forbidden(),
-  }),
+  // a meal no longer declares pickup vs delivery, or a delivery fee — the customer
+  // picks a delivery option at checkout (see createOrderSchema) and the fee is fixed
+  pickupAddress: Joi.string().optional(),
 });
 
 export const imageUploadSchema = Joi.object({

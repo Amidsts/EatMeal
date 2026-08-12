@@ -1,28 +1,37 @@
-import { createOrderFromCart, getUserOrders, cancelOrder } from "controllers/orders";
 import { Router, Response } from "express";
 import { requireAuth, validateJwtToken } from "middlewares";
 import { validateInput } from "middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
-import Joi from "joi";
+import {
+  createOrder,
+  getUserOrders,
+  getOrder,
+  cancelOrder,
+} from "controllers/orders";
+import {
+  createOrderSchema,
+  getUserOrdersSchema,
+  orderIdParamSchema,
+} from "./validations.orders";
 
 const router = Router();
 
 router.use(validateJwtToken, requireAuth);
 
-const getUserOrdersSchema = Joi.object({
-  count: Joi.number().integer().min(1).max(100).optional(),
-});
-
-const cancelOrderSchema = Joi.object({
-  orderItemId: Joi.string().uuid().required(),
-});
-
 router.post(
-  "/checkout",
+  "/",
+  validateInput(createOrderSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
-    const { userId } = req;
-    const result = await createOrderFromCart(userId);
+    const { userId: customerId } = req;
+    const { cartId, cookId, deliveryOption, deliveryAddress } = req.body;
+    const result = await createOrder({
+      customerId,
+      cartId,
+      cookId,
+      deliveryOption,
+      deliveryAddress,
+    });
     res.status(201).json(result);
   }),
 );
@@ -31,20 +40,34 @@ router.get(
   "/",
   validateInput(getUserOrdersSchema, "query"),
   asyncWrapper(async (req: IRequest, res: Response) => {
-    const { userId } = req;
+    const { userId: customerId } = req;
     const { count } = req.query;
-    const result = await getUserOrders(userId, count ? Number(count) : undefined);
+    const result = await getUserOrders(
+      customerId,
+      count ? Number(count) : undefined,
+    );
+    res.json(result);
+  }),
+);
+
+router.get(
+  "/:orderId",
+  validateInput(orderIdParamSchema, "params"),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { userId: customerId } = req;
+    const { orderId } = req.params;
+    const result = await getOrder(customerId, orderId);
     res.json(result);
   }),
 );
 
 router.patch(
-  "/:orderItemId/cancel",
-  validateInput(cancelOrderSchema, "params"),
+  "/:orderId/cancel",
+  validateInput(orderIdParamSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response) => {
-    const { userId } = req;
-    const { orderItemId } = req.params;
-    const result = await cancelOrder(userId, orderItemId);
+    const { userId: customerId } = req;
+    const { orderId } = req.params;
+    const result = await cancelOrder(customerId, orderId);
     res.json(result);
   }),
 );

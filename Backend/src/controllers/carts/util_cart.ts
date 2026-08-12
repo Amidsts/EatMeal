@@ -1,43 +1,123 @@
 import { In } from "typeorm";
+import { RouteError } from "configs/errors";
 import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { MealEntity } from "models/meal/meal.entity";
+import { VerifyOrderableResponse, OrderabilityStatus } from "./carts_types";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "CARTS");
 
-//push items that match any of the check in an array called ''
-//return two arrays: one array contains meals that enters none of the checks and one array contains meals that enters any of the checks
 export async function verifyMealIsOrderable(
-  mealIds: string[],
-): Promise<MealEntity[]> {
-  const meals = await MealEntity.getMeals({ id: In(mealIds) }, mealIds.length);
+  items: { mealId: string; quantity: number; meal?: MealEntity }[],
+): Promise<VerifyOrderableResponse[]> {
+  const mealIds = items.map((item) => item.mealId);
+  let meals = items.map((item) => {
+    if (item.meal) {
+      return item.meal;
+    }
+  });
 
-  return mealIds
-    .map((mealId) => {
-      const meal = meals.find((m) => m.id === mealId);
-      if (!meal) {
-        logger.info(`Meal not found`, { mealId });
-        return;
-      }
+  meals = meals.filter(Boolean);
+  if (items.length !== meals.length) {
+    meals = await MealEntity.getMeals({ id: In(mealIds) }, mealIds.length);
 
+    const filteredMeals = mealIds.filter(
+      (mealId) => !meals.some((meal) => meal.id === mealId),
+    );
+    if (filteredMeals.length) {
+      logger.info("Meal not found", { mealId: filteredMeals });
+      throw new RouteError(
+        `Meal(s) not found: ${filteredMeals.join(", \n")}`,
+        404,
+      );
+    }
+  }
 
-      //TODO: 
-      // - consider how to handle meal in the commented state later
-      // - for now, leave them commented
-      // if (meal.availableDate < new Date()) {
-      //   logger.info(`Meal ${meal.mealName} is not available for order`, { mealId });
-      //   return;
-      // }
+  const now = new Date();
+  const errors: string[] = [];
+  const results: VerifyOrderableResponse[] = [];
 
-      // if (meal.remainingOrders <= 0) {
-      //   logger.info(`Meal ${meal.mealName} is sold out`, { mealId });
-      //   return;
-      // }
+  for (const meal of meals) {
+    if (meal.orderDeadline < now) {
+      logger.info(`${meal.mealName} order deadline has passed`, {
+        mealId: meal.id,
+        orderDeadline: meal.orderDeadline,
+      });
+      errors.push(`The order deadline for ${meal.mealName} has passed`);
+      continue;
+    }
 
-      return meal;
-    })
-    .filter((meal): meal is MealEntity => Boolean(meal));
+    if (meal.availableDate < now) {
+      logger.info(`${meal.mealName} availableDate has passed`, {
+        mealId: meal.id,
+        availableDate: meal.availableDate,
+      });
+      errors.push(`${meal.mealName} is no longer available`);
+      continue;
+    }
+
+    const requestedQuantity = items.find(
+      (item) => item.mealId === meal.id,
+    ).quantity;
+    if (!positiveValue(requestedQuantity)) {
+      errors.push(
+        `Invalid quantity for ${meal.mealName}: ${requestedQuantity}`,
+      );
+      continue;
+    }
+
+    if (requestedQuantity === 0) {
+      results.push({
+        meal,
+        status: OrderabilityStatus.ACCEPTED,
+        requestedQuantity,
+        acceptedQuantity: requestedQuantity,
+      });
+      continue;
+    }
+
+    if (meal.remainingOrders <= 0) {
+      logger.info(`Meal ${meal.mealName} is sold out`, { mealId: meal.id });
+      results.push({
+        meal,
+        status: OrderabilityStatus.REJECTED,
+        reason: `${meal.mealName} is out of stock`,
+        requestedQuantity,
+        acceptedQuantity: 0,
+      });
+      continue;
+    }
+
+    if (meal.remainingOrders < requestedQuantity) {
+      logger.info(`${meal.mealName} has partial stock`, {
+        mealId: meal.id,
+        requestedQuantity,
+        availableQuantity: meal.remainingOrders,
+      });
+      results.push({
+        meal,
+        status: OrderabilityStatus.PARTIAL,
+        reason: `Only ${meal.remainingOrders} of ${meal.mealName} left`,
+        requestedQuantity,
+        acceptedQuantity: meal.remainingOrders,
+      });
+      continue;
+    }
+
+    results.push({
+      meal,
+      status: OrderabilityStatus.ACCEPTED,
+      requestedQuantity,
+      acceptedQuantity: requestedQuantity,
+    });
+  }
+
+  if (errors.length) {
+    throw new RouteError(errors.join("\n"), 400);
+  }
+
+  return results;
 }
 
 export async function getCustomerCartItems(
@@ -68,4 +148,8 @@ export async function getCustomerCartItem(
   }
 
   return cartItem;
+}
+
+export function positiveValue(value: number) {
+  return value > 0;
 }

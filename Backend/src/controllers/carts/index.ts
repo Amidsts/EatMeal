@@ -1,12 +1,12 @@
-import { InternalError, RouteError } from "configs/errors";
+import { RouteError } from "configs/errors";
 import { MealEntity } from "models/meal/meal.entity";
-import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
-import { CartItem } from "./carts_types";
+import { CartItem, OrderabilityStatus } from "./carts_types";
 import { getUser } from "controllers/auth/util_auth";
 import {
   getCustomerCartItem,
   getCustomerCartItems,
+  positiveValue,
   verifyMealIsOrderable,
 } from "./util_cart";
 import createLogger, { ModuleType } from "utils/logger";
@@ -25,75 +25,89 @@ export async function updateCartItems({
 }) {
   await getUser(customerId);
 
-  const meals = await verifyMealIsOrderable(items.map((item) => item.mealId));
+  const results = await verifyMealIsOrderable(items);
   const { cart, cartItems } = await getCustomerCartItems(customerId);
+  let reasons: string[] = [];
 
   await Promise.all(
-    items.map(async (item) => {
-      const meal = meals.find((m) => m.id === item.mealId);
+    results.map(
+      async ({ meal, status, requestedQuantity, acceptedQuantity, reason }) => {
+        if (status === OrderabilityStatus.REJECTED) {
+          logger.info("Skipping unorderable meal", {
+            customerId,
+            mealId: meal.id,
+            reason,
+          });
+          reasons.push(reason);
+          return;
+        }
 
-      if (!meal) {
-        logger.info("Skipping unorderable meal", {
-          customerId,
-          mealId: item.mealId,
-        });
-        return;
-      }
+        // PARTIAL is capped to the meal's remaining stock; ACCEPTED keeps the requested quantity as-is
+        if (requestedQuantity > acceptedQuantity) {
+          reasons.push(reason);
+        }
+        const quantity = acceptedQuantity;
+        if (!positiveValue(quantity)) {
+          throw new RouteError(
+            `Invalid quantity for ${meal.mealName}: ${requestedQuantity}`,
+            400,
+          );
+        }
 
-      const cartItem = cartItems.find((ci) => ci.mealId === meal.id);
+        const cartItem = cartItems.find((ci) => ci.mealId === meal.id);
+        try {
+          if (!cartItem) {
+            if (quantity === 0) {
+              logger.info("Meal not in cart", {
+                customerId,
+                mealId: meal.id,
+                quantity,
+                availableQuantity: meal.remainingOrders,
+              });
+              return;
+            }
 
-      try {
-        if (!cartItem) {
-          if (item.quantity <= 0) {
-            logger.info("Meal not in cart", {
-              customerId,
-              mealId: item.mealId,
-              providedQuantity: item.quantity,
-              availableQuantity: meal.remainingOrders,
+            const newCartItem = await CartItemEntity.createCartItem({
+              cartId: cart.id,
+              mealId: meal.id,
+              cookId: meal.cookId,
+              quantity,
             });
 
+            logger.info(`Added meal to cart`, {
+              mealId: meal.id,
+              quantity,
+              newCartItem,
+            });
             return;
           }
 
-          const newCartItem = await CartItemEntity.createCartItem({
-            cartId: cart.id,
+          if (quantity === 0) {
+            await CartItemEntity.deleteCartItem({ id: cartItem.id });
+            logger.info(`Removed meal from cart`, { mealId: meal.id });
+            return;
+          }
+
+          await CartItemEntity.updateCartItem(
+            { id: cartItem.id },
+            { quantity },
+          );
+          logger.info(`Updated quantity for meal in cart`, {
             mealId: meal.id,
-            cookId: meal.cookId,
-            quantity: item.quantity,
-          });
-
-          logger.info(`Added meal to cart`, {
-            mealId: item.mealId,
-            quantity: item.quantity,
-            newCartItem,
+            quantity,
           });
           return;
+        } catch (error) {
+          logger.error(
+            `error updating cart item mealId:${meal.id}, errorMessage:${error.message}`,
+            error,
+          );
         }
-
-        if (item.quantity <= 0) {
-          await CartItemEntity.deleteCartItem({ id: cartItem.id });
-          logger.info(`Removed meal from cart`, { mealId: item.mealId });
-          return;
-        }
-
-        //add/update items that are out of stock anyway
-        await CartItemEntity.updateCartItem(
-          { id: cartItem.id },
-          { quantity: item.quantity },
-        );
-        logger.info(`Updated quantity for meal in cart`, {
-          mealId: item.mealId,
-          quantity: item.quantity,
-        });
-        return;
-      } catch (error) {
-        logger.error(
-          `error updating cart item mealId:${item.mealId}, errorMessage:${error.message}`,
-          error,
-        );
-      }
-    }),
+      },
+    ),
   );
+
+  return reasons;
 }
 
 export async function getCartItems(customerId: string) {

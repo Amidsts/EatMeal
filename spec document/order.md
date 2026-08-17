@@ -90,3 +90,24 @@ Only allowed while `status = PENDING`. Releases reserved stock and sets `status 
 - `POST /payment {orderId, paymentMethod}` — create a `Payment` (status `PENDING`), redirect to provider; on success set order `AWAITING_PAYMENT`, on failure set payment `FAILED` + `error_message`.
 - Payment webhook — on success, payment `SETTLED`, order `PAID`, reservation becomes a permanent deduction, notify customer + cook. On failure/expiry, release reservation.
 - Expiry sweep job — mark `PENDING` orders past `deadline` as `EXPIRED` and release their reserved stock.
+
+## Order Life Cycle
+CREATED
+   │
+   ▼
+PAYMENT_PENDING
+   │
+   ▼
+PAID
+   │
+   ▼
+PREPARING
+   │
+   ▼
+READY_FOR_PICKUP
+   │
+   ▼
+OUT_FOR_DELIVERY
+   │
+   ▼
+DELIVERED

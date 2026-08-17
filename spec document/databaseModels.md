@@ -158,9 +158,6 @@
 - source_type: DISBURSEMENT | WITHDRAWAL | DEPOSIT | PAYMENT | REFUND
 - source_id: string 
 
-
-
-
 - Record every money movement as two ledger entries
 - these two ledger enteries must have the same journalId
 - the sum of two ledger enteries of the same journal is zero.
@@ -187,3 +184,19 @@ Payment
 
 Let base keep track of service fee and balance on the payment gateway
 chipper collects maintenance fee and credit base, during deposit, it debit the base and credit the user balance. how does the system track profit without mixing it with business money ?
+
+
+//For now
+hold fund 
+when order delivered, send the money to the cook's linked account number
+
+Bank_Account
+id
+accountNumber
+accountName
+bankName
+bankCode
+userId
+
+Escrow
+

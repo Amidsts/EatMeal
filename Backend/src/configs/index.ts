@@ -26,6 +26,8 @@ const appConfig = {
   redisUrl: env.REDIS_URL || "redis://localhost:6379",
   otpTtlSeconds: Number(env.OTP_TTL_SECONDS) || 3600,
 
+  paystackSecretKey: env.PAYSTACK_SECRET_KEY || "",
+
   //these hasn't been added to .env file yet
   googleOAuthClientId: env.GOOGLE_OAUTH_CLIENT_ID || "",
 };

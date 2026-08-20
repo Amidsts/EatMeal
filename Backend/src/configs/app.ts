@@ -17,7 +17,12 @@ const logger = createLogger(ModuleType.Config, "app");
 app
   .use(cors({ origin, credentials: true }))
   .use(cookieParser())
-  .use(express.json({ limit: "10mb" }))
+  .use((req: Request, res: Response, next: NextFunction) => {
+    // the webhook route parses its own body (it needs the raw bytes for
+    // signature verification).
+    if (req.originalUrl.startsWith("/v1/webhook/")) return next();
+    return express.json({ limit: "10mb" })(req, res, next);
+  })
   .use(express.urlencoded({ limit: "10mb", extended: true }))
   .use(helmet());
 

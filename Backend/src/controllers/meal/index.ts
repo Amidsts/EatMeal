@@ -1,7 +1,7 @@
 import { RouteError } from "configs/errors";
 import { uploadImage } from "configs/fileStorage";
 import { UserRole } from "controllers/users/types_users";
-import { sendNewMealPushNotification } from "jobs/queue";
+import { sendNewMealPushNotification } from "workers/queues";
 import { MealEntity } from "models/meal/meal.entity";
 import { Currency, QuantityUnit } from "models/meal/types_meal_entity";
 import { handlePaginate } from "utils";
@@ -76,7 +76,7 @@ export async function getMealsByCook({
   limit?: number;
   page?: number;
 }) {
-  logger.info("Fetching meals by cook", { userId, cookId, limit,page });
+  logger.info("Fetching meals by cook", { userId, cookId});
   let criteria = cookId || userId;
 
   const user = await getUser(criteria);

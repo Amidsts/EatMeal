@@ -1,7 +1,7 @@
 import { Queue, } from "bullmq";
 import { redis as connection } from "configs/redis";
 
-const queue = new Queue("Notifications", {
+export const notificationQueue = new Queue("Notifications", {
   connection,
 });
 
@@ -18,7 +18,7 @@ export async function sendNewMealPushNotification({
   mealId: string;
   cookId: string;
 }) {
-  await queue.add(
+  await notificationQueue.add(
     "newMeal",
     {
       mealId,

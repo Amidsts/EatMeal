@@ -8,7 +8,7 @@ import cartRoutes from "./carts";
 import reviewsRoutes from "./reviews";
 import mealsRoutes from "./meals";
 import ordersRoutes from "./orders";
-import webhookRoutes from "./webhook";
+import paystackRoutes from "./paystack";
 
 const router = Router();
 
@@ -21,6 +21,6 @@ router.use("/cart", cartRoutes);
 router.use("/reviews", reviewsRoutes);
 router.use("/meals", mealsRoutes);
 router.use("/orders", ordersRoutes);
-router.use("/webhook", webhookRoutes);
+router.use("/webhook/paystack", paystackRoutes);
 
 export { router as v1Routes };

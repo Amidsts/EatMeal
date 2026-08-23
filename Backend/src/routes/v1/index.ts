@@ -9,6 +9,8 @@ import reviewsRoutes from "./reviews";
 import mealsRoutes from "./meals";
 import ordersRoutes from "./orders";
 import paystackRoutes from "./paystack";
+import walletRoutes from "./wallet";
+import featureFlagRoutes from "./featureFlag";
 
 const router = Router();
 
@@ -22,5 +24,7 @@ router.use("/reviews", reviewsRoutes);
 router.use("/meals", mealsRoutes);
 router.use("/orders", ordersRoutes);
 router.use("/webhook/paystack", paystackRoutes);
+router.use("/wallet", walletRoutes);
+router.use("/feature-flags", featureFlagRoutes);
 
 export { router as v1Routes };

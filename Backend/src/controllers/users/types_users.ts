@@ -11,7 +11,8 @@ export enum JwtTokenAudience {
   REFRESH_TOKEN = "refresh-token",
 }
 export enum UserRole {
-  USER = "USER",
+  CUSTOMER = "CUSTOMER",
   ADMIN = "ADMIN",
   COOK = "COOK",
+  RIDER = "RIDER"
 }

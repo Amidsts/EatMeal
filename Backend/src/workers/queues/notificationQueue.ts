@@ -1,5 +1,5 @@
 import { Queue, } from "bullmq";
-import { redis as connection } from "configs/redis";
+import { redisClient as connection } from "configs/redis";
 
 export const notificationQueue = new Queue("Notifications", {
   connection,

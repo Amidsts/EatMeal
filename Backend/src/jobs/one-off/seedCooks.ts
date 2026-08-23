@@ -6,7 +6,8 @@ import { UserLocationEntity } from "models/userLocations/user_location.entity";
 import { LocationEntity } from "models/location/location.entity";
 import { LoginOption } from "models/auth/auth.entity";
 import { UserRole } from "controllers/users/types_users";
-import { QuantityUnit, Currency } from "models/meal/types_meal_entity";
+import { QuantityUnit } from "models/meal/types_meal_entity";
+import { Currency } from "utils/types";
 import createLogger, { ModuleType } from "utils/logger";
 import { Country } from "utils/types";
 
@@ -116,6 +117,8 @@ export async function seedCooks() {
   if (!reviewer) {
     reviewer = await UserEntity.createUser({
       email: "reviewer@eatmeal.dev",
+      firstName: "Seed",
+      lastName: "Reviewer",
       fullName: "Seed Reviewer",
       role: UserRole.USER,
       isComplete: true,
@@ -128,8 +131,11 @@ export async function seedCooks() {
 
   for (const seed of COOK_SEEDS) {
     // 1. Create user
+    const [firstName, ...rest] = seed.fullName.split(" ");
     const user = await UserEntity.createUser({
       email: seed.email,
+      firstName,
+      lastName: rest.join(" "),
       fullName: seed.fullName,
       bio: seed.bio,
       profileImageUrl: seed.profileImageUrl,

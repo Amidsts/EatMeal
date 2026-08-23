@@ -21,6 +21,12 @@ export class UserEntity extends BaseEntity {
   @Column({ name: "email", type: "varchar", length: 255 })
   email: string;
 
+  @Column({ name: "first_name", type: "varchar", length: 255, nullable: true })
+  firstName: string;
+
+  @Column({ name: "last_name", type: "varchar", length: 255, nullable: true })
+  lastName: string;
+
   @Column({ name: "full_name", type: "varchar", length: 255, nullable: true })
   fullName: string;
 
@@ -88,6 +94,8 @@ export class UserEntity extends BaseEntity {
       .select([
         "user.id AS id",
         "user.email AS email",
+        "user.first_name AS first_name",
+        "user.last_name AS last_name",
         "user.full_name AS full_name",
         "user.is_complete AS is_complete",
         "user.role AS role",

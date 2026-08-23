@@ -7,7 +7,7 @@ EatMeal provision a dedicated account details on each user's profile using the a
 **Fund holding:**
 EatMeal is purchasing meal on the customer's behalf, we are not the vendor and are only responsible for ordering and delivering on your behalf. The system hold platform credit, not a cash deposit Eatmeal owes to customer.
  
-EatMeal is a preorder app, so cancellations (customer cancels a scheduled order; cook goes offline day-of) are routine. Cancellation is to refund back into the wallet as credit, never out to a bank.
+EatMeal is a preorder app, so cancellations (customer cancels a scheduled order; cook goes offline day-off) are routine. Cancellation is to refund back into the wallet as credit, never out to a bank.
 
 **Cook payouts:**
 Cooks do not get an instant transfer on each delivery. The cook dashboard has a dedicated Payouts page showing payout amount, date, and status, filterable and exportable by date range, settlement is periodic and batched (typically on a schedule), not a live transfer fired at delivery.
@@ -24,7 +24,7 @@ The clean and consistent way to handle a cancellation is to refund back into the
 
 ## High Level Architecture
 
-## Models
+### Models
 
 **Wallets**: tracks balance.
 ```
@@ -35,7 +35,7 @@ The clean and consistent way to handle a cancellation is to refund back into the
 - currency: NGN
 ```
 
-**Bank_Account**
+**Bank_Account** //This is either the app assigned NUBAN or a linked payout bank account
 - id
 - accountNumber
 - accountName

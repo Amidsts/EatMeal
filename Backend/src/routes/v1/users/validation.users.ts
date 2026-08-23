@@ -12,7 +12,8 @@ export const removeFavouriteCookSchema = Joi.object({
 export const completeUserSchema = Joi.object({
   lat: Joi.number().required(),
   lng: Joi.number().required(),
-  fullName: Joi.string().required(),
+  firstName: Joi.string().required(),
+  lastName: Joi.string().required(),
   userId: Joi.string().required(),
   loginOption: Joi.string().valid(...Object.values(LoginOption)).required(),
   phoneNumber: Joi.string().required(),

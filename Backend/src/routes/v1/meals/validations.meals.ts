@@ -1,5 +1,6 @@
 import Joi from "joi";
-import { Currency, QuantityUnit } from "models/meal/types_meal_entity";
+import { QuantityUnit } from "models/meal/types_meal_entity";
+import { Currency } from "utils/types";
 
 export const eatMealSchema = Joi.object({
   mealId: Joi.string().required(),

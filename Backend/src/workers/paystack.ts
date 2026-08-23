@@ -1,5 +1,5 @@
 import { Worker } from "bullmq";
-import { redis as connection } from "configs/redis";
+import { redisClient as connection } from "configs/redis";
 import { WebhookEventEntity } from "models/webhookEvent/webhook_event.entity";
 import createLogger, { ModuleType } from "utils/logger";
 

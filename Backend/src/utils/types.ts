@@ -14,6 +14,14 @@ export enum Country {
   NG = "Nigeria",
 }
 
+export enum Provider {
+  PAYSTACK = "paystack",
+}
+
+export enum Currency {
+  NGN = "NGN",
+}
+
 export interface PaginateParams {
   page?: number
   per_page?: number

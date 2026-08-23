@@ -7,15 +7,15 @@ const logger = createLogger(ModuleType.Config, "REDIS");
 
 const { redisUrl } = appConfig;
 
-export const redis = new Redis(redisUrl, {
+export const redisClient = new Redis(redisUrl, {
   maxRetriesPerRequest: null,
 });
 
-redis.on("connect", () => {
+redisClient.on("connect", () => {
   logger.info("Redis connected", {});
 });
 
-redis.on("error", (err) => {
+redisClient.on("error", (err) => {
   logger.error("Redis error:", { error: err });
 });
 
@@ -26,7 +26,7 @@ export async function reserveStock(
 ): Promise<boolean> {
   const key = `meal:${mealId}:reserved`;
 
-  const result = await redis.eval(
+  const result = await redisClient.eval(
     RESERVE_STOCK_SCRIPT,
     1,
     key,
@@ -42,17 +42,17 @@ export async function releaseStock(
   quantity: number,
 ): Promise<void> {
   const key = `meal:${mealId}:reserved`;
-  await redis.decrby(key, quantity);
+  await redisClient.decrby(key, quantity);
 }
 
 export async function getReservedStock(mealId: string): Promise<number> {
   const key = `meal:${mealId}:reserved`;
-  const reserved = await redis.get(key);
+  const reserved = await redisClient.get(key);
   return reserved ? parseInt(reserved, 10) : 0;
 }
 
 export async function getItemByKey(key: string): Promise<string | null> {
-  return redis.get(key);
+  return redisClient.get(key);
 }
 
 export async function addItem(
@@ -61,19 +61,19 @@ export async function addItem(
   ttlSeconds: number = 60 * 15,
 ): Promise<void> {
   if (ttlSeconds) {
-    await redis.set(key, value, "EX", ttlSeconds);
+    await redisClient.set(key, value, "EX", ttlSeconds);
   } else {
-    await redis.set(key, value);
+    await redisClient.set(key, value);
   }
 }
 
 export async function deleteItem(key: string): Promise<void> {
-  await redis.del(key);
+  await redisClient.del(key);
 }
 
 export async function decrementCount(
   key: string,
   quantity: number,
 ): Promise<void> {
-  await redis.decrby(key, quantity);
+  await redisClient.decrby(key, quantity);
 }

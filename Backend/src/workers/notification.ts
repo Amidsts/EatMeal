@@ -1,5 +1,5 @@
 import { Worker } from "bullmq";
-import { redis as connection } from "configs/redis";
+import { redisClient as connection } from "configs/redis";
 import { sendBulkPushNotifications } from "configs/notificationLibrary/firebase/handler";
 import { batchPushNotification } from "configs/notificationLibrary/firebase/notificationMessages";
 import createLogger, { ModuleType } from "utils/logger";

@@ -8,7 +8,8 @@ import {
   UpdateDateColumn,
   OneToMany,
 } from "typeorm";
-import { Currency, DeliveryOption } from "models/meal/types_meal_entity";
+import { DeliveryOption } from "models/meal/types_meal_entity";
+import { Currency } from "utils/types";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
 import { OrderStatus } from "./order.types";
 

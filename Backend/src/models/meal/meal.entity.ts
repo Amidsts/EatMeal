@@ -9,9 +9,10 @@ import {
   ManyToOne,
   JoinColumn,
 } from "typeorm";
-import { Currency, QuantityUnit } from "./types_meal_entity";
+import { QuantityUnit } from "./types_meal_entity";
 import { UserEntity } from "models/users/users.entity";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
+import { Currency } from "utils/types";
 
 @Entity({ name: "meals" })
 export class MealEntity extends BaseEntity {

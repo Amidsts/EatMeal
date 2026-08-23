@@ -6,6 +6,3 @@ export enum QuantityUnit {
 export enum DeliveryOption {
   DELIVERY = "delivery",
 }
-export enum Currency {
-  NGN = "NGN",
-}

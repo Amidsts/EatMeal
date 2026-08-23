@@ -1,5 +1,4 @@
 import { LocationEntity } from "models/location/location.entity";
-import { UserEntity } from "models/users/users.entity";
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -7,7 +6,6 @@ import {
   BaseEntity,
   CreateDateColumn,
   UpdateDateColumn,
-  OneToOne,
   JoinColumn,
   ManyToOne,
 } from "typeorm";

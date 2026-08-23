@@ -37,6 +37,7 @@
     "multer": "^2.0.2",
     "pg": "^8.17.2",
     "qs": "^6.14.1",
+    "redlock": "5.0.0-beta.2",
     "reflect-metadata": "^0.2.2",
     "typeorm": "^0.3.28",
     "uuid": "^14.0.0",

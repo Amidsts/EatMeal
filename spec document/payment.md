@@ -22,6 +22,48 @@ Rider and cook payout are the same transfer engine, same idempotent reference, s
 **Disbursement**
 The clean and consistent way to handle a cancellation is to refund back into the wallet as credit
 
+----------------
+Base/platformAccount is the second leg of every money movement, exactly correct for the events where real cash crosses the Paystack boundary (funding (cash in) and withdrawal (cash out)). Those are the only moments Paystack's balance actually changes, so those are the only moments Base/platformAccount should change.
+
+"payout to cook, rider, revenue wallet". is not a cash-crossing event. That money has been sitting in Base/platformAccount since the customer funded; settlement just re-labels who it's owed to (from customer, to cook/rider/revenue). No naira leaves Paystack. Disbursement/Settlement has to be wallet-to-wallet, with Base/platformAccount untouched.
+
+
+NOTE: 
+- Directions: Base/platformAccount is an asset (debit = cash in, credit = cash out); the wallets are liabilities (credit = we owe more, debit = we owe less).
+- Base/platformAccount tracks all movement of real cash across the Paystack boundary
+
+EVENT SCENERIOs
+
+**Event 1 — Customer funds ₦5,000 (2 entries, platformAccount IS counterparty):**
+```
+debit  platformAccount:NGN  5000     ← cash really arrived
+credit customer_wallet:NGN  5000
+```
+
+**Event 2 — Settlement of a ₦5,000 order → cook 3000, rider 1000, revenue 1000 (6 entries, platformAccount is NOT counterparty):**
+```
+debit  customer_wallet 3000   credit cook_wallet    3000
+debit  customer_wallet 1000   credit rider_wallet   1000
+debit  customer_wallet 1000   credit revenue_wallet 1000
+```
+
+**Event 3 — All three withdraw to bank (6 entries, platformAccount IS counterparty):**
+```
+debit  cook_wallet    3000    credit platformAccount 3000   ← cash really leaves
+debit  rider_wallet   1000    credit platformAccount 1000
+debit  revenue_wallet 1000    credit platformAccount 1000
+```
+
+----------------
+- Funding is 2 ledger entries with platformAccount — correct, cash crosses. 
+- Withdrawal is 6 ledger entries (three pairs) with platformAccount — correct, cash crosses. 
+- Disbursement/Settlement is 6 ledger entries (three pairs) too — but the second leg is customer_wallet, the source of the held funds (Escrow), not platformAccount. Same count you had; different account on the other side.
+
+**Reconciliation** // TODO
+
+In Summary:
+**platformAccount is the counterparty on cash-crossing events only, funding in, withdrawals out. Internal settlement reallocates value between wallets and never touches platformAccount.**
+
 ## High Level Architecture
 
 ### Models
@@ -30,7 +72,7 @@ The clean and consistent way to handle a cancellation is to refund back into the
 ```
 - id: string;
 - user_id: number // base_ngn or user generic id
-- type: CUSTOMER | RIDER_EARNINGS
+- type: CUSTOMER | RIDER_EARNINGS | COOK_EARNINGS | REVENUE | BASE | ESCROW
 - balance: number
 - currency: NGN
 ```
@@ -57,7 +99,7 @@ This system use a double-entry ledger
 - amount: number    +/- 
 - journal_id: string
 - reference_id: string
-- reason: string
+- reason: string //wallet_funding | disbursement | payment | withdrawal
 ```
 
 **Journals**  the legs (two or more) in double-entries ledger that sum up to zero is grouped as a journal entry. this captures a single business event. (it is simply 2 or more ledger enteries of the same business event that sum up to 0), business events could be: order, withdrawal, disbursement etc.

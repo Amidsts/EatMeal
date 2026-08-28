@@ -12,6 +12,7 @@ import {
   FindOptionsWhere,
   OneToMany,
 } from "typeorm";
+import { Country } from "utils/types";
 
 @Entity({ name: "users" })
 export class UserEntity extends BaseEntity {
@@ -51,6 +52,9 @@ export class UserEntity extends BaseEntity {
     nullable: true,
   })
   phoneNumberCountryCode: string;
+
+  @Column({ name: "country", type: "varchar", length: 100, nullable: true })
+  country: Country | null;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

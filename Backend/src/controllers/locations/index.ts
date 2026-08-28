@@ -40,15 +40,11 @@ export async function getLocation(latitude: number, longitude: number) {
 
   let location = await LocationEntity.findByCoordinates(latitude, longitude);
   if (location) {
-    return {
-      location: `${location.city}, ${location.state}, ${location.country}`,
-    };
+    const address =
+      location.address ?? (await backfillLocationAddress(location));
+    return { location: address };
   }
 
-  logger.info(
-    "location not found by coordinates, preparing location from coordinates",
-    { latitude, longitude },
-  );
   let res;
   try {
     res = await formatLocationFromCoords(
@@ -60,8 +56,13 @@ export async function getLocation(latitude: number, longitude: number) {
     throw error;
   }
 
-  const { city, state, country } = res;
-  logger.info("formatted location from coordinates", { city, state, country });
+  const { city, state, country, address } = res;
+  logger.info("formatted location from coordinates", {
+    city,
+    state,
+    country,
+    address,
+  });
 
   location = await LocationEntity.createLocation({
     latitude,
@@ -69,10 +70,11 @@ export async function getLocation(latitude: number, longitude: number) {
     city,
     state,
     country,
+    address,
   });
 
   return {
-    location: `${city}, ${state}, ${country}`,
+    location: location.address ?? `${city}, ${state}, ${country}`,
   };
 }
 
@@ -142,3 +144,29 @@ export const getCooks = async ({
   const cooks = await LocationEntity.getCooksByLocation(lat, lng, count);
   return cooks;
 };
+
+async function backfillLocationAddress(
+  location: LocationEntity,
+): Promise<string> {
+  logger.info("backfilling missing location address", {
+    locationId: location.id,
+  });
+
+  let res;
+  try {
+    res = await formatLocationFromCoords(
+      location.latitude.toString(),
+      location.longitude.toString(),
+    );
+  } catch (error) {
+    logger.error("error formatting location from coordinates", { error });
+    throw error;
+  }
+
+  const updated = await LocationEntity.updateLocation(
+    { id: location.id },
+    { address: res.address },
+  );
+
+  return updated?.address ?? res.address;
+}

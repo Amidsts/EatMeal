@@ -7,6 +7,7 @@ import { BankAccountEntity } from "models/bankAccount/bank_account.entity";
 import { BankAccountType } from "models/bankAccount/bank_account.types";
 import { createProviderBankAccount } from "./bankAccountProvider";
 import createLogger, { ModuleType } from "utils/logger";
+import { CurrencyForCountry } from "utils/types";
 
 const logger = createLogger(ModuleType.Controller, "WALLET");
 
@@ -56,7 +57,7 @@ export async function createWallet(userId: string): Promise<WalletEntity> {
     const wallet = await WalletEntity.createWallet({
       userId,
       type: WalletType[user.role],
-      //currency: CurrencyForCountry TODO
+      currency: CurrencyForCountry[user.country],
     });
 
     logger.info("wallet created", { userId, walletId: wallet.id });

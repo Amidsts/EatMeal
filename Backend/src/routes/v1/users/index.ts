@@ -36,6 +36,7 @@ router.post(
       phoneNumber,
       countryCode,
     } = req.body;
+
     const result = await completeUserProfile({
       userId,
       latitude: Number(lat),

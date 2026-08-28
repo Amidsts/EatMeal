@@ -11,7 +11,7 @@ export interface IToken {
 }
 
 export enum Country {
-  NG = "Nigeria",
+  NG = "NG",
 }
 
 export enum Provider {
@@ -21,6 +21,14 @@ export enum Provider {
 export enum Currency {
   NGN = "NGN",
 }
+
+export const CurrencyForCountry: Record<Country, Currency> = {
+  [Country.NG]: Currency.NGN,
+};
+
+export const CountryForCurrency: Record<Currency, Country> = {
+  [Currency.NGN]: Country.NG,
+};
 
 export interface PaginateParams {
   page?: number

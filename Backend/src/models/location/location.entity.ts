@@ -34,6 +34,9 @@ export class LocationEntity extends BaseEntity {
   @Column({ name: "city", type: "varchar", length: 255 })
   city: string;
 
+  @Column({ name: "address", type: "varchar", length: 500, nullable: true })
+  address: string;
+
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
 
@@ -80,6 +83,14 @@ export class LocationEntity extends BaseEntity {
 
   static async createLocation(params: Partial<LocationEntity>) {
     return this.getRepository().save(params);
+  }
+
+  static async updateLocation(
+    criteria: FindOptionsWhere<LocationEntity>,
+    data: Partial<LocationEntity>,
+  ): Promise<LocationEntity | null> {
+    await this.getRepository().update(criteria, data);
+    return this.findOne({ where: criteria });
   }
 
   static async getCooksByLocation(

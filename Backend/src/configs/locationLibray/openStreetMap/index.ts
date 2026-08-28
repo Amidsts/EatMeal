@@ -28,5 +28,6 @@ export const formatLocationFromCoords = async (lat: string, lng) => {
     city,
     state,
     country,
+    address: res.display_name,
   };
 };

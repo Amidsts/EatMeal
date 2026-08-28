@@ -89,6 +89,8 @@ export async function completeUserProfile({
 
   let user = await getUser(userId);
 
+  // when user select location on FE, a request to create location is ent to the BE, 
+  // which store location in the db
   const location = await LocationEntity.findByCoordinates(latitude, longitude);
   if (!location) {
     const error = new RouteError("Location not found");
@@ -126,6 +128,7 @@ export async function completeUserProfile({
       fullName: `${firstName} ${lastName}`,
       phoneNumber,
       phoneNumberCountryCode: countryCode,
+      country: location.country,
       isComplete: true,
     },
   );

@@ -3,6 +3,7 @@ import { WebhookEventEntity } from "models/webhookEvent/webhook_event.entity";
 import { enqueuePaystackWebhookEvent } from "workers/queues";
 import { RouteError } from "configs/errors";
 import appConfig from "configs";
+import { processChargeEvent } from "./funding";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "PAYSTACK_WEBHOOK");
@@ -68,3 +69,32 @@ export async function queueWebhookEvent(payload: {
 //     await enqueuePaystackWebhookEvent(event.id);
 //   }
 // }
+
+export async function processWebhookEvent(data: {
+  webhookEventId: string;
+}): Promise<void> {
+  logger.info("webhook payload", data);
+
+  const { webhookEventId } = data;
+  const webhookEvent = await WebhookEventEntity.findOne({
+    where: { id: webhookEventId },
+  });
+  if (!webhookEvent) {
+    logger.error("webhook event not found for job", { webhookEventId });
+    return;
+  }
+
+  const type = (webhookEvent.payload?.type as string).split(".")[0];
+  switch (type) {
+    case "charge":
+      await processChargeEvent(
+        webhookEvent.payload as { event: string; data: Record<string, any> },
+      );
+      break;
+
+    default:
+      break;
+  }
+
+  await WebhookEventEntity.markProcessed(webhookEvent.id);
+}

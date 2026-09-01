@@ -11,8 +11,7 @@ export async function enqueuePaystackWebhookEvent(webhookEventId: string) {
     { webhookEventId },
     {
       removeOnComplete: true,
-      removeOnFail: 1000, //keep up to the 1000 most recent failed jobs,
-      attempts: 5
+      removeOnFail: 1000, //keep up to the 1000 most recent failed to process jobs,
     },
   );
 }

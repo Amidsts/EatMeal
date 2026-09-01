@@ -139,7 +139,9 @@ PENDING ──failed webhook───▶ FAILED    (terminal)
 PENDING ──expiry sweep─────▶ FAILED    (terminal, error_message: "expired")
 ```
 
-No transition leaves `SUCCESS` or `FAILED` — a `wallet_funding` row is immutable once terminal, same principle as the ledger itself. A provider-side reversal of a *successful* transfer (e.g. a bank-initiated chargeback) is a distinct new event (a `REFUND`/`REVERSAL` journal debiting the wallet), not a mutation of the original `wallet_funding` row.
+- No transition leaves `SUCCESS` or `FAILED` — a `wallet_funding` row is immutable once terminal, same principle as the ledger itself. A provider-side reversal of a *successful* transfer (e.g. a bank-initiated chargeback) is a distinct new event (a `REFUND`/`REVERSAL` journal debiting the wallet), not a mutation of the original `wallet_funding` row.
+
+- ledger is WRITE and READ only, there is no DELETE and UPDATE
 
 **Pre-requisite**
 - Existing wallet for each of these types REVENUE | BASE | ESCROW

@@ -7,23 +7,32 @@ import {
   BaseEntity,
   FindOptionsWhere,
   Index,
+  EntityManager,
 } from "typeorm";
 import { Currency } from "utils/types";
-import { WalletType } from "./wallet.types";
+import { WalletType, getSystemWalletUserId } from "./wallet.types";
 
-@Index(["userId", "type"], { unique: true })
+@Index(["userId", "type", "currency"], { unique: true })
 @Entity({ name: "wallets" })
 export class WalletEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "user_id", type: "uuid" })
+  // real user's uuid for a customer/rider/cook wallet, or a synthetic
+  // BASE_NGN/REVENUE_NGN/ESCROW_NGN id for a system-owned wallet
+  @Column({ name: "user_id", type: "varchar" })
   userId: string;
 
   @Column({ name: "type", type: "varchar", length: 50 })
   type: WalletType;
 
-  @Column({ name: "balance", type: "float", default: 0 })
+  @Column({
+    name: "balance",
+    type: "numeric",
+    precision: 100,
+    scale: 6,
+    default: 0,
+  })
   balance: number;
 
   @Column({ name: "currency", type: "varchar", length: 10 })
@@ -45,5 +54,49 @@ export class WalletEntity extends BaseEntity {
     criteria: FindOptionsWhere<WalletEntity>,
   ): Promise<WalletEntity | null> {
     return this.findOne({ where: criteria });
+  }
+
+  static async getOrCreateSystemWallet(
+    type: WalletType,
+    currency: Currency,
+  ): Promise<WalletEntity> {
+    const userId = getSystemWalletUserId(type, currency);
+    const wallet = await this.getRepository().findOne({
+      where: { type, userId, currency },
+    });
+    if (wallet) return wallet;
+
+    await this.getRepository()
+      .createQueryBuilder()
+      .insert()
+      .into(WalletEntity)
+      .values({ type, userId, balance: 0, currency })
+      .orIgnore()
+      .execute();
+
+    return this.findOne({ where: { type, userId } });
+  }
+
+  static async getSystemWallet(
+    type: WalletType,
+    currency: Currency,
+  ): Promise<WalletEntity> {
+    const userId = getSystemWalletUserId(type, currency);
+    return this.getRepository().findOne({
+      where: { type, userId, currency },
+    });
+  }
+
+  static async creditBalance(
+    manager: EntityManager,
+    walletId: string,
+    amount: number,
+  ): Promise<void> {
+    await manager
+      .createQueryBuilder()
+      .update(WalletEntity)
+      .set({ balance: () => `balance + ${amount}` })
+      .where("id = :walletId", { walletId })
+      .execute();
   }
 }

@@ -32,7 +32,7 @@ export async function createProviderBankAccount({
   phone: string;
 }): Promise<ProviderBankAccount> {
   const provider = await getStringFlag(
-    FlagKeys.WALLET_BANK_ACCOUNT_PROVIDER,
+    FlagKeys.ACTIVE_PROVIDER,
     Provider.PAYSTACK,
   );
 

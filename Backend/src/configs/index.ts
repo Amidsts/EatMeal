@@ -27,8 +27,6 @@ const appConfig = {
   otpTtlSeconds: Number(env.OTP_TTL_SECONDS) || 3600,
 
   paystackSecretKey: env.PAYSTACK_SECRET_KEY || "",
-  // "test-bank" is required when using a Paystack test secret key; switch to a
-  // real provider slug (e.g. "wema-bank") via env once live.
   paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK || "test-bank",
 
   //these hasn't been added to .env file yet

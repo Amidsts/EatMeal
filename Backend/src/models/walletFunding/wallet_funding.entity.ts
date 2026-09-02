@@ -91,14 +91,4 @@ export class WalletFundingEntity extends BaseEntity {
     await this.getRepository().update(criteria, data);
     return this.getWalletFunding(criteria);
   }
-
-  /** Card/USSD attempts that were initiated but never confirmed or failed — see the expiry sweep. */
-  static async getStuckPending(
-    olderThanMinutes: number = 30,
-  ): Promise<WalletFundingEntity[]> {
-    const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
-    return this.find({
-      where: { status: WalletFundingStatus.PENDING, createdAt: LessThan(cutoff) },
-    });
-  }
 }

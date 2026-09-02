@@ -120,7 +120,7 @@ export async function seedCooks() {
       firstName: "Seed",
       lastName: "Reviewer",
       fullName: "Seed Reviewer",
-      role: UserRole.USER,
+      role: UserRole.CUSTOMER,
       isComplete: true,
     });
     await AuthEntity.createAuth({

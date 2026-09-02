@@ -73,18 +73,19 @@ export async function reserveInventory(
   }
 }
 
-/** Restores stock reserved by `reserveInventory`, used when an order is cancelled. */
+/** Restores stock reserved by `reserveInventory`, used when an order is cancelled/expired*/
 export async function releaseInventory(
   items: { mealId: string; quantity: number }[],
 ): Promise<void> {
   for (const item of items) {
-    const meal = await MealEntity.getMeal({ id: item.mealId });
-    if (!meal) continue;
-
-    await MealEntity.updateMeal(
-      { id: meal.id },
-      { remainingOrders: meal.remainingOrders + item.quantity },
-    );
+    await MealEntity.getRepository()
+      .createQueryBuilder()
+      .update(MealEntity)
+      .set({
+        remainingOrders: () => `remaining_orders + ${item.quantity}`,
+      })
+      .where("id = :id", { id: item.mealId })
+      .execute();
   }
 }
 

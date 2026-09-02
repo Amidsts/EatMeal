@@ -248,26 +248,3 @@ async function handleChargeFailed(data: Record<string, any>): Promise<void> {
     });
   }
 }
-
-/**
- * §8 — card/USSD attempts initiated but never confirmed or failed. Not wired
- * to a scheduler yet — call this from a cron/periodic-job runner once one
- * exists in this codebase (same as the webhook-event sweeper).
- */
-export async function sweepStuckWalletFundings(
-  olderThanMinutes: number = 30,
-): Promise<void> {
-  const stuck = await WalletFundingEntity.getStuckPending(olderThanMinutes);
-  if (!stuck.length) return;
-
-  logger.info("expiring stuck wallet funding attempts", {
-    count: stuck.length,
-  });
-
-  for (const funding of stuck) {
-    await WalletFundingEntity.updateWalletFunding(
-      { id: funding.id },
-      { status: WalletFundingStatus.FAILED, errorMessage: "expired" },
-    );
-  }
-}

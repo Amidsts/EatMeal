@@ -7,6 +7,7 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
+  LessThan,
 } from "typeorm";
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { Currency } from "utils/types";
@@ -103,11 +104,19 @@ export class OrderEntity extends BaseEntity {
     });
   }
 
-  static async updateOrder(
+  static async updateOrder( 
     criteria: FindOptionsWhere<OrderEntity>,
     data: Partial<OrderEntity>,
   ): Promise<OrderEntity | null> {
     await this.getRepository().update(criteria, data);
     return this.getOrder(criteria);
+  }
+
+  static async getStuckPending(take: number = 10): Promise<OrderEntity[]> {
+    return this.find({
+      where: { status: OrderStatus.PENDING, deadline: LessThan(new Date()) },
+      relations: ["items"],
+      take,
+    });
   }
 }

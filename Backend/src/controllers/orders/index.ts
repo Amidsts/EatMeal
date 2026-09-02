@@ -33,7 +33,7 @@ export async function createOrder({
   deliveryAddress?: string;
 }): Promise<OrderEntity> {
   logger.info("creating order", { customerId, cartId, cookId, deliveryOption });
-  const [_user, cook] = await Promise.all([
+  const [user, cook] = await Promise.all([
     getUser(customerId),
     getUser(cookId),
   ]);
@@ -43,8 +43,13 @@ export async function createOrder({
     throw new RouteError(`${cook.fullName} is not a cook`, 400);
   }
 
+  if (user.role !== UserRole.CUSTOMER) {
+    logger.info(`${user.fullName} is not a customer`, { customerId });
+    throw new RouteError(`${user.fullName} is not a customer`, 400);
+  }
+
   const items = await getCheckoutItems(customerId, cartId, cookId);
-  await checkStockAvailability(items)
+  await checkStockAvailability(items);
 
   const {
     deliveryOption: delivery_option,
@@ -64,7 +69,7 @@ export async function createOrder({
     // reserve stock, so any failure rollback the reservation
     await reserveInventory(manager, items);
 
-    const order = await manager.getRepository(OrderEntity).save({
+    let order: OrderEntity = await manager.getRepository(OrderEntity).save({
       customerId,
       cookId,
       status: OrderStatus.PENDING,
@@ -95,10 +100,12 @@ export async function createOrder({
       .delete(items.map((item) => item.id));
 
     logger.info("order created", { customerId, orderId: order.id });
-    return (await manager.getRepository(OrderEntity).findOne({
+    order = (await manager.getRepository(OrderEntity).findOne({
       where: { id: order.id },
       relations: ["items"],
     })) as OrderEntity;
+
+    return order;
   });
 }
 
@@ -154,4 +161,34 @@ export async function cancelOrder(
 
   logger.info("order cancelled", { customerId, orderId });
   return updated as OrderEntity;
+}
+
+/**
+ * PENDING orders whose deadline has passed without payment — releases the
+ * stock reserveInventory held for them and marks them EXPIRED. Reads in
+ * batches of 10 so a large backlog doesn't get pulled into memory at once.
+ * Not wired to a scheduler yet — call this from a cron/periodic-job runner
+ * once one exists in this codebase (same as the wallet-funding sweeper).
+ */
+export async function releaseExpiredOrderInventory(): Promise<void> {
+  let orders = await OrderEntity.getStuckPending();
+  logger.info("expiring stuck orders", { count: orders.length });
+
+  while (orders.length) {
+    for (const order of orders) {
+      await releaseInventory(
+        order.items.map((item) => ({
+          mealId: item.mealId,
+          quantity: item.quantity,
+        })),
+      );
+
+      await OrderEntity.updateOrder(
+        { id: order.id },
+        { status: OrderStatus.EXPIRED },
+      );
+    }
+
+    orders = await OrderEntity.getStuckPending();
+  }
 }

@@ -124,7 +124,7 @@ export async function initiateWalletFunding({
   if (walletFunding) {
     if (
       walletFunding.status === WalletFundingStatus.PENDING ||
-      walletFunding.status === WalletFundingStatus.SUCCESS
+      walletFunding.status === WalletFundingStatus.SETTLED
     ) {
       logger.info("duplicate wallet funding initiate, returning existing", {
         userId,

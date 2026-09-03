@@ -166,15 +166,15 @@ export async function initiateWalletFunding({
   } catch (error) {
     await WalletFundingEntity.updateWalletFunding(
       { id: walletFunding.id },
-      { status: WalletFundingStatus.FAILED, errorMessage: error.message },
+      { errorMessage: error.message, providerMetadata: transaction },
     );
     throw error;
   }
 
   await WalletFundingEntity.updateWalletFunding(
     { id: walletFunding.id },
-    { providerMetadata: transaction },
-  );
+    { providerMetadata: transaction, status: WalletFundingStatus.PROCESSING },
+  )
 
   logger.info("wallet funding initiated", { userId, reference, provider });
   return { reference, authorizationUrl: transaction.authorization_url ?? null };

@@ -10,7 +10,7 @@ Cart checkout is per cook — an order is created from a customer's cart items b
 3. Backend creates the **Order** (status `PENDING`) and its **OrderItems** in a single DB transaction, atomically reserving stock (decrementing `remainingOrders`) so concurrent checkouts can't oversell. On any failure, the transaction rolls back.
 4. Checked-out items are removed from the cart; items from other cooks stay behind.
 5. The order carries a 15-minute payment `deadline`. A background job (TODO) should sweep orders past their deadline and mark them `EXPIRED`, releasing reserved stock.
-6. Payment flow (initiate payment, webhook confirmation, `PAID` transition, disbursement) is specced below but **not yet implemented**.
+6. Payment flow (initiate payment) is speced below but **not yet implemented**.
 
 ```
 Cart (per cook)

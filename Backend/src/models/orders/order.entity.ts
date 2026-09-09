@@ -44,10 +44,9 @@ export class OrderEntity extends BaseEntity {
   @Column({
     name: "delivery_address",
     type: "varchar",
-    length: 255,
-    nullable: true,
+    length: 255
   })
-  deliveryAddress: string | null;
+  deliveryAddress: string;
 
   @Column({ name: "sub_total", type: "float" })
   subTotal: number;

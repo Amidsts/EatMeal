@@ -8,11 +8,13 @@ import {
   getUserOrders,
   getOrder,
   cancelOrder,
+  payOrder,
 } from "controllers/orders";
 import {
   createOrderSchema,
   getUserOrdersSchema,
   orderIdParamSchema,
+  payOrderSchema,
 } from "./validations.orders";
 
 const router = Router();
@@ -69,6 +71,17 @@ router.patch(
     const { orderId } = req.params;
     const result = await cancelOrder(customerId, orderId);
     res.json(result);
+  }),
+);
+
+router.post(
+  "/payment",
+  validateInput(payOrderSchema),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { userId: customerId } = req;
+    const { orderId } = req.body;
+    await payOrder(customerId, orderId);
+    res.sendStatus(200);
   }),
 );
 

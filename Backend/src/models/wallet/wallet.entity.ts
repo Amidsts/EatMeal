@@ -87,16 +87,35 @@ export class WalletEntity extends BaseEntity {
     });
   }
 
+  /** Returns whether the wallet row existed and was updated. */
   static async creditBalance(
     manager: EntityManager,
     walletId: string,
     amount: number,
-  ): Promise<void> {
-    await manager
+  ): Promise<boolean> {
+    const result = await manager
       .createQueryBuilder()
       .update(WalletEntity)
       .set({ balance: () => `balance + ${amount}` })
       .where("id = :walletId", { walletId })
       .execute();
+
+    return result.affected === 1;
+  }
+
+  static async debitBalanceIfSufficient(
+    manager: EntityManager,
+    walletId: string,
+    amount: number,
+  ): Promise<boolean> {
+    const result = await manager
+      .createQueryBuilder()
+      .update(WalletEntity)
+      .set({ balance: () => `balance - ${amount}` })
+      .where("id = :walletId", { walletId })
+      .andWhere("balance >= :amount", { amount })
+      .execute();
+
+    return result.affected === 1;
   }
 }

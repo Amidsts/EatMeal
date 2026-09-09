@@ -15,3 +15,7 @@ export const getUserOrdersSchema = Joi.object({
 export const orderIdParamSchema = Joi.object({
   orderId: Joi.string().required(),
 });
+
+export const payOrderSchema = Joi.object({
+  orderId: Joi.string().required(),
+});

@@ -43,6 +43,12 @@ export class LedgerEntity extends BaseEntity {
     return manager.getRepository(LedgerEntity).save(entries);
   }
 
+  static async getEntriesByReference(
+    referenceId: string,
+  ): Promise<LedgerEntity[]> {
+    return this.getRepository().find({ where: { referenceId } });
+  }
+
   /** Source of truth for a wallet's balance — what wallets.balance is a cache of. */
   static async getWalletBalance(walletId: string): Promise<number> {
     const { sum } = await this.getRepository()

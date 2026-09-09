@@ -1,10 +1,19 @@
 import { EntityManager } from "typeorm";
 import { RouteError } from "configs/errors";
+import { errors } from "utils/errors";
 import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { MealEntity } from "models/meal/meal.entity";
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
+import { OrderEntity } from "models/orders/order.entity";
+import { OrderStatus } from "models/orders/order.types";
+import { PaymentEntity } from "models/payment/payment.entity";
+import { PaymentStatus } from "models/payment/payment.types";
+import { WalletEntity } from "models/wallet/wallet.entity";
+import { WalletType } from "models/wallet/wallet.types";
+import { getUser } from "controllers/auth/util_auth";
+import { UserRole } from "controllers/users/types_users";
 import createLogger, { ModuleType } from "utils/logger";
 import { verifyMealIsOrderable } from "controllers/carts/util_cart";
 import { OrderabilityStatus } from "controllers/carts/carts_types";
@@ -176,4 +185,49 @@ export async function checkStockAvailability(
     logger.info("stock availability check failed", { items, reasons });
     throw new RouteError(reasons.join("\n"), 400);
   }
+}
+
+/**
+ * Validates a payOrder request: caller is a customer, the order is theirs
+ * and still payable, and their wallet can cover it. Returns `null` if the
+ * order is already SETTLED (payOrder should no-op in that case), otherwise
+ * the resolved order + wallet for settlePayment to use.
+ */
+export async function validateOrderPayment(
+  customerId: string,
+  orderId: string,
+): Promise<{ order: OrderEntity; customerWallet: WalletEntity } | null> {
+  const user = await getUser(customerId);
+  if (user.role !== UserRole.CUSTOMER) {
+    throw new RouteError(errors.ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER, 400);
+  }
+
+  const order = await OrderEntity.getOrder({ id: orderId, customerId });
+  if (!order) {
+    throw new RouteError(errors.ORDER_NOT_FOUND, 404);
+  }
+  if (order.status !== OrderStatus.PENDING) {
+    throw new RouteError(errors.ORDER_NOT_AWAITING_PAYMENT, 400);
+  }
+  if (order.deadline < new Date()) {
+    throw new RouteError(errors.ORDER_PAYMENT_WINDOW_EXPIRED, 400);
+  }
+
+  const payments = await PaymentEntity.getPayments({ orderId });
+  if (payments.length) {
+    const settledPayment = payments.find(
+      (payment) => payment.status === PaymentStatus.SETTLED,
+    );
+    if (settledPayment) return null;
+  }
+
+  const customerWallet = await WalletEntity.getWallet({
+    userId: customerId,
+    type: WalletType.CUSTOMER,
+  });
+  if (!customerWallet || customerWallet.balance < order.total) {
+    throw new RouteError(errors.INSUFFICIENT_WALLET_BALANCE, 400);
+  }
+
+  return { order, customerWallet };
 }

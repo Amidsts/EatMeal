@@ -19,9 +19,6 @@ export class JournalEntity extends BaseEntity {
   @Column({ name: "event_type", type: "varchar", length: 50 })
   eventType: EventType;
 
-  @Column({ name: "event_id", type: "uuid" })
-  eventId: string;
-
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
 

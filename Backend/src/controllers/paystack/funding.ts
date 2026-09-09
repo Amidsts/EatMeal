@@ -1,4 +1,6 @@
 import { AppDataSource } from "models/datasource";
+import { RouteError } from "configs/errors";
+import { errors } from "utils/errors";
 import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { WalletEntity } from "models/wallet/wallet.entity";
 import { WalletType } from "models/wallet/wallet.types";
@@ -49,7 +51,7 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
   try {
     transaction = await verifyPaystackTransaction(reference);
   } catch (error) {
-    await failWalletFunding(reference);
+    // await failWalletFunding(reference);
     logger.error("failed to verify paystack transaction", {
       reference,
       error: error.message,
@@ -76,7 +78,7 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
   }
 
   try {
-    await creditWalletFunding({ wallet, reference, transaction });
+    await settleWalletFunding({ wallet, reference, transaction });
   } finally {
     await releaseRedlock(acquiredRedlock);
   }
@@ -115,6 +117,10 @@ async function resolveWallet(
   });
 
   if (!walletFunding) {
+    const journal = await JournalEntity.createJournal(AppDataSource.manager, {
+      eventType: EventType.WALLET_FUNDING,
+    });
+
     await WalletFundingEntity.insertIfNotExists({
       walletId: wallet.id,
       userId: wallet.userId,
@@ -124,6 +130,7 @@ async function resolveWallet(
       amount: transaction.amount / 100,
       currency: transaction.currency,
       status: WalletFundingStatus.PENDING,
+      journalId: journal.id,
     });
   }
   return wallet;
@@ -150,7 +157,7 @@ async function failWalletFunding(reference: string): Promise<void> {
   logger.info("wallet funding failed", { reference });
 }
 
-async function creditWalletFunding({
+async function settleWalletFunding({
   wallet,
   reference,
   transaction,
@@ -192,36 +199,41 @@ async function creditWalletFunding({
   );
 
   await AppDataSource.transaction(async (manager) => {
-    const journal = await JournalEntity.createJournal(manager, {
-      eventType: EventType.WALLET_FUNDING,
-      eventId: walletFunding.id,
-    });
-
     await LedgerEntity.createLedgerEntries(manager, [
       {
         walletId: baseWallet.id,
-        journalId: journal.id,
+        journalId: walletFunding.journalId,
         amount: -amount,
         referenceId: reference,
         reason: LEDGER_REASON,
       },
       {
         walletId: wallet.id,
-        journalId: journal.id,
+        journalId: walletFunding.journalId,
         amount,
         referenceId: reference,
         reason: LEDGER_REASON,
       },
     ]);
 
-    await WalletEntity.creditBalance(manager, baseWallet.id, -amount);
-    await WalletEntity.creditBalance(manager, wallet.id, amount);
+    const baseDebited = await WalletEntity.creditBalance(
+      manager,
+      baseWallet.id,
+      -amount,
+    );
+    if (!baseDebited) throw new RouteError(errors.WALLET_NOT_FOUND(baseWallet.id), 400);
+
+    const walletCredited = await WalletEntity.creditBalance(
+      manager,
+      wallet.id,
+      amount,
+    );
+    if (!walletCredited) throw new RouteError(errors.WALLET_NOT_FOUND(wallet.id), 400);
 
     await manager.getRepository(WalletFundingEntity).update(
       { id: walletFunding.id },
       {
         status: WalletFundingStatus.SETTLED,
-        journalId: journal.id,
         providerMetadata: transaction,
       },
     );

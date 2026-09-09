@@ -1,19 +1,29 @@
 import moment from "moment";
 import { RouteError } from "configs/errors";
 import { AppDataSource } from "models/datasource";
+import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { OrderEntity } from "models/orders/order.entity";
 import { OrderStatus } from "models/orders/order.types";
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
+import { WalletEntity } from "models/wallet/wallet.entity";
+import { WalletType } from "models/wallet/wallet.types";
+import { PaymentEntity } from "models/payment/payment.entity";
+import { PaymentStatus } from "models/payment/payment.types";
+import { JournalEntity } from "models/journal/journal.entity";
+import { EventType } from "models/journal/journal.types";
+import { LedgerEntity } from "models/ledger/ledger.entity";
 import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
+import { errors } from "utils/errors";
 import {
   getCheckoutItems,
   reserveInventory,
   releaseInventory,
   prepareOrderDetails,
   checkStockAvailability,
+  validateOrderPayment,
 } from "./util_order";
 import { UserRole } from "controllers/users/types_users";
 
@@ -39,13 +49,13 @@ export async function createOrder({
   ]);
 
   if (cook.role !== UserRole.COOK) {
-    logger.info(`${cook.fullName} is not a cook`, { cookId });
-    throw new RouteError(`${cook.fullName} is not a cook`, 400);
+    logger.info(errors.NOT_A_COOK(cook.fullName), { cookId });
+    throw new RouteError(errors.NOT_A_COOK(cook.fullName), 400);
   }
 
   if (user.role !== UserRole.CUSTOMER) {
-    logger.info(`${user.fullName} is not a customer`, { customerId });
-    throw new RouteError(`${user.fullName} is not a customer`, 400);
+    logger.info(errors.NOT_A_CUSTOMER(user.fullName), { customerId });
+    throw new RouteError(errors.NOT_A_CUSTOMER(user.fullName), 400);
   }
 
   const items = await getCheckoutItems(customerId, cartId, cookId);
@@ -127,7 +137,7 @@ export async function getOrder(
 
   const order = await OrderEntity.getOrder({ id: orderId, customerId });
   if (!order) {
-    throw new RouteError("Order not found", 404);
+    throw new RouteError(errors.ORDER_NOT_FOUND, 404);
   }
 
   return order;
@@ -141,10 +151,10 @@ export async function cancelOrder(
 
   const order = await OrderEntity.getOrder({ id: orderId, customerId });
   if (!order) {
-    throw new RouteError("Order not found", 404);
+    throw new RouteError(errors.ORDER_NOT_FOUND, 404);
   }
   if (order.status !== OrderStatus.PENDING) {
-    throw new RouteError("Only pending orders can be cancelled", 400);
+    throw new RouteError(errors.ONLY_PENDING_CAN_BE_CANCELLED, 400);
   }
 
   await releaseInventory(
@@ -164,11 +174,8 @@ export async function cancelOrder(
 }
 
 /**
- * PENDING orders whose deadline has passed without payment — releases the
- * stock reserveInventory held for them and marks them EXPIRED. Reads in
- * batches of 10 so a large backlog doesn't get pulled into memory at once.
- * Not wired to a scheduler yet — call this from a cron/periodic-job runner
- * once one exists in this codebase (same as the wallet-funding sweeper).
+ * PENDING orders whose deadline has passed without payment 
+ * releases the stock reserveInventory held for them and marks them EXPIRED.
  */
 export async function releaseExpiredOrderInventory(): Promise<void> {
   let orders = await OrderEntity.getStuckPending();
@@ -190,5 +197,125 @@ export async function releaseExpiredOrderInventory(): Promise<void> {
     }
 
     orders = await OrderEntity.getStuckPending();
+  }
+}
+
+const PAYMENT_LEDGER_REASON = "order_payment";
+
+/**
+ * Pays a PENDING order out of the customer's wallet balance — a purely
+ * internal wallet-to-escrow move, no provider/webhook involved.
+ */
+export async function payOrder(
+  customerId: string,
+  orderId: string,
+): Promise<void> {
+  logger.info("paying order", { customerId, orderId });
+
+  const validated = await validateOrderPayment(customerId, orderId);
+  if (!validated) return;
+  const { order, customerWallet } = validated;
+
+  const { acquiredRedlock, lockExists } = await acquireRedlock(
+    `wallet:pay:${customerWallet.id}`,
+  );
+  if (lockExists) {
+    throw new Error(errors.WALLET_PAYMENT_LOCK_HELD(customerWallet.id));
+  }
+
+  try {
+    await settlePayment({ order, customerWallet });
+  } finally {
+    await releaseRedlock(acquiredRedlock);
+  }
+}
+
+async function settlePayment({
+  order,
+  customerWallet,
+}: {
+  order: OrderEntity;
+  customerWallet: WalletEntity;
+}): Promise<void> {
+  const journal = await JournalEntity.createJournal(AppDataSource.manager, {
+    eventType: EventType.PAYMENT,
+  });
+
+  const payment = await PaymentEntity.createPayment({
+    orderId: order.id,
+    walletId: customerWallet.id,
+    amount: order.total,
+    currency: order.currency,
+    status: PaymentStatus.PENDING,
+    journalId: journal.id,
+  });
+
+  const escrowWallet = await WalletEntity.getSystemWallet(
+    WalletType.ESCROW,
+    order.currency,
+  );
+
+  try {
+    await AppDataSource.transaction(async (manager) => {
+      const debited = await WalletEntity.debitBalanceIfSufficient(
+        manager,
+        customerWallet.id,
+        payment.amount,
+      );
+      if (!debited)
+        throw new RouteError(errors.INSUFFICIENT_WALLET_BALANCE, 400);
+
+      await LedgerEntity.createLedgerEntries(manager, [
+        {
+          walletId: customerWallet.id,
+          journalId: journal.id,
+          amount: -payment.amount,
+          referenceId: payment.id,
+          reason: PAYMENT_LEDGER_REASON,
+        },
+        {
+          walletId: escrowWallet.id,
+          journalId: journal.id,
+          amount: payment.amount,
+          referenceId: payment.id,
+          reason: PAYMENT_LEDGER_REASON,
+        },
+      ]);
+
+      await WalletEntity.creditBalance(
+        manager,
+        escrowWallet.id,
+        payment.amount,
+      );
+    });
+
+    await Promise.all([
+      PaymentEntity.updatePayment(
+        { id: payment.id },
+        { status: PaymentStatus.SETTLED },
+      ),
+      OrderEntity.updateOrder({ id: order.id }, { status: OrderStatus.PAID }),
+    ]);
+
+    logger.info("order paid", { orderId: order.id, paymentId: payment.id });
+    // TODO: notify customer + cook — no wallet-event notification path exists yet
+  } catch (error) {
+    logger.error("order payment failed", {
+      orderId: order.id,
+      paymentId: payment.id,
+      error: error.message,
+    });
+
+    const ledgerEntries = await LedgerEntity.getEntriesByReference(payment.id);
+    if (!ledgerEntries.length) {
+      await PaymentEntity.updatePayment(
+        { id: payment.id },
+        {
+          status: PaymentStatus.FAILED,
+          errorMessage: error?.message
+        },
+      );
+    }
+    throw error;
   }
 }

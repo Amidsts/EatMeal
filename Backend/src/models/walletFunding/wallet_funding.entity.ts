@@ -27,7 +27,7 @@ export class WalletFundingEntity extends BaseEntity {
   @Column({ name: "provider", type: "varchar", length: 50 })
   provider: Provider;
 
-  @Column({ name: "provider_reference", type: "varchar" })
+  @Column({ name: "provider_reference", type: "varchar", nullable: true })
   providerReference: string;
 
   @Column({ name: "payment_method", type: "varchar", length: 20 })

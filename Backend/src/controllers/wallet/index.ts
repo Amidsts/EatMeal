@@ -148,7 +148,6 @@ export async function initiateWalletFunding({
     walletId: wallet.id,
     userId,
     provider,
-    providerReference: reference,
     paymentMethod,
     amount,
     currency: wallet.currency,
@@ -173,8 +172,12 @@ export async function initiateWalletFunding({
 
   await WalletFundingEntity.updateWalletFunding(
     { id: walletFunding.id },
-    { providerMetadata: transaction, status: WalletFundingStatus.PROCESSING },
-  )
+    {
+      providerMetadata: transaction,
+      status: WalletFundingStatus.PROCESSING,
+      providerReference: transaction?.reference,
+    },
+  );
 
   logger.info("wallet funding initiated", { userId, reference, provider });
   return { reference, authorizationUrl: transaction.authorization_url ?? null };

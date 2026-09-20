@@ -173,6 +173,8 @@ async function settleWalletFunding({
     providerReference: reference,
   });
   if (!walletFunding) {
+    //TODO: DO not return undefined. create new walletFunding.
+    // external initiated transaction do not have walletFunding record. e.g BANK_TRANSFER
     logger.error("no wallet_funding record for processing", { reference });
     return;
   }

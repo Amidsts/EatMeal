@@ -104,3 +104,8 @@ dist-ssr
 *.sw?
 prompt.md
 todo.txt
+
+CLAUDE.*
+.claude/
+
+problem_encounter.*

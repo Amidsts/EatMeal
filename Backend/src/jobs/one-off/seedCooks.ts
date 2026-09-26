@@ -183,10 +183,8 @@ export async function seedCooks() {
         currency: Currency.NGN,
         quantityValue: meal.quantityValue,
         quantityUnit: meal.quantityUnit,
-        availableDate: tomorrow(),
         maxOrders: meal.maxOrders,
         remainingOrders: meal.maxOrders,
-        orderDeadline: deadline(),
         imageUrl: meal.imageUrl,
         pickupAddress: `${seed.location.city}, ${seed.location.state}`,
       });

@@ -46,17 +46,11 @@ export class MealEntity extends BaseEntity {
   @Column({ name: "image_url", type: "varchar", length: 255, nullable: true })
   imageUrl: string;
 
-  @Column({ name: "available_date", type: "timestamp with time zone" })
-  availableDate: Date;
-
   @Column({ name: "max_orders", type: "int" })
   maxOrders: number;
 
   @Column({ name: "remaining_orders", type: "int" })
   remainingOrders: number;
-
-  @Column({ name: "order_deadline", type: "timestamp with time zone" })
-  orderDeadline: Date;
 
   @Column({
     name: "next_available_date",

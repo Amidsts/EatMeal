@@ -26,9 +26,7 @@ export const addAMealByCookIdSchema = Joi.object({
   quantityValue: Joi.number().required(),
   quantityUnit: Joi.string().valid(...Object.values(QuantityUnit)).required(),
   imageUrl: Joi.string().uri().optional(),
-  availableDate: Joi.date().iso().required(),
   maxOrders: Joi.number().required(),
-  orderDeadline: Joi.date().iso().required(),
   // a meal no longer declares pickup vs delivery, or a delivery fee — the customer
   // picks a delivery option at checkout (see createOrderSchema) and the fee is fixed
   pickupAddress: Joi.string().optional(),

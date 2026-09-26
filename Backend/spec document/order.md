@@ -6,7 +6,7 @@ Cart checkout is per cook — an order is created from a customer's cart items b
 ## 2. Order Flow
 
 1. Customer confirms checkout for a cook's items in their cart, providing a delivery address. `delivery` is currently the only supported delivery option.
-2. Backend validates: cook exists and has role `COOK`, cart items exist for that cook, each meal is still within its `availableDate`/`orderDeadline`, and stock (`remainingOrders`) covers the requested quantity. Any failure returns all problem meals in one error.
+2. Backend validates: cook exists and has role `COOK`, cart items exist for that cook, and stock (`remainingOrders`) covers the requested quantity. Any failure returns all problem meals in one error. (Meals no longer carry their own `availableDate`/`orderDeadline` — see `cook_availability.md` for the planned cook-level replacement, not yet implemented.)
 3. Backend creates the **Order** (status `PENDING`) and its **OrderItems** in a single DB transaction, atomically reserving stock (decrementing `remainingOrders`) so concurrent checkouts can't oversell. On any failure, the transaction rolls back.
 4. Checked-out items are removed from the cart; items from other cooks stay behind.
 5. The order carries a 15-minute payment `deadline`. A background job (TODO) should sweep orders past their deadline and mark them `EXPIRED`, releasing reserved stock.

@@ -1,518 +1,389 @@
-# EatMeal — Delivery System Specification
+# Delivery System — Milestone 1 (Core Delivery Leg)
 
-| | |
-|---|---|
-| **Status** | Draft for review |
-| **Scope** | Delivery subsystem (dispatch, rider fleet, order→delivery lifecycle, completion & settlement, tracking, failure handling) |
-| **Architecture** | Monolith — single deployable, single database, module-based |
-| **Stack** | Node.js + TypeScript, Express, PostgreSQL (TypeORM) + PostGIS, Redis (ioredis) + Redis GEO, BullMQ, Joi (backend validation), JWT with refresh rotation |
-| **Code style** | Functional, module-based. No classes/OOP. Explicit types at module boundaries. No `any`. Failure paths are first-class. |
-| **Case study basis** | Chowdeck (order lifecycle, complete-on-delivery, geotag nearest-rider dispatch, 10-min/90-min failure policy, live tracking) |
+## Document map
 
----
+The sections below (§1–§15) group into eight parts:
 
-## 1. Summary
+- **Part A — Scope & framing (§1–§2).** What Milestone 1 covers vs. defers, and the seven codebase-fit decisions translating the original illustrative draft into this repo's actual conventions (wallets, money types, rider location, escrow tracking, outbox).
+- **Part B — State model (§3–§4).** §3: the order↔delivery status mapping and trigger sequence. §4: the actual schema — `deliveries`, `delivery_offers`, `pending_balances`, `rider_availability`, `outbox`, and the four completion ledger legs.
+- **Part C — Dispatch (§5).** Candidate selection, the offer/accept loop's TTL/radius/backoff mechanics, and the race-proof accept path — plus the acknowledged vanished-rider gap (§5.4).
+- **Part D — The flow itself (§6).** Delivery creation at payment settlement, the cook-ready dispatch trigger, the rider progression table, and the completion transaction (§6.3) — the money-moving seam.
+- **Part E — Failure paths (§7).** `FAILED` and cook-initiated order-cancel — and in each case, the explicit callout that neither refunds the customer yet. No rider-drop/reassignment mechanism exists in M1 (§3, §5.4).
+- **Part F — Cross-cutting concerns (§8–§12).** Authorization, idempotency (a table of guard-per-layer), concurrency control, failure/reconciliation, and observability.
+- **Part G — What's unresolved (§13, §15).** §13: open product/business questions. §15: gaps that surfaced from later additions to this doc (`note`, the rider-cannot-cancel constraint, `cook_availability.md`) — rider reassignment has no real spec, `order.md` is now stale, no endpoint table for the new actions.
+- **Part H — Where this is going (§14, glossary).** The Milestone 2–4 roadmap and a short glossary of terms this doc coined.
 
-The delivery system moves a paid, per-cook order from a cook's kitchen to a customer's door via a platform-assigned rider, and releases the escrowed funds when the rider marks the order delivered. It owns four responsibilities: **dispatch** (matching an order to a rider), **coordination** (keeping cook, rider, and customer in sync in real time), **completion** (the state transition that moves money), and **failure handling** (redelivery, disputes, reversals).
+## 1. Scope
 
-The design copies Chowdeck's proven mechanics — indirection between cook and rider, complete-on-delivery, geotagged nearest-rider dispatch — and adapts them to EatMeal's differences: a **monolith** (in-process domain events, not inter-service webhooks), a **closed-loop wallet with escrow**, and a **single-role user model** where one person can switch between being a customer, cook, or rider, but only holds one role at a time.
+**Goals:**
+- The `Delivery` entity and its state machine, one row per paid order.
+- Greedy nearest-rider dispatch over polled rider locations (no Redis GEO/PostGIS yet).
+- Offer/accept protocol with TTL, race-proof accept, conflict-of-interest checks.
+- Rider progressing a delivery (`AT_COOK` → `PICKED_UP`) and completing it.
+- The completion transaction: escrow → cook/rider/platform wallets, using this codebase's real `WalletEntity`/`LedgerEntity`/`JournalEntity`, not the illustrative per-order account strings from the original draft.
+- A `pending_balances` table that (a) tracks the customer's escrow hold per order so completion can validate it, and (b) tracks the cook's earning as held-but-credited pending a future batched-payout release.
+- An `outbox` table + BullMQ relay for the one side effect this milestone has (kicking off the dispatch loop when the cook marks the order ready, and notifying on completion) — no business logic runs off it yet, only enqueue.
+- Order-status projection: `Delivery.status` is authoritative; `orders.status` is a derived, best-effort projection of it (existing `OrderStatus` enum, no new values).
 
----
+**Assumptions (M1):**
+- Only the cook may cancel a `PAID` order (`cook_availability.md` §5) — no customer or rider cancel path.
+- A rider who has picked up an order is assumed able to complete delivery. `FAILED` exists as an escape hatch (§7) but M1 treats it as rare, not a hardened path — no redelivery, no refund, no rider-fault distinction, no dispute mechanism.
 
-## 2. Goals and non-goals
+**Downside of the "rider always delivers" assumption (flagged for the next milestone):**
+- Genuinely unreachable customers, wrong addresses, or refused deliveries have no real recourse — the order sits `CANCELLED` with the customer's money stuck in escrow and no automated way back (§13.8).
+- Nothing distinguishes a rider's honest failure from a rider abandoning/mishandling the food — `note` is free text, unverified, and there's no dispute-rate signal to catch a rider gaming it.
+- No incentive against a rider marking `COMPLETED` instead of `FAILED` to avoid the friction of failing (money moves immediately either way) — ties into the location-proof-before-`COMPLETED` gap already flagged (§13.9).
+- No redelivery attempt is possible even when the fix is trivial (e.g. customer just missed the door) — every failure is currently a dead end.
 
-### Goals
-- Assign the right rider to a ready order quickly and fairly, with an offer/accept protocol that tolerates rider non-response.
-- Keep cook, rider, and customer consistent through a single authoritative order state, projected to each role's app in real time.
-- Release escrow correctly and atomically on completion: subtotal → cook, delivery fee → rider, service fee → platform.
-- Handle the unhappy paths explicitly: rider non-response, cook late, customer unreachable, failed handoff, redelivery, dispute, reversal.(NOT A CONSIDERED IMPLEMENTATION YET)
-- Be operable: observable dispatch decisions, reversible money movements, admin override.
+**Non-Goals (deferred — details in §14 Roadmap):**
+- Redis GEO, PostGIS, live SSE tracking, rider push/socket — Milestone 3 of the original draft.
+- Redelivery, disputes, reversal/clawback, refund-to-wallet on cancellation/failure — all require the refund flow, which is **v2** per product decision. `FAILED` only raises an ops alert; no money moves back to the customer yet.
+- Cook payout release job (batched) and rider withdrawal — those are `wallet`/`disbursement` module work; this doc only produces the bookkeeping (`pending_balances`) they'll consume.
+- Same-rider multi-cook consolidation, batched dispatch optimization, admin reassignment/reversal endpoints.
 
-### Non-goals (this document)
-- Cart, checkout, and payment authorization (owned by order/payment modules; referenced only at boundaries).
-- Rider onboarding/KYC UX (assumed: a user gains the `RIDER` role via Settings; the delivery system consumes an already-approved rider). (RIDER, COOK & CUSTOMER onboarding will be seperated in the future version. for now, a user can switch to other roles in settings)
-- Route optimization beyond point-to-point (multi-stop batching is a later optimization, noted where relevant).
-- The wallet ledger internals and withdrawal flows (owned by the wallet module; this doc specifies the *completion* event that credits it).
+## 2. Context and codebase-fit decisions
 
----
+How this milestone maps the original illustrative draft onto the real codebase (detail lives in the referenced sections, not repeated here):
 
-## 3. Context and constraints
+1. **Layout & style.** Standard layering: `routes/v1/delivery`, `controllers/delivery`, `models/delivery/*.entity.ts`. `RouteError`, `AppDataSource.transaction` 
 
-**Monolith.** All roles use one application and one database. This is the single most important architectural fact for delivery: the cook, rider, and customer are **first-party users of the same system**, not external merchants. Chowdeck exposes an order lifecycle over *webhooks* because its vendors and riders are external. EatMeal does not need webhooks between its own modules — coordination is **in-process domain events**, and only the push to client apps (rider phone, customer phone, cook's phone) crosses the network. Copying Chowdeck's webhook topology internally would be cargo-culting; we take its *state machine*, not its *transport*.
+2. **Wallets.** Real `WalletEntity` rows (`ESCROW`, `COOK_EARNING`, `RIDER_EARNINGS`, `REVENUE`) via `getSystemWallet`/`getWallet` — no synthetic per-order account strings.
 
-**Single-role.** A user can only hold a single role. Someone cannot be a customer, cook and rider at the same time. The delivery system authorizes on the presence of the `RIDER` capability, and must never assume a user is always a rider.
+## 3. Order → delivery status mapping
 
-**Per-cook order split.** A customer cart spanning two cooks becomes two orders, paid separately. **One delivery = one cook's order = one pickup → one dropoff.** A two-cook basket produces two deliveries and potentially two riders. Same-rider consolidation (Chowdeck's "add a vendor, same rider, no extra delivery fee") is explicitly out of scope for v1 and noted as a future optimization.
+`Delivery.status` is authoritative for the delivery leg; `orders.status` is driven by two different sources depending on the step — the **cook's own actions** (pre-dispatch prep states) and the **delivery transitions** (everything from dispatch onward). Both write `orders.status`, but never the same slice of the timeline twice.
 
-**Closed-loop wallet + escrow.** Customers fund a wallet (Paystack dedicated virtual account) and spend only the balance; they never cash out. Order payment moves `subtotal + deliveryFee + serviceFee` into escrow. On completion, escrow settles. This means EatMeal's failure paths **return funds within the closed system** (escrow → customer wallet) rather than reversing external card charges — simpler and faster than Chowdeck's refund-a-charge model.
+**dispatch/offering begins when the cook marks the order ready, not at payment settlement.**
 
-**Asymmetric payout timing.** Cook is paid via **batched/scheduled** payout; rider via **instant on-demand** withdrawal. This asymmetry is deliberate (rider retention depends on fast pay — a core Chowdeck lesson) but it has a direct consequence for reversals, addressed in §9.4.
+| Trigger | Actor | Order status | Delivery status |
+|---|---|---|---|
+| Payment settles | System (`payOrder`) | `PAID` | `Delivery` row created: `PENDING_DISPATCH` (not yet dispatched) |
+| Cook starts cooking | Cook | `PREPARING` | `PENDING_DISPATCH` — order-module action, no delivery effect |
+| Cook marks the meal ready | Cook | `AWAITING_PICKUP` | `PENDING_DISPATCH → OFFERING` — **this is the dispatch trigger** |
+| Rider accepts an offer | Rider | `AWAITING_PICKUP` | `OFFERING → ASSIGNED` |
+| Rider arrives at the cook | Rider | `AWAITING_PICKUP` | `ASSIGNED → AT_COOK` |
+| Rider has the food | Rider | `COMMUTING` | `AT_COOK → PICKED_UP` |
+| Rider delivers successfully | Rider | `DELIVERED` | `PICKED_UP → COMPLETED` — money moves |
+| Rider fails the handoff | Rider | `COMMUTING` | `PICKED_UP → FAILED` — terminal. |
+| Rider declines an offer | Rider | `AWAITING_PICKUP` (unchanged) | offer `DECLINED`; delivery stays `OFFERING`, next candidate offered (§5.3a) |
+| Cook cancels the *order* itself (≥24h before `deliveryDate` — see `cook_availability.md` §5) | Cook | `PAID → CANCELLED` | any pre-pickup status `→ CANCELLED`, **terminal, no re-dispatch, refund** |
 
----
+## 4. Data model
 
-## 4. Actors and the single-app / different-experience model
+### 4.1 `deliveries`
 
-| Role | In delivery, they… |
-|---|---|
-| `CUSTOMER` | Places the order, tracks the rider live, confirms nothing (completion is rider-driven), can request redelivery or raise a dispute within a window. |
-| `COOK` | Prepares the pre-ordered item against reserved stock and marks it ready — which is the trigger that makes it dispatchable. |
-| `RIDER` | Goes online, receives offers, accepts one, collects from the cook, and marks delivered — **the completion actor**. |
-| `ADMIN` | Resolves disputes, reverses completions, reassigns stuck deliveries, manages rider standing. |
-
-The app is one codebase; the *experience* diverges by the roles present on the authenticated user. The delivery API is a set of **role-scoped route groups** (`/rider/*`, `/cook/*`, customer order routes, `/admin/*`) behind a role-guard middleware. The same order entity is projected differently per role: a rider sees pickup address + navigation + earning; a customer sees rider location + ETA(Estimated Time of Arrival); a cook sees prep deadline + pickup countdown. **One state, many projections.**
-
----
-
-## 5. Domain model
-
-Delivery-relevant entities. Types are illustrative and expressed at module boundaries; internal representation may differ.
+```
+- id: uuid
+- order_id: uuid                    -- UNIQUE, one delivery per order
+- cook_id: uuid
+- customer_id: uuid
+- assigned_rider_id: uuid | null
+- status: DeliveryStatus
+- pickup_lat / pickup_lng: numeric(100,6)   -- snapshot at creation
+- dropoff_lat / dropoff_lng: numeric(100,6) -- snapshot at creation
+- delivery_fee: numeric(100,6)      -- snapshot of orders.delivery_fee at creation
+- created_at / updated_at: timestamp with time zone
+- completed_at: timestamp with time zone | null
+- failed_at: timestamp with time zone | null
+- note: varchar(500) | null          -- optional in general; REQUIRED when transitioning to FAILED (§6.2)
+```
 
 ```typescript
-export type DeliveryStatus =
-  | "PENDING_DISPATCH"   // order payment SETTLED (stock reserved at order time); not yet offered
-  | "OFFERING"           // offer loop running
-  | "ASSIGNED"           // a rider accepted; en route to cook
-  | "AT_COOK"            // rider arrived at cook, awaiting handover
-  | "PICKED_UP"          // rider has the food, en route to customer
-  | "ARRIVED"            // rider at customer location
-  | "COMPLETED"          // rider marked delivered → money settled to pending balances
-  | "FAILED"             // handoff failed (customer unreachable etc.)
-  | "CANCELLED";         // cancelled pre-pickup
-
-export interface Delivery {
-  id: string;
-  orderId: string;               // the per-cook order this delivery fulfils
-  cookId: string;
-  customerId: string;
-  assignedRiderId: string | null;
-  status: DeliveryStatus;
-  pickup: GeoPoint;              // cook location (snapshot at creation)
-  dropoff: GeoPoint;            // customer location (snapshot at creation)
-  deliveryFee: number;           // location-based, computed at checkout
-  createdAt: string;
-  completedAt: string | null;
-}
-
-export interface GeoPoint { lng: number; lat: number; } // x=lng, y=lat (PostGIS convention)
-
-export interface RiderAvailability {
-  riderId: string;
-  online: boolean;
-  lastPingAt: string;
-  location: GeoPoint;           // lives in Redis GEO, mirrored here only as last-known
-  activeDeliveryId: string | null; // riders carry at most one active delivery in v1
-}
-
-export interface DeliveryOffer {
-  id: string;
-  deliveryId: string;
-  riderId: string;
-  offeredAt: string;
-  expiresAt: string;            // offer TTL — non-response = decline
-  outcome: "PENDING" | "ACCEPTED" | "DECLINED" | "EXPIRED";
-}
-
-export interface DeliveryAttempt {
-  id: string;
-  deliveryId: string;
-  riderId: string;
-  attemptedAt: string;
-  outcome: "DELIVERED" | "CUSTOMER_UNREACHABLE" | "WRONG_ADDRESS" | "REFUSED";
-  note: string | null;
+export enum DeliveryStatus {
+  PENDING_DISPATCH = "PENDING_DISPATCH", // delivery row exists; cook hasn't marked the meal ready yet
+  OFFERING = "OFFERING",                 // cook marked ready; offer loop running
+  ASSIGNED = "ASSIGNED",
+  AT_COOK = "AT_COOK",
+  PICKED_UP = "PICKED_UP",               // rider has the food, en route
+  COMPLETED = "COMPLETED",               // rider delivered → money moves
+  FAILED = "FAILED",                     // rider could not complete handoff, terminal in M1
+  CANCELLED = "CANCELLED",               // terminal — the cook cancelled the order; no re-dispatch mechanism exists in M1
 }
 ```
+### 4.2 `delivery_offers`
 
-**Note on `Delivery` vs `Order`.** The order module owns menu, pricing, and the customer-facing status. Delivery owns everything from *payment `SETTLED`* onward. They share an id relationship, and the order's customer-visible status is *derived* from delivery status (`PICKED_UP` → "On the way"), not stored twice. Single source of truth: the `Delivery.status` for the delivery leg.
-
----
-
-## 6. Order → delivery lifecycle
-
-The authoritative state machine. Divergences from Chowdeck are annotated.
-
-```mermaid
-stateDiagram-v2
-    [*] --> PENDING_DISPATCH: order payment SETTLED
-    PENDING_DISPATCH --> OFFERING: dispatch starts
-    OFFERING --> OFFERING: offer expired → re-offer next candidate
-    OFFERING --> ASSIGNED: a rider accepts
-    OFFERING --> PENDING_DISPATCH: no riders in radius → back off + expand
-    ASSIGNED --> AT_COOK: rider arrives at kitchen
-    AT_COOK --> PICKED_UP: cook hands over (order marked ready)
-    PICKED_UP --> ARRIVED: rider at customer
-    ARRIVED --> COMPLETED: rider marks delivered ⚑ MONEY MOVES
-    ARRIVED --> FAILED: customer unreachable (10-min rule)
-    FAILED --> OFFERING: redelivery requested (≤90 min window)
-    FAILED --> [*]: window expired → closed per policy
-    ASSIGNED --> CANCELLED: cook cancels / rider drops (pre-pickup) → re-dispatch or refund
-    COMPLETED --> [*]: settle after reversal window
-    note right of COMPLETED
-      Actor = RIDER. Credits land in PENDING balances.
-      Cook: released to next batched payout.
-      Rider: withdrawable (see §9.4 risk).
-    end note
+```
+- id: uuid
+- delivery_id: uuid
+- rider_id: uuid
+- offered_at: timestamp with time zone
+- expires_at: timestamp with time zone
+- outcome: PENDING | ACCEPTED | DECLINED | EXPIRED
+- created_at / updated_at
 ```
 
-### 6.1 State/transition table
+Index: `(delivery_id, outcome)`.
 
-| From | To | Trigger | Actor | Side effect |
-|---|---|---|---|---|
-| — | `PENDING_DISPATCH` | Order payment `SETTLED` | System | Delivery row created |
-| `PENDING_DISPATCH` | `OFFERING` | Dispatch triggered | System | Offer loop starts |
-| `OFFERING` | `ASSIGNED` | Rider accepts offer | Rider | Rider's `activeDeliveryId` set; customer notified |
-| `OFFERING` | `OFFERING` | Offer TTL expires | System | Next candidate offered |
-| `OFFERING` | `PENDING_DISPATCH` | No candidates | System | Back off, expand radius, retry |
-| `ASSIGNED` | `AT_COOK` | Rider geofence-enters cook | Rider/System | Cook prompted to hand over |
-| `AT_COOK` | `PICKED_UP` | Cook marks ready / hands over | Cook | Customer status → "On the way" |
-| `PICKED_UP` | `ARRIVED` | Rider geofence-enters dropoff | Rider/System | Customer notified rider arrived |
-| `ARRIVED` | `COMPLETED` | Rider marks delivered | **Rider** | **Escrow settles** (see §11) |
-| `ARRIVED` | `FAILED` | 10-min unreachable rule | Rider | Attempt logged; redelivery window opens |
-| `FAILED` | `OFFERING` | Redelivery requested ≤90 min | Customer/Admin | Re-dispatch |
-| `COMPLETED` | (reversed) | Dispute upheld in window | Admin | Clawback per §9.4 |
+### 4.3 `pending_balances`
 
-**Key divergence from Chowdeck:** we hold escrow rather than charging upfront, so `CANCELLED`/`FAILED` return funds from *our* escrow to the customer wallet — no external refund. Chowdeck's `awaiting_pickup`/`in_transit` naming is collapsed into `AT_COOK`/`PICKED_UP` for clarity; the semantics match.
+```
+- id: uuid
+- wallet_id: uuid                    -- the wallet the hold is against
+- reference_id: uuid                 -- order.id (escrow hold) or delivery.id (cook earning hold)
+- reason: "ESCROW_HOLD" | "COOK_EARNING_PENDING"
+- amount: numeric(100,6)             -- always positive
+- status: HELD | RELEASED | REVERSED
+- released_at: timestamp with time zone | null
+- created_at / updated_at
+```
 
----
+`UNIQUE(wallet_id, reference_id, reason)` — the idempotency guard: a retried payment-settlement or completion can't double-insert the hold.
 
-## 7. Dispatch and matching engine
+- `ESCROW_HOLD` row is inserted when payment settles (extends `order_payment.md`'s transaction), `RELEASED` when the delivery completes, and would become `REVERSED` by a v2 refund. It is what `completeDelivery` checks instead of a `delivery.escrowHeld` field.
+- `COOK_EARNING_PENDING` row is inserted at completion alongside the ledger credit to the cook's wallet. `wallets.balance` already reflects the credit (cache-of-ledger invariant intact); this row is what a future withdrawal/payout check subtracts to compute what's actually payable out. Nothing in this milestone releases it — that's the batch-payout job, out of scope here.
 
-This is the component that "connects" cook and rider. The cook never selects a rider; the engine offers, and a rider accepts.
+### 4.4 `rider_availability`
 
-### 7.1 Matching: greedy-nearest within an expanding radius
+```
+- id: uuid
+- rider_id: uuid                     -- UNIQUE
+- online: boolean
+- last_ping_at: timestamp with time zone
+- latitude / longitude: numeric(100,6)
+- active_delivery_id: uuid | null
+- created_at / updated_at
+```
 
-**Decision:** greedy nearest-available-rider within a radius, expanding the radius on failure. **Not** batched optimization.
+Index: `UNIQUE(rider_id)`; partial index `(online, active_delivery_id)` for candidate search.
 
-**Reasoning.** Chowdeck's own edge is geotagged nearest-courier-within-radius, and ~86% of its orders are short-haul — the regime where greedy nearest is near-optimal. Batched assignment (min-cost bipartite matching over a window of orders × riders) produces globally better matches only when there is real contention — many concurrent ready orders competing for few riders in one cell. Pre-launch EatMeal will not have that density.
+### 4.5 `outbox`
 
-**Tradeoff accepted:** greedy can make locally-good, globally-suboptimal choices (sending your one nearby rider on a long haul when a farther order would have suited them). We accept this until order/rider density in a single geofence makes contention measurable, at which point batching becomes a contained, swappable upgrade to the candidate-selection function — not a rewrite.
+```
+- id: uuid
+- event_type: "DELIVERY_READY_FOR_DISPATCH" | "DELIVERY_COMPLETED"
+- payload: jsonb
+- status: PENDING | PUBLISHED | FAILED
+- published_at: timestamp with time zone | null
+- created_at
+```
+
+Index: partial `(status)` where `status = 'PENDING'`, for the relay's poll.
+
+### 4.6 Ledger legs at completion
+
+One journal (`EventType.DISBURSEMENT`, already defined, previously unused), four legs summing to zero:
+
+```
+escrow wallet         -amount = order.total     (debit)
+cook wallet           +amount = order.subTotal  (credit)
+rider wallet          +amount = order.deliveryFee (credit)
+revenue wallet        +amount = order.serviceFee (credit)
+```
+
+`referenceId` on every leg = `delivery.id`. Invariant: `subTotal + deliveryFee + serviceFee === total` must hold going in (checked against the `ESCROW_HOLD` row's `amount`, which was itself snapshotted from `order.total` at payment time) — this is the `ESCROW_MISMATCH` guard.
+
+## 5. Dispatch and matching
+
+### 5.1 Candidate selection
 
 ```typescript
 export interface MatchQuery {
-  pickupPoint: GeoPoint;
+  pickupLat: number;
+  pickupLng: number;
   radiusMeters: number;
-  excludeRiderIds: string[];   // already-offered, or conflict-of-interest (rider == cook)
+  excludeRiderIds: string[];
 }
 
-// Candidate riders, nearest first. Reads live positions from Redis GEO, not Postgres.
-export type FindCandidates =
-  (q: MatchQuery) => Promise<Array<{ riderId: string; distanceMeters: number }>>;
+export async function findCandidateRiders(
+  q: MatchQuery,
+): Promise<Array<{ riderId: string; distanceMeters: number }>>;
 ```
 
-### 7.2 Offer/accept protocol (the part that's easy to underbuild)
+Implementation: SQL bounding-box pre-filter on `rider_availability` (`online = true AND active_delivery_id IS NULL AND rider_id NOT IN (:excludeRiderIds)` plus a lat/lng delta derived from `radiusMeters`), then `geolib.getDistance` in application code to compute exact distance and filter/sort. This is the one function Milestone 3 swaps for a Redis `GEOSEARCH` call — its signature does not change.
 
-Assignment is **offer → accept**, never silent assign. The loop:
+### 5.2 Offer/accept loop
 
-1. Select the nearest eligible, idle, online rider not already offered.
-2. Create a `DeliveryOffer` with a short TTL (e.g. 20–30s) and push it to that rider's device.
-3. On **accept** → transition `ASSIGNED`, cancel the loop (idempotency below).
-4. On **decline** or **TTL expiry** → mark the offer, offer the next candidate.
-5. On **candidate list exhausted** → expand radius; after N expansions → back off to `PENDING_DISPATCH`, re-arm shortly, and after a hard cap raise an **ops alert** (a ready order with no rider is a kitchen-heat and customer-trust problem).
+1. **Cook marks the order ready** (`POST /cook/orders/:id/ready`, §6.1) → in one transaction: `orders.status = 'AWAITING_PICKUP'`, `deliveries.status` conditionally flips `PENDING_DISPATCH → OFFERING`, and an `outbox` row (`DELIVERY_READY_FOR_DISPATCH`) is written.
+2. Relay drains the outbox row to the `dispatch` BullMQ queue.
+3. Dispatch worker calls `startDispatch(deliveryId)`: `PENDING_DISPATCH → OFFERING`, finds nearest eligible candidate, creates a `DeliveryOffer` (`expiresAt = now + 25s`), pushes to the rider (push notification — reuses `notificationQueue`; no dedicated socket in this milestone, `GET /rider/offers/current` is the only way a rider client learns of it).
+4. On accept → `ASSIGNED` (§5.3). On decline/TTL expiry → next candidate at the same radius; radius expands `3km → 6km → 10km` after each full exhaustion of candidates at the current radius; after the 10km pass yields nothing, back off to `PENDING_DISPATCH`, re-arm via a delayed BullMQ job (60s), up to 5 total dispatch cycles, then log a `CRITICAL`-level ops alert and leave the delivery in `PENDING_DISPATCH` for manual `admin` reassignment (endpoint out of scope this milestone — direct DB/ops intervention for now, flagged in §13).
+5. Eligibility filter: `online && idle (active_delivery_id IS NULL) && riderId !== order.cookId && riderId !== order.customerId && !alreadyOffered`.
 
-**Failure paths that must be handled:**
-- *Late accept after TTL.* A slow "accept" arriving after the offer expired must be rejected — the delivery may already be `ASSIGNED` to someone else. Guard on offer `outcome === "PENDING"` **and** delivery `status === "OFFERING"` inside a row lock.
-- *Double accept race.* Two riders accept near-simultaneously (offer overlap during a re-offer). The first to win the row lock gets it; the second gets a clean "offer no longer available."
-- *Accepted-then-vanished rider.* Rider accepts, then goes offline/idle without moving. A watchdog (no location progress toward cook within T minutes) reclaims the delivery back to `OFFERING` and flags the rider.
+### 5.3 Accept — the race-proof path
 
 ```typescript
 export type AcceptOfferError =
   | { kind: "OFFER_NOT_FOUND" }
   | { kind: "OFFER_EXPIRED" }
-  | { kind: "ALREADY_TAKEN" }         // delivery no longer OFFERING
-  | { kind: "RIDER_BUSY" };            // rider already has an active delivery
-
-export type AcceptOffer =
-  (offerId: string, riderId: string) => Promise<Result<{ deliveryId: string }, AcceptOfferError>>;
+  | { kind: "ALREADY_TAKEN" }
+  | { kind: "RIDER_BUSY" };
 ```
 
-### 7.3 Conflict-of-interest and eligibility rules
+Inside one `AppDataSource.transaction`:
+1. Conditional `UPDATE delivery_offers SET outcome = 'ACCEPTED' WHERE id = :offerId AND rider_id = :riderId AND outcome = 'PENDING' AND expires_at > now()`. `affected !== 1` → `OFFER_NOT_FOUND`/`OFFER_EXPIRED` (a late accept after TTL is rejected here, before anything else is touched).
+2. Conditional `UPDATE rider_availability SET active_delivery_id = :deliveryId WHERE rider_id = :riderId AND active_delivery_id IS NULL`. `affected !== 1` → `RIDER_BUSY` (roll back step 1's flip).
+3. Conditional `UPDATE deliveries SET status = 'ASSIGNED', assigned_rider_id = :riderId WHERE id = :deliveryId AND status = 'OFFERING' AND assigned_rider_id IS NULL`. `affected !== 1` → `ALREADY_TAKEN` (roll back steps 1–2 — a concurrent accept on a different offer for the same delivery already won).
 
-A rider **must not** be offered a delivery for an order they cooked, or (v1) any order while they already hold an active delivery. Eligibility filter: `online && idle && riderId !== order.cookId && !alreadyOffered && riderId !== order.customerId`.
+No row is read-then-compared-then-written; every step is a conditional `UPDATE` checked by `affected`, same pattern as `debitBalanceIfSufficient`/`reserveInventory`. This closes the "double accept" and "late accept after TTL" races named in the original draft without a separate row lock — the three conditional updates together are the lock.
 
----
-
-## 8. Real-time coordination
-
-Three transports, chosen by audience — adapted to the monolith.
-
-| Path | Transport | Why |
-|---|---|---|
-| Module → module (order/dispatch/wallet) | **In-process domain events** | Same process, same DB. No network, no webhooks. |
-| Money-path & side-effecting events | **BullMQ (Redis) via transactional outbox** | Reliable, retryable, idempotent. See below. |
-| Platform → rider app | **Push notification + persistent socket** while a delivery is active | Instant offers; upstream location stream. |
-| Platform → customer app | **SSE** (server→client only) | Live tracking is one-directional; SSE is simpler than WebSockets and auto-reconnects. |
-
-### 8.1 The outbox, and why it matters with BullMQ
-
-BullMQ is Redis-backed, so a job enqueue **cannot** share a transaction with a Postgres commit. That's the accepted cost of choosing BullMQ over pg-boss. To keep the money path safe, side-effecting events are written to an **`outbox` table inside the same DB transaction** as the state change, and a relay drains the outbox into the appropriate BullMQ queue.
-
-- If the transaction commits, the event is guaranteed recorded and will be published.
-- If it rolls back, the event was never written — no phantom "order completed" for a completion that didn't happen.
-- Consumers are **idempotent** (keyed on event id) because at-least-once delivery means duplicates.
-
-Queues, per the established architecture: separate BullMQ queues for `webhooks`, `payment`, `disbursement`, and delivery concerns (`dispatch`, `notifications`), each processed continuously.
-
-### 8.2 Live tracking
-
-Rider location pings (every 3–5s while on an active delivery) are ingested to **Redis GEO** and fanned out to the assigned customer's SSE channel. Location is *not* written to Postgres per-ping — it is ephemeral, high-write, and disposable. A downsampled breadcrumb trail may be persisted post-completion for dispute evidence only.
-
----
-
-## 9. Money and settlement
-
-The completion transition is the seam where money moves. It must be **idempotent**, **atomic**, and it must **never mark COMPLETED unless the money actually moved.**
-
-### 9.1 Escrow composition and split
-
-At checkout, escrow holds `total = subtotal + deliveryFee + serviceFee`. On completion:
-
-- `subtotal` → **cook** (pending balance)
-- `deliveryFee` → **rider** (pending/withdrawable balance)
-- `serviceFee` → **platform** revenue
-
-Per the finalized model, the platform's take is the **service fee** (no commission skimmed off subtotal). *Alternative lever, noted not chosen:* a percentage commission on subtotal would raise margin at the cost of cook economics — revisit only if unit economics demand it.
-
-### 9.2 The completion transaction
+### 5.3a Decline — the mirror of accept
 
 ```typescript
-export interface CompletionSplit {
-  cookEarning: Money;      // = subtotal
-  riderEarning: Money;     // = deliveryFee
-  platformRevenue: Money;  // = serviceFee
-  escrowDebit: Money;      // MUST equal the sum of the three
-}
+export type DeclineOfferError =
+  | { kind: "OFFER_NOT_FOUND" }
+  | { kind: "OFFER_EXPIRED" }
+  | { kind: "ALREADY_RESOLVED" };  // already ACCEPTED/DECLINED/EXPIRED by something else
+```
 
+`POST /rider/offers/:id/decline`, guarded by `riderId === offer.riderId`. Single conditional `UPDATE delivery_offers SET outcome = 'DECLINED' WHERE id = :offerId AND rider_id = :riderId AND outcome = 'PENDING' AND expires_at > now()`. `affected !== 1` → `OFFER_NOT_FOUND`/`OFFER_EXPIRED`/`ALREADY_RESOLVED` (e.g. it already expired and was re-offered before the decline arrived — same late-response race `AcceptOffer` guards against, §5.3).
+
+On success: `deliveries.status` stays `OFFERING` (never touched — declining doesn't undo an assignment, since none exists yet), and the offer loop immediately proceeds to the next eligible candidate (§5.2 step 4), same as a TTL expiry. No transaction needed beyond the single conditional `UPDATE` — unlike accept, decline never touches `rider_availability` or `deliveries`, so there's nothing else to roll back.
+
+### 5.4 Vanished rider after accept
+
+Out of scope for this milestone (no location-progress watchdog yet — requires the location-ping infra). Noted as a known gap: a rider who accepts and goes dark is not currently reclaimed automatically. Flagged in §13.
+
+## 6. Flow
+
+### 6.1 Delivery creation at payment settlement, and dispatch trigger at cook-ready
+
+**a. Payment settlement — creates the delivery, does not dispatch it.** `payOrder`'s existing transaction (`Backend/spec document/order_payment.md` §4 step 6) gains two steps, inside the same transaction, after the existing conditional debit succeeds:
+
+```
+6g. INSERT pending_balances (wallet=escrowWallet, reference_id=order.id,
+    reason='ESCROW_HOLD', amount=order.total, status='HELD')
+    ON CONFLICT (wallet_id, reference_id, reason) DO NOTHING   -- idempotent on retry
+6h. INSERT deliveries (order_id, cook_id, customer_id, status='PENDING_DISPATCH',
+    pickup_*, dropoff_*, delivery_fee) — snapshot cook/customer coordinates
+    from their current UserLocationEntity
+```
+
+No `outbox` row is written here — dispatch does not begin yet. `orders.status = PAID` (already step 6f) also moves inside this same transaction rather than the current post-transaction `Promise.all`, fixing an existing atomicity gap (payment could settle without the order flipping to `PAID` if the process died between the transaction and the `Promise.all`).
+
+**b. Cook starts cooking (order-module action, not delivery).** `orders.status = PREPARING` — set whenever the cook begins prep. This doesn't touch `deliveries` at all; included here for flow completeness, but it's owned by the orders module per the existing architecture ("orders/ owns pre-dispatch states").
+
+**c. Cook marks the meal ready — the actual dispatch trigger.** `POST /cook/orders/:id/ready`. One transaction:
+
+```
+- guard: order.cookId === req.userId; order.status === 'PREPARING' (or 'PAID')
+- UPDATE orders SET status='AWAITING_PICKUP' WHERE id=:orderId
+- UPDATE deliveries SET status='OFFERING' WHERE order_id=:orderId AND status='PENDING_DISPATCH'
+  → affected !== 1: already dispatched or delivery missing — idempotent no-op / 404
+- INSERT outbox (event_type='DELIVERY_READY_FOR_DISPATCH', payload={deliveryId, orderId})
+```
+
+This is the one point where an order-module status write and a delivery-module status write share a transaction — justified because the cook's single action (`ready`) has to atomically flip both, or a crash between them would leave the order `AWAITING_PICKUP` with a delivery that never dispatches (or vice versa).
+
+### 6.2 Rider progresses the delivery
+
+| Endpoint | Transition | Guard |
+|---|---|---|
+| `POST /rider/offers/:id/accept` | `OFFERING → ASSIGNED` | §5.3 |
+| `POST /rider/deliveries/:id/at-cook` | `ASSIGNED → AT_COOK` | `assignedRiderId === req.userId`; conditional `UPDATE ... WHERE status='ASSIGNED'` |
+| `POST /rider/deliveries/:id/picked-up` | `AT_COOK → PICKED_UP` | assigned-rider guard; conditional `UPDATE ... WHERE status='AT_COOK'`; sets `orders.status='COMMUTING'`. Rider-initiated — no cook action required at this step (§3). |
+| `POST /rider/deliveries/:id/fail` | `PICKED_UP → FAILED` | assigned-rider guard; **`note` is required in the request body** (Joi `note: Joi.string().required()`) — a rider cannot fail a delivery without stating why, since nothing else records what went wrong; stored on `deliveries.note`. **Does not touch `orders.status`** — the rider cannot cancel an order (§1 Assumptions); an ops alert is raised instead, and the cook separately decides whether to cancel via `cook_availability.md` §5. **No refund in M1** — see §7 |
+| `POST /rider/deliveries/:id/complete` | `PICKED_UP → COMPLETED` | §6.3 |
+
+Every transition is a single conditional `UPDATE` checked by `affected`, guarded by the acting user id from `req.userId` (never the request body), matching the existing `order_payment.md` idempotency style. A repeat call after the transition already happened returns the current state (idempotent no-op), not an error — same as `payOrder`'s `SETTLED`/`PENDING` handling.
+
+### 6.3 Completion — the money seam
+
+```typescript
 export type CompleteDeliveryError =
   | { kind: "DELIVERY_NOT_FOUND" }
-  | { kind: "WRONG_ACTOR"; expected: "RIDER" }
+  | { kind: "WRONG_ACTOR" }
   | { kind: "ILLEGAL_TRANSITION"; from: DeliveryStatus }
-  | { kind: "ALREADY_COMPLETED" }                       // idempotent success
-  | { kind: "ESCROW_MISMATCH"; held: Money; required: Money }
+  | { kind: "ALREADY_COMPLETED" }
+  | { kind: "ESCROW_MISMATCH" }
   | { kind: "LEDGER_WRITE_FAILED"; cause: string };
-
-// Functional handler — no classes. Everything inside one DB transaction.
-export async function completeDelivery(
-  input: { deliveryId: string; actingRiderId: string },
-  deps: CompleteDeliveryDeps,
-): Promise<Result<{ status: "COMPLETED" }, CompleteDeliveryError>> {
-  return deps.tx(async (t) => {
-    const d = await t.deliveries.findForUpdate(input.deliveryId);   // row lock
-    if (!d) return err({ kind: "DELIVERY_NOT_FOUND" });
-
-    if (d.status === "COMPLETED") return ok({ status: "COMPLETED" }); // idempotent retry
-
-    if (d.assignedRiderId !== input.actingRiderId)
-      return err({ kind: "WRONG_ACTOR", expected: "RIDER" });        // only the assigned rider
-
-    if (d.status !== "ARRIVED")
-      return err({ kind: "ILLEGAL_TRANSITION", from: d.status });
-
-    const split = await deps.computeSplit(d.orderId, t);
-    if (d.escrowHeld !== split.escrowDebit)
-      return err({ kind: "ESCROW_MISMATCH", held: d.escrowHeld, required: split.escrowDebit });
-
-    try {
-      await t.ledger.postMany([
-        { account: `escrow:${d.orderId}`,             direction: "DEBIT",  amount: split.escrowDebit },
-        { account: `wallet:cook:${d.cookId}:pending`, direction: "CREDIT", amount: split.cookEarning },
-        { account: `wallet:rider:${d.assignedRiderId}`, direction: "CREDIT", amount: split.riderEarning },
-        { account: `platform:revenue`,                direction: "CREDIT", amount: split.platformRevenue },
-      ], { idempotencyKey: `complete:${d.id}` });
-    } catch (e) {
-      return err({ kind: "LEDGER_WRITE_FAILED", cause: String(e) }); // rollback → stays ARRIVED
-    }
-
-    await t.deliveries.update(d.id, {
-      status: "COMPLETED",
-      completedAt: nowIso(),
-    });
-    await t.outbox.write({ type: "DELIVERY_COMPLETED", deliveryId: d.id }); // drained to BullMQ post-commit
-    return ok({ status: "COMPLETED" });
-  });
-}
 ```
 
-The three load-bearing lines people skip: the **row lock** (`findForUpdate`) so concurrent retries can't both pass the guards, the **`ESCROW_MISMATCH` guard** (a completed order whose books don't balance is worse than a stuck one), and crediting the cook's **`:pending`** balance. The `DELIVERY_COMPLETED` event goes to the **outbox**, not directly to BullMQ, for the reasons in §8.1.
+Inside one `AppDataSource.transaction`:
 
-### 9.3 Payout after completion
+1. Row-lock the delivery (`SELECT ... FOR UPDATE`). If `status === 'COMPLETED'` → return success, idempotent no-op.
+2. `assignedRiderId !== actingRiderId` → `WRONG_ACTOR`. `status !== 'PICKED_UP'` → `ILLEGAL_TRANSITION`.
+3. Load the order for its `subTotal`/`deliveryFee`/`serviceFee`/`total`, and the `ESCROW_HOLD` `pending_balances` row for `order.id`. If missing, or its `amount !== order.total`, or `subTotal + deliveryFee + serviceFee !== total` → `ESCROW_MISMATCH` (roll back — a delivery that can't be proven to balance stays `PICKED_UP`, never `COMPLETED`).
+4. Create the `DISBURSEMENT` journal.
+5. Conditional debit on the escrow wallet (`debitBalanceIfSufficient`, amount `= total`) — `affected !== 1` → `LEDGER_WRITE_FAILED`, roll back (escrow should always have it, per step 3's proof, but the DB guard is the real correctness boundary, not the check).
+6. Insert the four ledger legs (§4.6).
+7. `creditBalance` on cook wallet (+subTotal), rider wallet (+deliveryFee), revenue wallet (+serviceFee) — all unconditional, same asymmetry as escrow's credit side in `order_payment.md`.
+8. Insert `pending_balances` (`wallet=cookWallet, reference_id=delivery.id, reason='COOK_EARNING_PENDING', amount=subTotal, status='HELD'`).
+9. `UPDATE pending_balances SET status='RELEASED', released_at=now() WHERE wallet_id=:escrowWalletId AND reference_id=:orderId AND reason='ESCROW_HOLD' AND status='HELD'`.
+10. `UPDATE deliveries SET status='COMPLETED', completed_at=now() WHERE id=:id AND status='PICKED_UP'` — `affected !== 1` here would mean a concurrent completion won the row lock's race despite step 1's lock, which shouldn't happen under `FOR UPDATE`; treated as `LEDGER_WRITE_FAILED` defensively.
+11. `UPDATE orders SET status='DELIVERED' WHERE id=:orderId`.
+12. Insert `outbox` row (`DELIVERY_COMPLETED`).
 
-- **Cook** — `subtotal` lands in pending balance, released on the **next scheduled batched payout** to the cook's external bank recipient. The batch cadence is itself the cook-side reversal window.
-- **Rider** — `deliveryFee` is **instantly withdrawable** to the rider's external bank recipient.
-- **Platform** — `serviceFee` accrues to revenue.
+On any thrown error before commit, nothing above persisted — the transaction rolls back as a unit, delivery stays `PICKED_UP`, retriable.
 
-### 9.4 RISK — instant rider withdrawal defeats rider-side clawback
+## 7. Failure handling (Milestone 1 scope)
 
-**This is the one place the completion model and the payout model are in tension, and it needs a conscious decision.**
+Per the product decision that refund is v2, this milestone handles failure paths **without moving money back**:
 
-The dispute/reversal window works by holding funds in *pending* until it closes. Cook funds honour that (batched payout). **Rider funds do not** — instant withdrawal means a rider can pull the delivery fee before any dispute is raised, leaving nothing to claw back.
+- **`FAILED` (customer unreachable at the dropoff).** Rider calls `.../fail` from `PICKED_UP` with a required `note` (§6.2). Sets `deliveries.status = 'FAILED'`, `note`, `failed_at`. **`orders.status` is untouched** — the rider cannot cancel an order (§1 Assumptions); only the cook can, via `cook_availability.md` §5, and nothing does that automatically here. Ops alert logged; a human (cook or ops) decides next steps — redeliver, or cancel the order themselves. No redelivery loop yet, and if the cook does cancel, escrow is still not refunded — same gap as §13.8.
+- **No pre-pickup rider drop or cook-initiated rider-swap exists in M1** (§3). An assigned rider who goes silent before pickup has no recovery path other than the (unbuilt) vanished-rider watchdog (§5.4) or the cook cancelling the whole order.
+- **Cook cancels the order itself**, per `cook_availability.md` §5 (`≥ 24h` before `deliveryDate`, cook-only): `orders.status = 'CANCELLED'`, and if a `Delivery` row exists in any pre-pickup status, it moves to `CANCELLED` **terminal, no re-dispatch** — both flips in one transaction. Same unrefunded-escrow gap as above.
+- **No riders found after full radius expansion.** Ops alert only (§5.2 step 4); no customer-facing cancel-with-refund yet, same reason as above.
 
-**Decision: scope reversal protection to `subtotal` (cook) + `serviceFee` (platform-funded customer refund); the `deliveryFee` (rider) is never refundable.** Rider-fee clawback is best-effort only, with rider deactivation as the real deterrent — the delivery fee is the *small* leg and is bounded, and a rider gaming it is caught by dispute-rate monitoring and removed.
+## 8. Authorization
 
-**Only `subtotal` and `serviceFee` are refundable to the customer on an upheld dispute; the rider's `deliveryFee` is explicitly excluded and is not clawed back or refunded from platform funds.** Accept explicitly that the platform absorbs occasional delivery-fee loss on fraudulent completions as a cost of the fast-payout advantage. Instrument rider dispute rates from launch.
+- Same middleware chain as the rest of the API: `validateJwtToken, requireAuth, requireCompleteProfile`, role-scoped routers (`/rider/*` behind a rider-role guard mirroring `ensureUserIsACook`; `/cook/*` reuses `ensureUserIsACook`).
+- **Assigned-actor enforcement**: every rider-facing delivery mutation checks `delivery.assignedRiderId === req.userId`, derived from the JWT, never the body.
+- **Conflict-of-interest**: dispatch excludes `riderId === order.cookId` and `riderId === order.customerId`.
+- No admin endpoints in this milestone (reassign/reverse are out of scope, §1).
 
----
+## 9. Idempotency
 
-## 10. Failure, disputes, and redelivery
+| Layer | Guard |
+|---|---|
+| Delivery creation at payment settlement | `UNIQUE(order_id)` on `deliveries` — a retried `payOrder` transaction can't create a second delivery for the same order. |
+| Escrow hold | `UNIQUE(wallet_id, reference_id, reason)` on `pending_balances`, `ON CONFLICT DO NOTHING`. |
+| Offer accept | The three conditional `UPDATE`s in §5.3 — none of them re-runnable into a double-assign. |
+| Rider progress transitions | Conditional `UPDATE ... WHERE status = :expected`; a repeat call sees `affected = 0` and the controller returns the current (already-transitioned) state rather than erroring. |
+| Completion | `status === 'COMPLETED'` short-circuits to success (step 1, §6.3) — a BullMQ retry or a client double-tap on "complete" is a safe no-op. |
+| Outbox → BullMQ relay | Relay polls `status = 'PENDING'`, marks `PUBLISHED` after a successful `queue.add` with `jobId = outbox.id` (BullMQ dedupes on `jobId`), so a relay crash between DB update and queue ack doesn't double-publish. |
 
-Grounded in Chowdeck's published policy, with one deliberate softening.
+## 10. Concurrency control
 
-### 10.1 Pre-dispatch cancellation (stock unavailable)
-`CANCELLED` before any delivery exists (or at `PENDING_DISPATCH`) — e.g. the cook cannot fulfil the reserved stock after the order deadline. Escrow returns **in full** to the customer wallet. Unambiguous — no food was made.
+- Every state transition is a conditional `UPDATE ... WHERE <expected state>` checked by `affected`, never a `SELECT` then compare then `UPDATE` — same fix already applied three times in this codebase (`reserveInventory`, wallet debit, now delivery transitions).
+- Completion additionally row-locks the delivery (`FOR UPDATE`) before its guards, since it's the money-moving step and the codebase's own money rule requires it.
+- No redlock is needed for delivery transitions (unlike wallet payment) — there's no "same customer double-tapping the same debit" shape here; the conditional `UPDATE`s alone resolve every race named in §5.3.
+- The outbox write happens inside the same DB transaction as the state change it announces; the BullMQ enqueue happens after commit, via the relay, never inside the transaction (BullMQ is Redis-backed and can't participate in a Postgres transaction).
 
-### 10.2 No rider found
-After radius expansion and retry cap, raise an **ops alert** and offer the customer a cancel-with-full-refund. Never leave a ready order silently unassigned.
+## 11. Failure and reconciliation
 
-### 10.3 Failed handoff (customer unreachable)
-Chowdeck's rule: the rider attempts contact and waits **up to 10 minutes**; if the customer is unreachable, the rider leaves and (in Chowdeck's policy) the customer is **not** refunded, with **redelivery available for 90 minutes**. Implication for our escrow: the cook made the food, so the cook is still owed the subtotal; the rider is owed a failed-attempt fee; the customer bears the loss.
+- **Ledger write fails mid-completion** → whole transaction rolls back, delivery stays `PICKED_UP`, retriable, no partial credit exists. Verified by the same reasoning `order_payment.md §8` already relies on for its own transaction.
+- **Outbox row written, relay hasn't drained it yet, process restarts** → the row is still `PENDING`; the relay's next poll picks it up. No data lost, at-least-once delivery to BullMQ, so any downstream consumer (none built yet beyond enqueue) must be idempotent when it exists.
+- **Dispatch cycle exhausts all candidates** → back off, re-arm, cap at 5 cycles, then ops alert (§5.2). This is a stuck-order state, not a crash — must be visible in logs/metrics per §12.
+- **`ESCROW_MISMATCH` at completion** → should never happen if `order_payment.md`'s invariant (`subTotal + deliveryFee + serviceFee === total`) held at payment time; if it fires, it's a books-integrity incident, alert-worthy, and the delivery is deliberately left stuck at `PICKED_UP` rather than settled incorrectly.
+- **No sweep exists yet** for deliveries stuck in `OFFERING`/`PENDING_DISPATCH` past the 5-cycle cap, or `ASSIGNED` with a rider who never progresses — both are the "vanished rider" and "no scheduler" gaps named in §5.4/§13, not solved by this milestone.
 
-**Deliberate softening for a young platform:** adopt the *structure* (10-min wait, `FAILED` state, 90-min redelivery window, cook still paid) but **soften the refund rule early** — e.g. one no-fault refund per customer per rolling period — because a new platform enforcing a strict no-refund policy verbatim will bleed customers that Chowdeck can afford to lose. Tighten as trust and volume grow. *This is a business-policy decision surfaced for explicit sign-off, not a technical default.*
+## 13. Open questions (business/product decisions — not decided here)
 
-### 10.4 Wrong order delivered
-Customer reports within the window with evidence → attempt pickup of wrong item + deliver correct, else refund. Owns an admin workflow; not automated in v1.
+1. **Migrating `orders`' money columns to `numeric(100,6)`.** Recommended, but it's a schema change against a table with live data — needs explicit sign-off and a hand-reviewed migration, and is not part of this feature's migration.
+2. **Cook-cancel-with-refund and no-rider-found-with-refund.** Both are explicitly unsupported until the v2 refund flow exists (§7). Until then, what should actually happen operationally when they occur (manual ops refund? block the cook from cancelling at all post-payment?) needs a decision before this ships to real cooks.
+3. **Failed-attempt fee, 90-minute redelivery window, dispute window.** Not implemented in M1 (redelivery/dispute both require the refund flow). Revisit alongside v2.
+4. **Rider offer TTL / radius / dispatch-cycle cap** — used 25s / 3–6–10km / 5 cycles as reasonable defaults per the original draft's own ranges; not yet validated against real rider density and open to adjustment.
+5. **Vanished-rider watchdog** (accepted then goes dark) — not built; needs the location-ping infra (Milestone 3) or a simpler timer-only stand-in decided separately.
+6. **Migrations.** Entities in this spec are designed but no migration files are generated yet, per instruction — they'll be generated and hand-reviewed at implementation time, after this spec is approved.
+7. **No reassignment path for a stuck `ASSIGNED` delivery** (§3, §5.4) — with the operational-drop mechanism removed, an assigned rider who goes silent pre-pickup is unrecoverable in M1 short of the cook cancelling the entire order. Needs a decision: is that acceptable for launch, or does M1 need at least a manual admin-reassign endpoint even though it was previously deferred to Milestone 4?
+8. **A cook-cancelled order leaves escrow unrefunded** (§7, `cook_availability.md` §5) — a customer-visible "cancelled" order with no refund issued is a support/trust risk that needs sign-off before this ships. Separately, a `FAILED` delivery leaves the order in limbo (`orders.status` unchanged, no automatic cancel per §1 Assumptions) until a human — cook or ops — acts on it; there's no SLA or escalation path for how long that's allowed to sit.
+9. **Location proof before `COMPLETED`.** Consideration raised, **not implemented in M1**: `.../complete` currently trusts the rider's self-report alone (§6.3) — nothing checks that the rider is actually physically at the customer's `dropoff` location when they call it. A geofence check (rider's last-known `rider_availability` lat/lng within some radius of `dropoff` at the moment of completion) would reduce the risk of a rider marking `COMPLETED` before genuinely delivering, which matters because completion is the exact instant money moves (§6.3). Open questions this raises when it's picked up: what radius counts as "arrived," what happens on a mismatch (hard block vs. flag-and-allow-with-an-ops-review-note), whether it also applies to `AT_COOK`, and whether it needs fresh GPS at that moment vs. the last ping (staleness tolerance) — all product/policy decisions, not decided here. Also depends on rider location actually being tracked with enough freshness/accuracy, which M1's polled `rider_availability` (no live GEO yet, §2.5) may not provide well enough — likely a Milestone 3 pairing with real-time location.
 
-### 10.5 Dispute after completion
-`COMPLETED` → admin review. If upheld, reverse per §9.4: reclaim `subtotal` from cook pending (available) + refund `serviceFee` from platform funds to the customer. The rider's `deliveryFee` is **not refunded** — it is excluded from the reversal by design; rider fee clawback is best-effort only, pursued outside the money movement (dispute-rate monitoring, deactivation), never as an automatic refund debit. Dispute-reporting window must be **≤ the cook payout cadence** so cook funds are still reversible when a dispute lands.
+## 14. Roadmap (deferred, unchanged in substance from the original draft)
 
-### 10.6 Rider abandons mid-delivery
-Pre-pickup → reclaim to `OFFERING`, re-dispatch, flag rider. Post-pickup (rider has the food) → this is the worst case: escalate to ops immediately, dispatch a recovery, refund/redeliver customer, penalise rider. Rare but must have a runbook.
-
----
-
-## 11. Module layout (in the monolith)
-
-Functional modules, each a folder of pure-ish functions + a thin data-access layer. No classes.
-
-```
-src/
-  modules/
-    delivery/
-      delivery.types.ts          # boundary types (Delivery, Offer, Attempt, errors)
-      delivery.routes.ts         # express routers, role-scoped
-      delivery.validation.ts     # Joi schemas
-      dispatch.service.ts        # offer/accept loop orchestration
-      matching.ts                # geo candidate selection (Redis GEO)
-      completion.service.ts      # completeDelivery (the money seam)
-      attempts.service.ts        # failed delivery, redelivery
-      tracking.service.ts        # location ingest + SSE fan-out
-      delivery.repository.ts     # TypeORM data access (functions, not repos-as-classes)
-      delivery.events.ts         # event types + outbox writers
-    riders/                      # availability, location, standing
-    wallet/                      # ledger, balances, settlement, withdrawals (consumes DELIVERY_COMPLETED)
-    orders/                      # order lifecycle (owns pre-dispatch states)
-    payments/                    # escrow, Paystack
-    notifications/               # push + SSE channels
-  shared/
-    result.ts                    # Result<T,E>, ok/err helpers
-    db.ts                        # TypeORM datasource, tx helper
-    redis.ts                     # ioredis clients (incl. GEO)
-    queue.ts                     # BullMQ queues + outbox relay
-    geo.ts                       # geofence, haversine, ETA helpers
-  http/
-    middleware/                  # auth (JWT + refresh rotation), role-guard, error mapper
-```
-
-Cross-module calls are **direct function imports** for synchronous reads and **domain events via the outbox** for side effects — no HTTP between modules. The wallet module *consumes* `DELIVERY_COMPLETED`; it does not reach into delivery's tables.
-
----
-
-## 12. API surface (delivery-relevant, role-scoped)
-
-| Method & path | Role | Purpose |
-|---|---|---|
-| `POST /rider/availability` | RIDER | Go online/offline |
-| `POST /rider/location` | RIDER | Location ping (→ Redis GEO) |
-| `GET  /rider/offers/current` | RIDER | Poll current offer (socket is primary; this is fallback) |
-| `POST /rider/offers/:id/accept` | RIDER | Accept offer → `ASSIGNED` |
-| `POST /rider/offers/:id/decline` | RIDER | Decline → next candidate |
-| `POST /rider/deliveries/:id/picked-up` | RIDER | `AT_COOK` → `PICKED_UP` |
-| `POST /rider/deliveries/:id/arrived` | RIDER | `PICKED_UP` → `ARRIVED` |
-| `POST /rider/deliveries/:id/complete` | RIDER | `ARRIVED` → `COMPLETED` (money moves) |
-| `POST /rider/deliveries/:id/fail` | RIDER | Log failed handoff → `FAILED` |
-| `POST /cook/orders/:id/ready` | COOK | Hand over → `PICKED_UP` |
-| `GET  /orders/:id/tracking` | CUSTOMER | SSE stream: rider location + status |
-| `POST /orders/:id/redelivery` | CUSTOMER | Request redelivery (≤90 min) |
-| `POST /orders/:id/dispute` | CUSTOMER | Raise a dispute |
-| `POST /admin/deliveries/:id/reassign` | ADMIN | Manual re-dispatch |
-| `POST /admin/deliveries/:id/reverse` | ADMIN | Reverse a completed delivery |
-
-All state-changing rider/cook endpoints are **idempotent** and guarded by the assigned-actor + legal-transition checks shown in §9.2.
-
----
-
-## 13. Data and infrastructure
-
-**Split of spatial state:**
-- **Redis GEO** — live rider positions (`GEOADD`/`GEOSEARCH`), keyed per city/zone. High-write, ephemeral, sub-ms radius queries. Never in Postgres per-ping.
-- **PostGIS (Postgres)** — durable geometry: cook/customer coordinate snapshots, delivery-zone polygons, geofence boundaries. GiST-indexed.
-
-**Indexes (Postgres):**
-- `deliveries (status)` partial index on active states for the dispatcher's work queue.
-- `deliveries (assignedRiderId, status)` for a rider's active delivery lookup.
-- GiST on `pickup`/`dropoff` geometry.
-- `delivery_offers (deliveryId, outcome)` for offer-loop state.
-
-**Scale-ahead notes (given prior Postgres performance work):** `delivery_attempts` and any persisted location breadcrumbs are append-heavy and time-ordered → candidates for **BRIN indexes** and eventual **range partitioning by created_at**. Pre-aggregate rider earnings/dispute rates into snapshot tables rather than scanning the ledger live. PgBouncer in front of the pool as connection count grows.
-
-**BullMQ queues:** `dispatch`, `notifications`, `payment`, `disbursement`, `webhooks` — each a continuously-processed worker; the outbox relay is the sole producer for money-path events.
-
----
-
-## 14. Security and authorization
-
-- **JWT with refresh-token rotation** (existing auth module). Delivery routes sit behind a **role-guard** middleware asserting the required capability from the user's role set.
-- **Assigned-actor enforcement:** only `delivery.assignedRiderId` may progress or complete a delivery. The acting rider id comes from the **auth context, never the request body.**
-- **Conflict-of-interest:** dispatch excludes `riderId === order.cookId`.
-- **Money-move authorization:** completion and reversal are the highest-privilege transitions; reversal is admin-only and fully audit-logged.
-- **PII minimisation in projections:** the rider sees the customer's address and a masked contact only while the delivery is active; the customer sees the rider's first name + live location, not full PII.
-
----
-
-## 15. Observability
-
-Treated as part of the system, not an afterthought.
-
-- **Logs (structured):** every state transition with delivery id, actor, from→to, and latency. Every dispatch decision (candidates considered, chosen, radius, expansions) — dispatch is the system's brain and must be explainable after the fact.
-- **Metrics:** time-to-assign, offer accept rate, offers-per-assignment, delivery duration, failure rate, dispute rate per rider/cook, escrow settled vs held.
-- **Alerts:** ready order unassigned past threshold; escrow mismatch on completion (should be zero — any occurrence is a books-integrity incident); outbox relay lag; rider dispute-rate spike.
-- **Money invariants (continuous reconciliation):** sum(escrow held) + sum(settled) must reconcile against payments in; ledger per completed delivery must net to zero. A background job asserts this and pages on drift.
-
----
-
-## 16. Testing strategy
-
-- **Unit:** the completion split math, eligibility/conflict filters, state-transition guards (every illegal transition returns its typed error).
-- **Concurrency:** double-accept race, double-complete idempotency, late-accept-after-expiry — these are where money bugs live; test them with real row-lock contention, not mocks.
-- **Property/invariant:** for any sequence of valid transitions, the ledger always nets to zero and escrow never goes negative.
-- **Integration:** payment `SETTLED` → dispatch → offer → accept → pickup → complete → wallet credited, over a real Postgres + Redis.
-- **Failure-path integration:** no-rider, customer-unreachable→redelivery, dispute→reversal, ledger-write-failure→delivery-stays-ARRIVED.
-- **Load:** offer loop and Redis GEO under many concurrent online riders + ready orders in one zone.
-
----
-
-## 17. Open decisions and risks
-
-| # | Item | Status / recommendation |
-|---|---|---|
-| 1 | Strict vs softened no-refund on failed handoff (§10.3) | **Needs sign-off.** Recommend softened (one no-fault refund/period) at launch. |
-| 2 | Instant rider withdrawal vs reversal window (§9.4) | **Decision:** protect cook subtotal + platform-funded service-fee refund only; rider delivery fee is never refunded; clawback best-effort. |
-| 3 | Same-rider multi-cook consolidation | Out of scope v1; revisit as an efficiency/margin lever once volume justifies. |
-| 4 | Batched vs greedy dispatch | Greedy now; batching is a contained swap of the candidate function when contention is measured. |
-| 5 | Rider concurrent deliveries (>1 active) | v1 = one active delivery per rider. Multi-carry is a throughput upgrade for later. |
-
----
-
-## 18. Phased build
-
-1. **Milestone 1 — Core delivery leg.** Delivery entity + state machine, cook ready signal, manual/greedy dispatch, offer/accept, pickup→complete, the completion transaction crediting wallet pending balances. No tracking UI.
-2. **Milestone 2 — Money-path hardening.** Outbox + BullMQ wiring, wallet settlement (cook batch / rider instant), reversal + dispute admin flow, reconciliation job.
-3. **Milestone 3 — Real-time.** Redis GEO ingest, SSE customer tracking, rider socket + push offers.
-4. **Milestone 4 — Failure maturity.** Redelivery flow, failed-handoff policy, watchdogs (vanished rider, unassigned order), dispute-rate monitoring, risk-scored withdrawal.
-
----
+- **Milestone 2** — refund flow (unblocks cancel/no-rider/dispute), reversal, reconciliation job, batch cook payout release (consumes `pending_balances`).
+- **Milestone 3** — Redis GEO ingest (swaps `findCandidateRiders`), SSE customer tracking, rider socket + push offers, vanished-rider watchdog, **automatic online-rider detection** (v2 goal, added per your instruction): in M1, `rider_availability.online` is only ever a manual toggle via `POST /rider/availability` (§4.4) — a rider who closes the app or loses connectivity without explicitly going offline still shows as `online` and can be offered deliveries they'll never see. Once persistent sockets exist (this milestone), `online` should be derived from actual connection state (socket connected + recent location ping within a freshness window) rather than trusted purely from the rider's last manual toggle — closing the same "riders can go silently unreachable" gap the vanished-rider watchdog addresses on the assigned side, but for *unassigned* idle riders before they're ever offered anything.
+- **Milestone 4** — redelivery flow, failed-handoff refund policy, dispute-rate monitoring, risk-scored withdrawal, admin reassign/reverse endpoints.
 
 ## Appendix — glossary
 
-- **Escrow** — funds held by the platform from payment until delivery completion.
-- **Completion** — the rider's "delivered" transition; the sole trigger that settles escrow.
-- **Offer loop** — the sequential offer→accept protocol that assigns a rider.
-- **Outbox** — a DB table written inside the completion transaction and relayed to BullMQ, guaranteeing events match committed state.
-- **Pending vs available balance** — pending = credited-but-not-yet-withdrawable; the reversal runway.
+- **Escrow hold** — the `pending_balances` row recording that a customer's paid-in funds for an order are held pending delivery outcome.
+- **Cook earning pending** — the `pending_balances` row recording that a cook's completed-delivery credit is not yet eligible for external payout (batch cadence, v2).
+- **Outbox** — a DB table written inside the same transaction as the state change it announces, relayed to BullMQ, guaranteeing the event matches committed state.
+- **Completion** — the rider's "delivered" transition; the sole trigger that moves escrow to the cook/rider/platform wallets.
+
+## 15. Known gaps from this round of spec changes (not yet resolved)
+
+Scoped to what surfaced while adding `note`, the rider-cannot-cancel-an-order constraint (§1 Assumptions), and `cook_availability.md` — separate from the pre-existing Milestone 2–4 deferrals in §14.
+
+1. **No rider reassignment mechanism exists in M1 at all** (§3, §5.4, §13.7) — a rider drop, a cook-initiated swap, and the vanished-rider watchdog are all explicitly disallowed/unbuilt. An assigned rider going dark pre-pickup has no recovery path short of the cook cancelling the entire order. This is a real launch-readiness question, not just a technical gap.
+
+2. **`DeliveryStatus.CANCELLED` no longer has an overload** — with the operational-drop mechanism removed, it has exactly one meaning (cook-initiated order cancel). This resolves the earlier-flagged overload; no action needed here.
+
+3. **`cook_availability.md`'s own open questions are all still open** — no refund on cook-cancel (needs sign-off), no rule for opening a second `OPEN` window while one exists, no sweep to auto-`CLOSE` a passed window, no check that the cook's "ready" signal actually happens near the declared `deliveryDate`, `next_available_date` left on `MealEntity` as unaddressed cleanup, and no migration generated yet for any of it.
+
+4. **`order.md` is now stale relative to this doc.** Its cancellation section only describes the pre-payment, customer-initiated `PENDING → CANCELLED` path. It hasn't been updated to reflect that a `PAID` order can now also reach `CANCELLED` via a cook-initiated cancel (`cook_availability.md` §5) or a `FAILED` handoff (§7) — both new, both undocumented in `order.md` itself. There's also no defined customer-facing notification/messaging for either case, which matters given neither path refunds the customer yet.
+
+5. **`deliveries.note` is a single free-text field**, required only on `FAILED`. Not decided: whether the cook-initiated cancel path should also require/capture a reason, and whether a structured reason code (enum, closer to the original draft's dropped `DeliveryAttempt.outcome`) would serve reconciliation/metrics better than free text alone.
+
+6. **No endpoint/API-surface table reflects the new actions.** `POST /cook/availability` and the cook-initiated order-cancel endpoint are described in prose across this conversation but aren't yet listed anywhere as a routes table, the way the rest of §6.2 is.

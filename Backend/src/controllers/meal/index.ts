@@ -21,9 +21,7 @@ export async function addMeal(params: {
   quantityValue: number;
   quantityUnit: QuantityUnit;
   imageUrl?: string;
-  availableDate: Date;
   maxOrders: number;
-  orderDeadline: Date;
   pickupAddress?: string;
 }) {
   logger.info("adding new meal", { ...params });

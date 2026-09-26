@@ -34,29 +34,11 @@ export async function verifyMealIsOrderable(
     }
   }
 
-  const now = new Date();
   const errors: string[] = [];
   const results: VerifyOrderableResponse[] = [];
 
+  //verify the meal cook's next availability
   for (const meal of meals) {
-    if (meal.orderDeadline < now) {
-      logger.info(`${meal.mealName} order deadline has passed`, {
-        mealId: meal.id,
-        orderDeadline: meal.orderDeadline,
-      });
-      errors.push(`The order deadline for ${meal.mealName} has passed`);
-      continue;
-    }
-
-    if (meal.availableDate < now) {
-      logger.info(`${meal.mealName} availableDate has passed`, {
-        mealId: meal.id,
-        availableDate: meal.availableDate,
-      });
-      errors.push(`${meal.mealName} is no longer available`);
-      continue;
-    }
-
     const requestedQuantity = items.find(
       (item) => item.mealId === meal.id,
     ).quantity;

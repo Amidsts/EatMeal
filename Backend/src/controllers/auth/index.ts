@@ -14,7 +14,7 @@ const logger = createLogger(ModuleType.Controller, "AUTH");
 export async function emailSignUp(email: string) {
   logger.info("email signup request", { email });
 
-  let user = await UserEntity.findByParams({ email });
+  let user = await UserEntity.findOneBy({ email });
   if (!user) {
     logger.info("creating new user...", { email });
 
@@ -38,7 +38,7 @@ export async function emailSignUp(email: string) {
 
 export async function emailLogin(email: string) {
   logger.info("email login request", { email });
-  const user = await UserEntity.findByParams({ email });
+  const user = await UserEntity.findOneBy({ email });
 
   if (!user) {
     const error = new RouteError("Account does not exist");
@@ -59,7 +59,7 @@ export async function googleAuth({ googleToken }: { googleToken: string }) {
 
   logger.info("email signup request", { email });
 
-  let user = await UserEntity.findByParams({ email });
+  let user = await UserEntity.findOneBy({ email });
   if (!user) {
     logger.info("creating new user...", { email });
     user = await UserEntity.createUser({ email });
@@ -94,7 +94,7 @@ export async function refreshToken(refreshTokenValue: string) {
 
 export async function logout(refreshToken: string) {
   const decoded = verifyRefreshToken(refreshToken);
-  const storedToken = await RefreshTokenEntity.findByParams({
+  const storedToken = await RefreshTokenEntity.findOneBy({
     userId: decoded.userId,
     refreshToken: decoded.tokenId,
   });
@@ -133,7 +133,7 @@ async function validateRefreshToken(refreshToken: string) {
   const decoded = verifyRefreshToken(refreshToken);
 
   const { userId, tokenId } = decoded;
-  const storedToken = await RefreshTokenEntity.findByParams({
+  const storedToken = await RefreshTokenEntity.findOneBy({
     userId,
     refreshToken: tokenId,
   });

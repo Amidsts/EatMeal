@@ -1,5 +1,6 @@
 import { EntityManager } from "typeorm";
 import { RouteError } from "configs/errors";
+import { AppDataSource } from "models/datasource";
 import { errors } from "utils/errors";
 import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
@@ -7,7 +8,10 @@ import { MealEntity } from "models/meal/meal.entity";
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
 import { OrderEntity } from "models/orders/order.entity";
-import { OrderStatus } from "models/orders/order.types";
+import {
+  CANCELLABLE_ORDER_STATUSES,
+  OrderStatus,
+} from "models/orders/order.types";
 import { PaymentEntity } from "models/payment/payment.entity";
 import { PaymentStatus } from "models/payment/payment.types";
 import { WalletEntity } from "models/wallet/wallet.entity";
@@ -15,16 +19,28 @@ import { WalletType } from "models/wallet/wallet.types";
 import { getUser } from "controllers/auth/util_auth";
 import { UserRole } from "controllers/users/types_users";
 import createLogger, { ModuleType } from "utils/logger";
+import {
+  addMoney,
+  compareMoney,
+  multiplyMoney,
+  percentOfMoney,
+  toMoney,
+} from "utils/money";
 import { verifyMealIsOrderable } from "controllers/carts/util_cart";
 import { OrderabilityStatus } from "controllers/carts/carts_types";
 
+import { DeliveryEntity } from "models/delivery/delivery.entity";
+import { DeliveryStatus } from "models/delivery/delivery.types";
+import { FlagKeys } from "controllers/featureFlag/flagKeys";
+import { getArrayFlag } from "controllers/featureFlag";
+
 const logger = createLogger(ModuleType.Util, "ORDERS");
 
-const SERVICE_FEE_RATE = 0.1;
+const SERVICE_FEE_PERCENT = 10;
 // TODO: replace with a real fee calculation (distance/weight/provider-based) once delivery is live.
-const FIXED_DELIVERY_FEE = 500;
+const FIXED_DELIVERY_FEE = toMoney(500);
 
-export function resolveDeliveryFee(deliveryOption: DeliveryOption): number {
+export function resolveDeliveryFee(deliveryOption: DeliveryOption): string {
   return FIXED_DELIVERY_FEE;
 }
 
@@ -52,8 +68,8 @@ export async function reserveInventory(
   items: CartItemEntity[],
 ): Promise<void> {
   const failures: string[] = [];
-
-  for (const item of items) {
+  const ordered = [...items].sort((a, b) => a.mealId.localeCompare(b.mealId));
+  for (const item of ordered) {
     const meal = item.meal;
     if (!meal) {
       failures.push(`Meal no longer exists: ${item.mealId}`);
@@ -82,12 +98,13 @@ export async function reserveInventory(
   }
 }
 
-/** Restores stock reserved by `reserveInventory`, used when an order is cancelled/expired*/
 export async function releaseInventory(
   items: { mealId: string; quantity: number }[],
+  manager: EntityManager = AppDataSource.manager,
 ): Promise<void> {
-  for (const item of items) {
-    await MealEntity.getRepository()
+  const ordered = [...items].sort((a, b) => a.mealId.localeCompare(b.mealId));
+  for (const item of ordered) {
+    await manager
       .createQueryBuilder()
       .update(MealEntity)
       .set({
@@ -100,14 +117,17 @@ export async function releaseInventory(
 
 export function computeOrderTotals(
   items: CartItemEntity[],
-  deliveryFee: number,
+  deliveryFee: string,
 ) {
-  const subTotal = items.reduce(
-    (sum, item) => sum + item.meal.price * item.quantity,
-    0,
+  const subTotal = addMoney(
+    "0",
+    ...items.map((item) => multiplyMoney(item.meal.price, item.quantity)),
   );
-  const serviceFee = Math.round(subTotal * SERVICE_FEE_RATE * 100) / 100;
-  const total = subTotal + serviceFee + deliveryFee;
+  const serviceFee = percentOfMoney(subTotal, SERVICE_FEE_PERCENT, 2);
+  const total = addMoney(subTotal, serviceFee, deliveryFee);
+  if (compareMoney(subTotal, "0") <= 0) {
+    throw new RouteError(errors.INVALID_ORDER_AMOUNT, 400);
+  }
 
   return { subTotal, serviceFee, total };
 }
@@ -124,11 +144,6 @@ export async function getDefaultDeliveryAddress(
     .join(", ");
 }
 
-/**
- * Resolves everything `createOrder` needs to persist an order: the delivery
- * option/address (falling back to the customer's saved location) and the fee
- * totals derived from them. Throws if a delivery address can't be resolved.
- */
 export async function prepareOrderDetails({
   customerId,
   cartItems,
@@ -142,10 +157,10 @@ export async function prepareOrderDetails({
 }): Promise<{
   deliveryOption: DeliveryOption;
   deliveryAddress: string;
-  deliveryFee: number;
-  subTotal: number;
-  serviceFee: number;
-  total: number;
+  deliveryFee: string;
+  subTotal: string;
+  serviceFee: string;
+  total: string;
 }> {
   const resolvedDeliveryOption = deliveryOption ?? DeliveryOption.DELIVERY;
   const resolvedAddress =
@@ -170,15 +185,13 @@ export async function prepareOrderDetails({
   };
 }
 
-export async function checkStockAvailability(
-  items: CartItemEntity[],
-) {
+export async function checkStockAvailability(items: CartItemEntity[]) {
   const results = await verifyMealIsOrderable(items);
 
   const reasons: string[] = [];
   for (const result of results) {
     if (result.status !== OrderabilityStatus.ACCEPTED) {
-      reasons.push(result?.reason);
+      reasons.push(result?.reason as string);
     }
   }
   if (reasons.length) {
@@ -213,6 +226,10 @@ export async function validateOrderPayment(
     throw new RouteError(errors.ORDER_PAYMENT_WINDOW_EXPIRED, 400);
   }
 
+  if (compareMoney(order.total, "0") <= 0) {
+    throw new RouteError(errors.INVALID_ORDER_AMOUNT, 400);
+  }
+
   const payments = await PaymentEntity.getPayments({ orderId });
   if (payments.length) {
     const settledPayment = payments.find(
@@ -225,9 +242,61 @@ export async function validateOrderPayment(
     userId: customerId,
     type: WalletType.CUSTOMER,
   });
-  if (!customerWallet || customerWallet.balance < order.total) {
+  if (
+    !customerWallet ||
+    compareMoney(customerWallet.balance, order.total) < 0
+  ) {
     throw new RouteError(errors.INSUFFICIENT_WALLET_BALANCE, 400);
   }
 
   return { order, customerWallet };
+}
+
+export async function verifyOrderIsPreparable(
+  cookId: string,
+  orderId: string,
+): Promise<OrderEntity> {
+  const order = await OrderEntity.findOne({ where: { id: orderId } });
+  if (!order) throw new RouteError(errors.ORDER_NOT_FOUND, 404);
+  if (order.cookId !== cookId) {
+    logger.info("order does not belong to cook", { cookId, orderId });
+    throw new RouteError(errors.ORDER_NOT_OWNED_BY_COOK, 403);
+  }
+
+  if (order.status !== OrderStatus.PAID) {
+    throw new RouteError(errors.ORDER_NOT_PREPARABLE, 400);
+  }
+
+  return order;
+}
+
+export async function validateOrderCancellation(
+  userId: string,
+  orderId: string,
+): Promise<OrderEntity> {
+  const order = await OrderEntity.getOrder({ id: orderId });
+  if (!order) throw new RouteError(errors.ORDER_NOT_FOUND, 404);
+
+  const usersAllowedToCancelOrder = await getArrayFlag<string>(
+    FlagKeys.USERS_ALLOWED_TO_CANCEL_ORDER,
+    [UserRole.CUSTOMER, UserRole.COOK],
+  );
+  if (!usersAllowedToCancelOrder.includes(userId)) {
+    logger.info("order not cancellable by user", { userId, orderId });
+    throw new RouteError(errors.USER_NOT_ALLOWED_TO_CANCEL_ORDER, 403);
+  }
+
+  if (order.status === OrderStatus.CANCELLED) return order;
+
+  if (!CANCELLABLE_ORDER_STATUSES.includes(order.status)) {
+    throw new RouteError(errors.ORDER_NOT_CANCELLABLE_BY_USER, 400);
+  }
+  const delivery = await DeliveryEntity.findOneBy({ orderId });
+  if (delivery) {
+    if (delivery.status !== DeliveryStatus.PENDING_DISPATCH) {
+      throw new RouteError(errors.ORDER_ALREADY_IN_PROGRESS, 400);
+    }
+  }
+
+  return order;
 }

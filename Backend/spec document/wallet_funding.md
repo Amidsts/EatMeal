@@ -15,6 +15,7 @@ Every customer already has a `BankAccountEntity` row (`type: NUBAN`) provisioned
 
 **b. Card / USSD (active, app-initiated)**
 `POST /v1/wallet/fund {amount, paymentMethod}` — the customer picks an amount and pays inline. The backend must:
+
 1. Resolve the caller's `CUSTOMER` wallet; 404 if none.
 2. Generate an idempotency reference (`fund_<uuid>`), create a `wallet_funding` row (`status: PENDING`).
 3. Call Paystack's transaction-initialize endpoint with that reference, `amount`, `email`, and a webhook-only channel restriction matching `paymentMethod`.
@@ -45,6 +46,7 @@ Both paths terminate in the same webhook handler and the same credit logic below
 `provider_reference` carries a **unique index** — this is the primary idempotency guard (§6).
 
 **`journals`** — one row per business event (a wallet funding is one journal).
+
 ```
 - id: uuid
 - source_type: WALLET_FUNDING              -- (also used by PAYMENT | REFUND | DISBURSEMENT elsewhere)
@@ -52,6 +54,7 @@ Both paths terminate in the same webhook handler and the same credit logic below
 ```
 
 **`ledger`** — immutable double-entry lines, insert-only, never updated or deleted. A wallet funding produces exactly two legs that sum to zero:
+
 ```
 - id: uuid
 - user_id: uuid
@@ -79,10 +82,10 @@ Paystack
 POST /v1/webhook/paystack/callback         (existing handler, unchanged)
    │
    ├── 1. verify signature (existing — configs/paystack + verifyPaystackSignature)
-   ├── 2. WebhookEventEntity.insertIfNotExists (existing — dedup on event_id = data.id)
+   ├── 2. WebhookEventEntity.insertData (existing — dedup on event_id = data.id)
    ├── 3. enqueue PaystackWebhookEvents job (existing)
    ▼ ack 200 immediately
-   
+
 [async, in workers/paystack.ts]
    │
    ├── 4. re-fetch the transaction from Paystack's Verify Transaction API
@@ -115,14 +118,14 @@ Card/USSD funding (§2b) joins this same flow at step 1 — the only difference 
 Three layers, because "at least once" delivery means every one of these will eventually see a duplicate:
 
 1. **Webhook delivery duplicates** — already handled by the existing `WebhookEventEntity` unique index on `event_id` + `INSERT ... ON CONFLICT DO NOTHING` (webhook.md's own prescribed pattern). A resent webhook never even reaches step 4.
-2. **Funding-record duplicates** — `wallet_funding.provider_reference` carries a unique index. Step 6 does `INSERT ... ON CONFLICT (provider_reference) DO NOTHING` (or `insertIfNotExists`, matching `WebhookEventEntity`'s own helper). If the row already exists with `status: SUCCESS`, steps 7–9 are skipped entirely — this is the guard against the same transaction being credited twice even if two different webhook events (or a webhook retry racing a reconciliation sweep, §8) both reach step 6.
+2. **Funding-record duplicates** — `wallet_funding.provider_reference` carries a unique index. Step 6 does `INSERT ... ON CONFLICT (provider_reference) DO NOTHING` (or `insertData`, matching `WebhookEventEntity`'s own helper). If the row already exists with `status: SUCCESS`, steps 7–9 are skipped entirely — this is the guard against the same transaction being credited twice even if two different webhook events (or a webhook retry racing a reconciliation sweep, §8) both reach step 6.
 3. **Client-side duplicate initiate calls** (card/USSD only) — `POST /wallet/fund` should accept an optional client-supplied `Idempotency-Key` header; if a `wallet_funding` row already exists for that key in `PENDING`/`SUCCESS`, return the existing one instead of calling Paystack's initialize endpoint again. Prevents a double-tap or a client retry-on-timeout from opening two payment sessions for the same intent.
 
 ## 7. Concurrency control
 
 - **Wallet balance updates never do read-modify-write in application code.** Step 7's `UPDATE wallets SET balance = balance + :amount` is a single atomic SQL statement — Postgres serializes concurrent updates to the same row via the row lock the `UPDATE` itself takes, so two simultaneous credits to the same wallet can't clobber each other the way a `SELECT balance` → `balance + amount` → `UPDATE` in application code could (same class of bug the earlier inventory-reservation work in this codebase already fixed with a conditional `UPDATE`).
 - **Steps 7 (journal + ledger + balance) run inside a single DB transaction.** All three writes succeed or none do — there is never a state where a ledger leg exists without the corresponding balance update, or vice versa.
-- **A `redlock` on the wallet is still worth taking** (`wallet:fund:<walletId>`, mirroring `configs/redlock`'s existing usage in `createWallet`) around the whole step-6-through-9 sequence — not because the balance update itself can race (it can't, per above), but because it prevents two concurrent webhook-processing jobs for the *same wallet* (e.g. a genuine transfer landing at the same moment a reconciliation sweep re-enqueues a stuck event for that same wallet) from doing redundant `wallet_funding` existence-checks and journal-creation attempts against each other. The lock is a throughput/contention optimization on top of the transactional guarantee, not a substitute for it.
+- **A `redlock` on the wallet is still worth taking** (`wallet:fund:<walletId>`, mirroring `configs/redlock`'s existing usage in `createWallet`) around the whole step-6-through-9 sequence — not because the balance update itself can race (it can't, per above), but because it prevents two concurrent webhook-processing jobs for the _same wallet_ (e.g. a genuine transfer landing at the same moment a reconciliation sweep re-enqueues a stuck event for that same wallet) from doing redundant `wallet_funding` existence-checks and journal-creation attempts against each other. The lock is a throughput/contention optimization on top of the transactional guarantee, not a substitute for it.
 
 ## 8. Failure & reconciliation
 
@@ -139,9 +142,10 @@ PENDING ──failed webhook───▶ FAILED    (terminal)
 PENDING ──expiry sweep─────▶ FAILED    (terminal, error_message: "expired")
 ```
 
-- No transition leaves `SUCCESS` or `FAILED` — a `wallet_funding` row is immutable once terminal, same principle as the ledger itself. A provider-side reversal of a *successful* transfer (e.g. a bank-initiated chargeback) is a distinct new event (a `REFUND`/`REVERSAL` journal debiting the wallet), not a mutation of the original `wallet_funding` row.
+- No transition leaves `SUCCESS` or `FAILED` — a `wallet_funding` row is immutable once terminal, same principle as the ledger itself. A provider-side reversal of a _successful_ transfer (e.g. a bank-initiated chargeback) is a distinct new event (a `REFUND`/`REVERSAL` journal debiting the wallet), not a mutation of the original `wallet_funding` row.
 
 - ledger is WRITE and READ only, there is no DELETE and UPDATE
 
 **Pre-requisite**
+
 - Existing wallet for each of these types REVENUE | BASE | ESCROW

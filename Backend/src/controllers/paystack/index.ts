@@ -31,7 +31,7 @@ export async function queueWebhookEvent(payload: {
   event: string;
   data: { [key: string]: unknown };
 }): Promise<void> {
-  const webhookEvent = await WebhookEventEntity.insertIfNotExists({
+  const webhookEvent = await WebhookEventEntity.insertData({
     eventId: payload.data.id as string,
     eventType: payload.event,
     payload,

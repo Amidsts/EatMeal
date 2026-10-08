@@ -1,9 +1,13 @@
 import moment from "moment";
+import { In } from "typeorm";
 import { RouteError } from "configs/errors";
 import { AppDataSource } from "models/datasource";
 import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { OrderEntity } from "models/orders/order.entity";
-import { OrderStatus } from "models/orders/order.types";
+import {
+  CANCELLABLE_ORDER_STATUSES,
+  OrderStatus,
+} from "models/orders/order.types";
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
@@ -14,8 +18,17 @@ import { PaymentStatus } from "models/payment/payment.types";
 import { JournalEntity } from "models/journal/journal.entity";
 import { EventType } from "models/journal/journal.types";
 import { LedgerEntity } from "models/ledger/ledger.entity";
+import { UserLocationEntity } from "models/userLocations/user_location.entity";
+import { PendingBalanceEntity } from "models/pendingBalance/pending_balance.entity";
+import {
+  PendingBalanceReason,
+  PendingBalanceStatus,
+} from "models/pendingBalance/pending_balance.types";
+import { DeliveryEntity } from "models/delivery/delivery.entity";
+import { DeliveryStatus } from "models/delivery/delivery.types";
 import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
+import { multiplyMoney, negateMoney } from "utils/money";
 import { errors } from "utils/errors";
 import {
   getCheckoutItems,
@@ -24,6 +37,8 @@ import {
   prepareOrderDetails,
   checkStockAvailability,
   validateOrderPayment,
+  validateOrderCancellation,
+  verifyOrderIsPreparable,
 } from "./util_order";
 import { UserRole } from "controllers/users/types_users";
 
@@ -76,7 +91,6 @@ export async function createOrder({
   });
 
   return AppDataSource.transaction(async (manager) => {
-    // reserve stock, so any failure rollback the reservation
     await reserveInventory(manager, items);
 
     let order: OrderEntity = await manager.getRepository(OrderEntity).save({
@@ -99,12 +113,10 @@ export async function createOrder({
         productName: item.meal.mealName,
         unitPrice: item.meal.price,
         quantity: item.quantity,
-        subTotal: item.meal.price * item.quantity,
+        subTotal: multiplyMoney(item.meal.price, item.quantity),
       })),
     );
 
-    // delete meals from cart
-    // meals from other cooks remains in cart
     await manager
       .getRepository(CartItemEntity)
       .delete(items.map((item) => item.id));
@@ -119,7 +131,7 @@ export async function createOrder({
   });
 }
 
-export async function getUserOrders(
+export async function getOrders(
   customerId: string,
   count: number = 10,
 ): Promise<OrderEntity[]> {
@@ -143,57 +155,18 @@ export async function getOrder(
   return order;
 }
 
-export async function cancelOrder(
-  customerId: string,
-  orderId: string,
-): Promise<OrderEntity> {
-  logger.info("cancelling order", { customerId, orderId });
-
-  const order = await OrderEntity.getOrder({ id: orderId, customerId });
-  if (!order) {
-    throw new RouteError(errors.ORDER_NOT_FOUND, 404);
-  }
-  if (order.status !== OrderStatus.PENDING) {
-    throw new RouteError(errors.ONLY_PENDING_CAN_BE_CANCELLED, 400);
-  }
-
-  await releaseInventory(
-    order.items.map((item) => ({
-      mealId: item.mealId,
-      quantity: item.quantity,
-    })),
-  );
-
-  const updated = await OrderEntity.updateOrder(
-    { id: order.id },
-    { status: OrderStatus.CANCELLED },
-  );
-
-  logger.info("order cancelled", { customerId, orderId });
-  return updated as OrderEntity;
-}
-
-/**
- * PENDING orders whose deadline has passed without payment 
- * releases the stock reserveInventory held for them and marks them EXPIRED.
- */
 export async function releaseExpiredOrderInventory(): Promise<void> {
   let orders = await OrderEntity.getStuckPending();
   logger.info("expiring stuck orders", { count: orders.length });
 
   while (orders.length) {
     for (const order of orders) {
-      await releaseInventory(
-        order.items.map((item) => ({
-          mealId: item.mealId,
-          quantity: item.quantity,
-        })),
-      );
-
-      await OrderEntity.updateOrder(
-        { id: order.id },
-        { status: OrderStatus.EXPIRED },
-      );
+      const expired = await expirePendingOrder(order, OrderStatus.EXPIRED);
+      if (!expired) {
+        logger.info("order left PENDING before expiry, skipped", {
+          orderId: order.id,
+        });
+      }
     }
 
     orders = await OrderEntity.getStuckPending();
@@ -202,10 +175,6 @@ export async function releaseExpiredOrderInventory(): Promise<void> {
 
 const PAYMENT_LEDGER_REASON = "order_payment";
 
-/**
- * Pays a PENDING order out of the customer's wallet balance — a purely
- * internal wallet-to-escrow move, no provider/webhook involved.
- */
 export async function payOrder(
   customerId: string,
   orderId: string,
@@ -250,14 +219,15 @@ async function settlePayment({
     journalId: journal.id,
   });
 
-  const escrowWallet = await WalletEntity.getSystemWallet(
-    WalletType.ESCROW,
-    order.currency,
-  );
+  const [escrowWallet, cookLocation, customerLocation] = await Promise.all([
+    WalletEntity.getSystemWallet(WalletType.ESCROW, order.currency),
+    UserLocationEntity.getLocationByUserId(order.cookId),
+    UserLocationEntity.getLocationByUserId(order.customerId),
+  ]);
 
   try {
     await AppDataSource.transaction(async (manager) => {
-      const debited = await WalletEntity.debitBalanceIfSufficient(
+      const debited = await WalletEntity.debitBalance(
         manager,
         customerWallet.id,
         payment.amount,
@@ -269,7 +239,7 @@ async function settlePayment({
         {
           walletId: customerWallet.id,
           journalId: journal.id,
-          amount: -payment.amount,
+          amount: negateMoney(payment.amount),
           referenceId: payment.id,
           reason: PAYMENT_LEDGER_REASON,
         },
@@ -282,24 +252,56 @@ async function settlePayment({
         },
       ]);
 
-      await WalletEntity.creditBalance(
+      const escrowCredited = await WalletEntity.creditBalance(
         manager,
         escrowWallet.id,
         payment.amount,
       );
+      if (!escrowCredited)
+        throw new RouteError(errors.WALLET_NOT_FOUND(escrowWallet.id), 400);
+
+      await manager
+        .getRepository(PaymentEntity)
+        .update({ id: payment.id }, { status: PaymentStatus.SETTLED });
+
+      const orderPaid = await manager
+        .getRepository(OrderEntity)
+        .update(
+          { id: order.id, status: OrderStatus.PENDING },
+          { status: OrderStatus.PAID },
+        );
+      if (orderPaid.affected !== 1)
+        throw new RouteError(errors.ORDER_NOT_AWAITING_PAYMENT, 400);
+
+      await PendingBalanceEntity.insertData(manager, {
+        walletId: escrowWallet.id,
+        referenceId: order.id,
+        reason: PendingBalanceReason.ESCROW_HOLD,
+        amount: payment.amount,
+        status: PendingBalanceStatus.HELD,
+      });
+
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(DeliveryEntity)
+        .values({
+          orderId: order.id,
+          cookId: order.cookId,
+          customerId: order.customerId,
+          status: DeliveryStatus.PENDING_DISPATCH,
+          pickupLat: cookLocation?.latitude ?? null,
+          pickupLng: cookLocation?.longitude ?? null,
+          dropoffLat: customerLocation?.latitude ?? null,
+          dropoffLng: customerLocation?.longitude ?? null,
+          deliveryFee: order.deliveryFee,
+        })
+        .orIgnore()
+        .execute();
     });
 
-    await Promise.all([
-      PaymentEntity.updatePayment(
-        { id: payment.id },
-        { status: PaymentStatus.SETTLED },
-      ),
-      OrderEntity.updateOrder({ id: order.id }, { status: OrderStatus.PAID }),
-    ]);
-
     logger.info("order paid", { orderId: order.id, paymentId: payment.id });
-    // TODO: notify customer + cook — no wallet-event notification path exists yet
-  } catch (error) {
+  } catch (error: any) {
     logger.error("order payment failed", {
       orderId: order.id,
       paymentId: payment.id,
@@ -312,10 +314,75 @@ async function settlePayment({
         { id: payment.id },
         {
           status: PaymentStatus.FAILED,
-          errorMessage: error?.message
+          errorMessage: error?.message,
         },
       );
     }
     throw error;
   }
+}
+
+export async function markOrderPreparing(
+  cookId: string,
+  orderId: string,
+): Promise<OrderEntity> {
+  logger.info("marking order preparing", { cookId, orderId });
+  let order = await verifyOrderIsPreparable(cookId, orderId);
+  if (order.status === OrderStatus.PREPARING) {
+    return order;
+  }
+
+  order = (await OrderEntity.updateById(orderId, {
+    status: OrderStatus.PREPARING,
+  })) as OrderEntity;
+  return order;
+}
+
+export async function cancelOrder(userId: string, orderId: string) {
+  logger.info("cook cancelling order", { userId, orderId });
+  const order = await validateOrderCancellation(userId, orderId);
+
+  await AppDataSource.transaction(async (manager) => {
+    const result = await OrderEntity.update(
+      { id: orderId, status: In(CANCELLABLE_ORDER_STATUSES) },
+      { status: OrderStatus.CANCELLED },
+    );
+    if (!result.affected) {
+      throw new RouteError(errors.ORDER_NOT_CANCELLABLE_BY_USER, 400);
+    }
+
+    await releaseInventory(
+      order.items.map((item) => ({
+        mealId: item.mealId,
+        quantity: item.quantity,
+      })),
+      manager,
+    );
+  });
+
+  logger.warn("paid order cancelled by cook, escrow not refunded", {
+    userId,
+    orderId,
+  });
+}
+
+async function expirePendingOrder(
+  order: OrderEntity,
+  status: OrderStatus.CANCELLED | OrderStatus.EXPIRED,
+): Promise<boolean> {
+  return AppDataSource.transaction(async (manager) => {
+    const result = await manager
+      .getRepository(OrderEntity)
+      .update({ id: order.id, status: OrderStatus.PENDING }, { status });
+    if (result.affected !== 1) return false;
+
+    await releaseInventory(
+      order.items.map((item) => ({
+        mealId: item.mealId,
+        quantity: item.quantity,
+      })),
+      manager,
+    );
+    return true;
+  });
 }

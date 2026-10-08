@@ -21,7 +21,7 @@ export const addAMealByCookIdSchema = Joi.object({
   mealName: Joi.string().required(),
   description: Joi.string().required(),
   category: Joi.string().required(),
-  price: Joi.number().required(),
+  price: Joi.number().positive().precision(2).required(),
   currency: Joi.string().valid(...Object.values(Currency)).optional(),
   quantityValue: Joi.number().required(),
   quantityUnit: Joi.string().valid(...Object.values(QuantityUnit)).required(),

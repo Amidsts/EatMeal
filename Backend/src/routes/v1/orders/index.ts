@@ -1,25 +1,31 @@
 import { Router, Response } from "express";
-import { requireAuth, validateJwtToken } from "middlewares";
+import {
+  requireAuth,
+  requireCompleteProfile,
+  validateJwtToken,
+} from "middlewares";
+import { ensureUserIsACook } from "middlewares/ensureUserIsACook";
 import { validateInput } from "middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import {
   createOrder,
-  getUserOrders,
+  getOrders,
   getOrder,
   cancelOrder,
   payOrder,
+  markOrderPreparing,
 } from "controllers/orders";
+import { markOrderReady } from "controllers/delivery";
 import {
   createOrderSchema,
-  getUserOrdersSchema,
-  orderIdParamSchema,
-  payOrderSchema,
+  getOrdersSchema,
+  orderIdSchema,
 } from "./validations.orders";
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken, requireAuth, requireCompleteProfile);
 
 router.post(
   "/",
@@ -40,11 +46,11 @@ router.post(
 
 router.get(
   "/",
-  validateInput(getUserOrdersSchema, "query"),
+  validateInput(getOrdersSchema, "query"),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
     const { count } = req.query;
-    const result = await getUserOrders(
+    const result = await getOrders(
       customerId,
       count ? Number(count) : undefined,
     );
@@ -54,7 +60,7 @@ router.get(
 
 router.get(
   "/:orderId",
-  validateInput(orderIdParamSchema, "params"),
+  validateInput(orderIdSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
     const { orderId } = req.params;
@@ -64,24 +70,48 @@ router.get(
 );
 
 router.patch(
-  "/:orderId/cancel",
-  validateInput(orderIdParamSchema, "params"),
+  "/cancel/:orderId",
+  validateInput(orderIdSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response) => {
-    const { userId: customerId } = req;
+    const { userId } = req;
     const { orderId } = req.params;
-    const result = await cancelOrder(customerId, orderId);
+    const result = await cancelOrder(userId, orderId);
     res.json(result);
   }),
 );
 
 router.post(
   "/payment",
-  validateInput(payOrderSchema),
+  validateInput(orderIdSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
     const { orderId } = req.body;
     await payOrder(customerId, orderId);
     res.sendStatus(200);
+  }),
+);
+
+router.use(ensureUserIsACook);
+
+router.post(
+  "/prepare/:orderId",
+  validateInput(orderIdSchema, "params"),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { userId: cookId } = req;
+    const { orderId } = req.params;
+    const result = await markOrderPreparing(cookId, orderId);
+    res.json(result);
+  }),
+);
+
+router.post(
+  "/ready/:orderId",
+  validateInput(orderIdSchema, "params"),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { userId: cookId } = req;
+    const { orderId } = req.params;
+    await markOrderReady(cookId, orderId);
+    res.json({});
   }),
 );
 

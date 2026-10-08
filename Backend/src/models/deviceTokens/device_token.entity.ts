@@ -45,12 +45,6 @@ export class DeviceTokenEntity extends BaseEntity {
     return this.getRepository().findOne({ where: { id } });
   }
 
-  static async findByParams(
-    params: FindOptionsWhere<DeviceTokenEntity>,
-  ): Promise<DeviceTokenEntity> {
-    return this.getRepository().findOne({ where: params });
-  }
-
   static async getTokens(
     offset: number,
     limit: number,

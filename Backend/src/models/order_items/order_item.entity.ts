@@ -26,14 +26,14 @@ export class OrderItemEntity extends BaseEntity {
   @Column({ name: "product_name", type: "varchar", length: 255 })
   productName: string;
 
-  @Column({ name: "unit_price", type: "float" })
-  unitPrice: number;
+  @Column({ name: "unit_price", type: "numeric", precision: 100, scale: 6 })
+  unitPrice: string;
 
   @Column({ name: "quantity", type: "int" })
   quantity: number;
 
-  @Column({ name: "sub_total", type: "float" })
-  subTotal: number;
+  @Column({ name: "sub_total", type: "numeric", precision: 100, scale: 6 })
+  subTotal: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

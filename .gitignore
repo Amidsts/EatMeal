@@ -108,4 +108,7 @@ todo.txt
 CLAUDE.*
 .claude/
 
+.codex/
+AGENTS.md
+
 problem_encounter.*

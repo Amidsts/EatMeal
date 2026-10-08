@@ -8,6 +8,7 @@ import { Currency } from "utils/types";
 import { handlePaginate } from "utils";
 import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
+import { toMoney } from "utils/money";
 
 const logger = createLogger(ModuleType.Controller, "MEALS");
 
@@ -36,6 +37,7 @@ export async function addMeal(params: {
 
   const meal = await MealEntity.createMeal({
     ...params,
+    price: toMoney(params.price),
     remainingOrders: params.maxOrders,
   });
   logger.info("Meal created successfully, sending push notification", {

@@ -29,7 +29,6 @@ export type MealType = {
   orderDeadline: string;
   deliveryOption: DeliveryOption;
   deliveryFee: number;
-  nextAvailableDate: string | null;
   pickupAddress: string | null;
   createdAt: string;
   updatedAt: string;

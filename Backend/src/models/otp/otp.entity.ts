@@ -55,7 +55,7 @@ export class OtpEntity extends BaseEntity {
     return this.getRepository().findOneBy({ email });
   }
 
-  static async findByParams(
+  static async findOneBy(
     param: FindOptionsWhere<OtpEntity>,
   ): Promise<OtpEntity> {
     return this.getRepository().findOneBy(param);

@@ -68,12 +68,6 @@ export class UserEntity extends BaseEntity {
   @OneToMany(() => MealEntity, (meal) => meal.cook)
   meals: MealEntity[];
 
-  static async findByParams(
-    params: FindOptionsWhere<UserEntity>,
-  ): Promise<UserEntity | null> {
-    return this.findOne({ where: params });
-  }
-
   static async createUser(data: Partial<UserEntity>): Promise<UserEntity> {
     return this.getRepository().save(data);
   }
@@ -83,7 +77,7 @@ export class UserEntity extends BaseEntity {
     data: Partial<UserEntity>,
   ): Promise<UserEntity | null> {
     await this.getRepository().update(criteria, data);
-    const user = await this.findByParams(criteria);
+    const user = await this.findOneBy(criteria);
 
     return user;
   }
@@ -113,7 +107,7 @@ export class UserEntity extends BaseEntity {
         "location.latitude AS latitude",
         "location.longitude AS longitude",
       ])
-      .where("user.id = :userId", { userId }) 
+      .where("user.id = :userId", { userId })
       .getRawOne();
 
     return user;

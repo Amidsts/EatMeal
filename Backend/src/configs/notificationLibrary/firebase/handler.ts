@@ -50,7 +50,7 @@ export const sendBulkPushNotifications = async (
         case "messaging/messaging-unknown":
           logger.info("Soft deleting invalid token:", { failedToken });
           //Soft Delete from DB
-          const deviceToken = await DeviceTokenEntity.findByParams({
+          const deviceToken = await DeviceTokenEntity.findOneBy({
             token: failedToken,
           });
           if (deviceToken) {

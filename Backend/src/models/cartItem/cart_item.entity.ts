@@ -47,15 +47,34 @@ export class CartItemEntity extends BaseEntity {
   @JoinColumn({ name: "meal_id" })
   meal: MealEntity;
 
-  static async createCartItem(data: Partial<CartItemEntity>): Promise<CartItemEntity> {
-    return this.getRepository().save(data);
+  // static async createCartItem(data: Partial<CartItemEntity>): Promise<CartItemEntity> {
+  //   return this.getRepository().save(data);
+  // }
+
+  /** Insert, or set the quantity if the (cartId, mealId) row already exists. */
+  static async upsertCartItem(data: {
+    cartId: string;
+    mealId: string;
+    cookId: string;
+    quantity: number;
+  }): Promise<CartItemEntity | null> {
+    await this.getRepository()
+      .createQueryBuilder()
+      .insert()
+      .into(CartItemEntity)
+      .values(data)
+      .orUpdate(["quantity", "cook_id", "updated_at"], ["cart_id", "meal_id"])
+      .execute();
+
+    return this.getItemByParams({ cartId: data.cartId, mealId: data.mealId });
   }
 
   static async updateCartItem(
     criteria: FindOptionsWhere<CartItemEntity>,
     data: Partial<CartItemEntity>,
-  ): Promise<CartItemEntity> {
-    await this.getRepository().update(criteria, data);
+  ): Promise<CartItemEntity | null> {
+    const { affected } = await this.getRepository().update(criteria, data);
+    if (!affected) return null;
     return this.findOne({ where: criteria });
   }
 

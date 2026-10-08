@@ -1,9 +1,8 @@
 import appConfig from "configs";
 import { verifyToken } from "controllers/auth/util_auth";
 import { NextFunction, Response, Request } from "express";
-import jwt from "jsonwebtoken";
 import createLogger, { ModuleType } from "utils/logger";
-import { IRequest, IToken } from "utils/types";
+import { IRequest} from "utils/types";
 
 const { jwtAccessTokenSecret } = appConfig;
 const logger = createLogger(ModuleType.Middleware, "AUTH");

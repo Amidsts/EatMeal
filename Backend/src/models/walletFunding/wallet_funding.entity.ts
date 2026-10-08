@@ -19,10 +19,10 @@ export class WalletFundingEntity extends BaseEntity {
   id: string;
 
   @Column({ name: "wallet_id", type: "uuid" })
-  walletId: string 
+  walletId: string;
 
   @Column({ name: "user_id", type: "uuid" })
-  userId: string 
+  userId: string;
 
   @Column({ name: "provider", type: "varchar", length: 50 })
   provider: Provider;
@@ -34,7 +34,7 @@ export class WalletFundingEntity extends BaseEntity {
   paymentMethod: PaymentMethod;
 
   @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
-  amount: number;
+  amount: string;
 
   @Column({ name: "currency", type: "varchar", length: 10 })
   currency: Currency;
@@ -68,7 +68,7 @@ export class WalletFundingEntity extends BaseEntity {
     return this.getRepository().findOne({ where: criteria });
   }
 
-  static async insertIfNotExists(
+  static async insertData(
     data: Partial<WalletFundingEntity>,
   ): Promise<WalletFundingEntity> {
     await this.getRepository()

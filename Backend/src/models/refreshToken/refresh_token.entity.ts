@@ -46,16 +46,7 @@ export class RefreshTokenEntity extends BaseEntity {
     return this.getRepository().save({ userId, ...data, revoked: false });
   }
 
-  static async findByParams(
-    params: FindOptionsWhere<RefreshTokenEntity>,
-  ): Promise<RefreshTokenEntity | null> {
-    return this.findOne({ where: params });
-  }
-
   static async revokeForUser(id: string): Promise<void> {
-    await this.getRepository().update(
-      { id},
-      { revoked: true },
-    );
+    await this.getRepository().update({ id }, { revoked: true });
   }
 }

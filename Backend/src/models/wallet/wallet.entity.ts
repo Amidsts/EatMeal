@@ -10,6 +10,7 @@ import {
   EntityManager,
 } from "typeorm";
 import { Currency } from "utils/types";
+import { compareMoney } from "utils/money";
 import { WalletType, getSystemWalletUserId } from "./wallet.types";
 
 @Index(["userId", "type", "currency"], { unique: true })
@@ -33,7 +34,7 @@ export class WalletEntity extends BaseEntity {
     scale: 6,
     default: 0,
   })
-  balance: number;
+  balance: string;
 
   @Column({ name: "currency", type: "varchar", length: 10 })
   currency: Currency;
@@ -56,62 +57,70 @@ export class WalletEntity extends BaseEntity {
     return this.findOne({ where: criteria });
   }
 
-  static async getOrCreateSystemWallet(
-    type: WalletType,
-    currency: Currency,
-  ): Promise<WalletEntity> {
-    const userId = getSystemWalletUserId(type, currency);
-    const wallet = await this.getRepository().findOne({
-      where: { type, userId, currency },
-    });
-    if (wallet) return wallet;
+  // static async getOrCreateSystemWallet(
+  //   type: WalletType,
+  //   currency: Currency,
+  // ): Promise<WalletEntity | null> {
+  //   const userId = getSystemWalletUserId(type, currency);
+  //   const wallet = await this.getRepository().findOne({
+  //     where: { type, userId, currency },
+  //   });
+  //   if (wallet) return wallet;
 
-    await this.getRepository()
-      .createQueryBuilder()
-      .insert()
-      .into(WalletEntity)
-      .values({ type, userId, balance: 0, currency })
-      .orIgnore()
-      .execute();
+  //   await this.getRepository()
+  //     .createQueryBuilder()
+  //     .insert()
+  //     .into(WalletEntity)
+  //     .values({ type, userId, balance: "0", currency })
+  //     .orIgnore()
+  //     .execute();
 
-    return this.findOne({ where: { type, userId } });
-  }
+  //   return this.findOne({ where: { type, userId } });
+  // }
 
   static async getSystemWallet(
     type: WalletType,
     currency: Currency,
-  ): Promise<WalletEntity> {
+  ): Promise<WalletEntity | null> {
     const userId = getSystemWalletUserId(type, currency);
     return this.getRepository().findOne({
       where: { type, userId, currency },
     });
   }
 
-  /** Returns whether the wallet row existed and was updated. */
   static async creditBalance(
     manager: EntityManager,
     walletId: string,
-    amount: number,
+    amount: string,
   ): Promise<boolean> {
+    if (compareMoney(amount, "0") <= 0) {
+      throw new Error(`credit amount must be positive: ${amount}`);
+    }
+
     const result = await manager
       .createQueryBuilder()
       .update(WalletEntity)
-      .set({ balance: () => `balance + ${amount}` })
+      .set({ balance: () => "balance + :amount" })
       .where("id = :walletId", { walletId })
+      .setParameter("amount", amount)
       .execute();
 
     return result.affected === 1;
   }
 
-  static async debitBalanceIfSufficient(
+  static async debitBalance(
     manager: EntityManager,
     walletId: string,
-    amount: number,
+    amount: string,
   ): Promise<boolean> {
+    if (compareMoney(amount, "0") <= 0) {
+      throw new Error(`debit amount must be positive: ${amount}`);
+    }
+
     const result = await manager
       .createQueryBuilder()
       .update(WalletEntity)
-      .set({ balance: () => `balance - ${amount}` })
+      .set({ balance: () => "balance - :amount" })
       .where("id = :walletId", { walletId })
       .andWhere("balance >= :amount", { amount })
       .execute();

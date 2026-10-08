@@ -22,7 +22,7 @@ export class LedgerEntity extends BaseEntity {
 
   // signed: positive for a credit leg, negative for a debit leg
   @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
-  amount: number;
+  amount: string;
 
   @Column({ name: "reference_id", type: "varchar" })
   referenceId: string;
@@ -50,13 +50,13 @@ export class LedgerEntity extends BaseEntity {
   }
 
   /** Source of truth for a wallet's balance — what wallets.balance is a cache of. */
-  static async getWalletBalance(walletId: string): Promise<number> {
+  static async getWalletBalance(walletId: string): Promise<string> {
     const { sum } = await this.getRepository()
       .createQueryBuilder("ledger")
       .select("SUM(ledger.amount)", "sum")
       .where("ledger.wallet_id = :walletId", { walletId })
       .getRawOne();
 
-    return Number(sum) || 0;
+    return sum ?? "0";
   }
 }

@@ -19,7 +19,7 @@ export const requireCompleteProfile = async (
 ) => {
   try {
     const { userId } = req as IRequest;
-    const user = await UserEntity.findByParams({ id: userId });
+    const user = await UserEntity.findOneBy({ id: userId });
 
     if (!user || !user.isComplete) {
       logger.info("blocked request: user profile is incomplete", { userId });

@@ -15,6 +15,7 @@ import {
 import { getActivePaymentProviderHandler } from "controllers/providers";
 import { createProviderBankAccount } from "./bankAccountProvider";
 import createLogger, { ModuleType } from "utils/logger";
+import { toMoney } from "utils/money";
 import { CurrencyForCountry } from "utils/types";
 import { InitiateWalletFundingPayload } from "./types_wallet";
 import { paymentChannel } from "./utils_wallet";
@@ -144,12 +145,12 @@ export async function initiateWalletFunding({
   }
 
   const { provider, handler } = await getActivePaymentProviderHandler();
-  walletFunding = await WalletFundingEntity.insertIfNotExists({
+  walletFunding = await WalletFundingEntity.insertData({
     walletId: wallet.id,
     userId,
     provider,
     paymentMethod,
-    amount,
+    amount: toMoney(amount),
     currency: wallet.currency,
     status: WalletFundingStatus.PENDING,
   });

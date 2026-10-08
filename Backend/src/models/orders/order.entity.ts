@@ -8,7 +8,9 @@ import {
   UpdateDateColumn,
   OneToMany,
   LessThan,
+  EntityManager,
 } from "typeorm";
+import { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { Currency } from "utils/types";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
@@ -35,24 +37,36 @@ export class OrderEntity extends BaseEntity {
   @Column({ name: "delivery_option", type: "varchar", length: 50 })
   deliveryOption: DeliveryOption;
 
-  @Column({ name: "delivery_fee", type: "float", default: 0 })
-  deliveryFee: number;
+  @Column({
+    name: "delivery_fee",
+    type: "numeric",
+    precision: 100,
+    scale: 6,
+    default: 0,
+  })
+  deliveryFee: string;
 
-  @Column({ name: "service_fee", type: "float", default: 0 })
-  serviceFee: number;
+  @Column({
+    name: "service_fee",
+    type: "numeric",
+    precision: 100,
+    scale: 6,
+    default: 0,
+  })
+  serviceFee: string;
 
   @Column({
     name: "delivery_address",
     type: "varchar",
-    length: 255
+    length: 255,
   })
   deliveryAddress: string;
 
-  @Column({ name: "sub_total", type: "float" })
-  subTotal: number;
+  @Column({ name: "sub_total", type: "numeric", precision: 100, scale: 6 })
+  subTotal: string;
 
-  @Column({ name: "total", type: "float" })
-  total: number;
+  @Column({ name: "total", type: "numeric", precision: 100, scale: 6 })
+  total: string;
 
   @Column({ name: "currency", type: "varchar", length: 10, default: "NGN" })
   currency: Currency;
@@ -85,8 +99,12 @@ export class OrderEntity extends BaseEntity {
 
   static async getOrder(
     criteria: FindOptionsWhere<OrderEntity>,
+    manager?: EntityManager,
   ): Promise<OrderEntity | null> {
-    return this.findOne({ where: criteria, relations: ["items"] });
+    const repository = manager
+      ? manager.getRepository(OrderEntity)
+      : this.getRepository();
+    return repository.findOne({ where: criteria, relations: ["items"] });
   }
 
   static async getOrders(
@@ -103,12 +121,17 @@ export class OrderEntity extends BaseEntity {
     });
   }
 
-  static async updateOrder( 
-    criteria: FindOptionsWhere<OrderEntity>,
+  static async updateById(
+    id: string,
     data: Partial<OrderEntity>,
+    manager?: EntityManager,
   ): Promise<OrderEntity | null> {
-    await this.getRepository().update(criteria, data);
-    return this.getOrder(criteria);
+    const repository = manager
+      ? manager.getRepository(OrderEntity)
+      : this.getRepository();
+
+    await repository.update({ id }, data);
+    return repository.findOne({ where: { id } });
   }
 
   static async getStuckPending(take: number = 10): Promise<OrderEntity[]> {

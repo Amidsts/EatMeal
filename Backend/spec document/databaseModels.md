@@ -32,7 +32,6 @@
 - max_orders: number;
 - remaining_orders: number;
 - delivery_fee: number;
-- next_available_date: Date;
 - pickup_address: string;
 - cook: UserEntity; // Many:1
 

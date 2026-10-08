@@ -23,7 +23,7 @@ export class PaymentEntity extends BaseEntity {
   walletId: string;
 
   @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
-  amount: number;
+  amount: string;
 
   @Column({ name: "currency", type: "varchar", length: 10 })
   currency: Currency;

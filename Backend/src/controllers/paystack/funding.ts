@@ -16,6 +16,7 @@ import {
 } from "controllers/paystack/client";
 import { Provider } from "utils/types";
 import createLogger, { ModuleType } from "utils/logger";
+import { koboToMoney, negateMoney } from "utils/money";
 
 const logger = createLogger(ModuleType.Controller, "WALLET_FUNDING");
 
@@ -121,13 +122,13 @@ async function resolveWallet(
       eventType: EventType.WALLET_FUNDING,
     });
 
-    await WalletFundingEntity.insertIfNotExists({
+    await WalletFundingEntity.insertData({
       walletId: wallet.id,
       userId: wallet.userId,
       provider: Provider.PAYSTACK,
       providerReference: reference,
       paymentMethod: channelPaymentMethod[transaction.channel],
-      amount: transaction.amount / 100,
+      amount: koboToMoney(transaction.amount),
       currency: transaction.currency,
       status: WalletFundingStatus.PENDING,
       journalId: journal.id,
@@ -167,7 +168,7 @@ async function settleWalletFunding({
   transaction: Record<string, any>;
 }): Promise<void> {
   const LEDGER_REASON = "wallet_funding";
-  const amount = transaction.amount / 100;
+  const amount = koboToMoney(transaction.amount);
 
   const walletFunding = await WalletFundingEntity.getWalletFunding({
     providerReference: reference,
@@ -205,7 +206,7 @@ async function settleWalletFunding({
       {
         walletId: baseWallet.id,
         journalId: walletFunding.journalId,
-        amount: -amount,
+        amount: negateMoney(amount),
         referenceId: reference,
         reason: LEDGER_REASON,
       },
@@ -221,16 +222,18 @@ async function settleWalletFunding({
     const baseDebited = await WalletEntity.creditBalance(
       manager,
       baseWallet.id,
-      -amount,
+      negateMoney(amount),
     );
-    if (!baseDebited) throw new RouteError(errors.WALLET_NOT_FOUND(baseWallet.id), 400);
+    if (!baseDebited)
+      throw new RouteError(errors.WALLET_NOT_FOUND(baseWallet.id), 400);
 
     const walletCredited = await WalletEntity.creditBalance(
       manager,
       wallet.id,
       amount,
     );
-    if (!walletCredited) throw new RouteError(errors.WALLET_NOT_FOUND(wallet.id), 400);
+    if (!walletCredited)
+      throw new RouteError(errors.WALLET_NOT_FOUND(wallet.id), 400);
 
     await manager.getRepository(WalletFundingEntity).update(
       { id: walletFunding.id },

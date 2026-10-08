@@ -16,7 +16,7 @@ export async function createOtp(email: string): Promise<{ code: string }> {
   const code = generateOtp();
 
   const key = redisKeys.otpKey(email);
-  
+
   await addItem(key, code, appConfig.otpTtlSeconds);
   logger.info("otp stored in redis", { email });
   return { code };
@@ -39,13 +39,22 @@ export async function verifyAuthOtp(
   await deleteItem(key);
   logger.info("otp verified and consumed", { email });
 
-  const user = await UserEntity.findByParams({ email });
-  let response: VerifyOtpResponse = { isOtpVerified: true, user: user ?? undefined };
+  const user = await UserEntity.findOneBy({ email });
+  let response: VerifyOtpResponse = {
+    isOtpVerified: true,
+    user: user ?? undefined,
+  };
 
   if (user && user.isComplete) {
     logger.info("generating access token for user", { userId: user.id });
-    const { accessToken, refreshToken, refreshTokenExpiresAt } = await prepareLoginToken({user});
-    response = { accessToken, refreshToken, refreshTokenExpiresAt, ...response };
+    const { accessToken, refreshToken, refreshTokenExpiresAt } =
+      await prepareLoginToken({ user });
+    response = {
+      accessToken,
+      refreshToken,
+      refreshTokenExpiresAt,
+      ...response,
+    };
   }
 
   return response;

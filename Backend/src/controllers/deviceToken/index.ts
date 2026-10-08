@@ -15,7 +15,7 @@ export async function createDeviceToken({
 }) {
   logger.info("create device token request", { userId, platform, token });
 
-  let deviceToken = await DeviceTokenEntity.findByParams({ userId, platform });
+  let deviceToken = await DeviceTokenEntity.findOneBy({ userId, platform });
   if (!deviceToken) {
     logger.info("creating new device token...", { userId, platform, token });
     deviceToken = await DeviceTokenEntity.createDeviceToken({
@@ -26,7 +26,11 @@ export async function createDeviceToken({
   }
 
   if (deviceToken.isDeleted) {
-    logger.info("updating deleted device token...", { userId, platform, token });
+    logger.info("updating deleted device token...", {
+      userId,
+      platform,
+      token,
+    });
     deviceToken = await DeviceTokenEntity.updateDeviceToken(deviceToken.id, {
       isDeleted: false,
       token,

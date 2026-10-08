@@ -92,7 +92,7 @@ export function generateAccessToken(payload: IToken) {
 }
 
 export async function getUser(userId: string) {
-  const user = await UserEntity.findByParams({ id: userId });
+  const user = await UserEntity.findOneBy({ id: userId });
   if (!user) {
     throw new InternalError("Account not found");
   }
@@ -123,10 +123,13 @@ export async function prepareLoginToken({
     );
   }
 
-  await RefreshTokenEntity.upsertToken({userId: user.id, refreshToken}, {
-    refreshToken: tokenId,
-    expiresAt: expiresAt || refreshTokenExpiry,
-  });
+  await RefreshTokenEntity.upsertToken(
+    { userId: user.id, refreshToken },
+    {
+      refreshToken: tokenId,
+      expiresAt: expiresAt || refreshTokenExpiry,
+    },
+  );
 
   return {
     accessToken,

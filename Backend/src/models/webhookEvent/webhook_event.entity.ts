@@ -34,7 +34,7 @@ export class WebhookEventEntity extends BaseEntity {
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
 
-  static async insertIfNotExists(data: {
+  static async insertData(data: {
     eventId: string;
     eventType: string;
     payload: Record<string, unknown>;

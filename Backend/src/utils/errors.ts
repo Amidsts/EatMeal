@@ -2,12 +2,43 @@ export const errors = {
   NOT_A_COOK: (name: string) => `${name} is not a cook`,
   NOT_A_CUSTOMER: (name: string) => `${name} is not a customer`,
   ORDER_NOT_FOUND: "Order not found",
+  USER_NOT_ALLOWED_TO_CANCEL_ORDER: "user not allowed to cancel order",
   ONLY_PENDING_CAN_BE_CANCELLED: "Only pending orders can be cancelled",
   ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER: "Only customers can pay for an order",
   ORDER_NOT_AWAITING_PAYMENT: "Order is not awaiting payment",
   ORDER_PAYMENT_WINDOW_EXPIRED: "Order has expired",
+  CART_UPDATE_IN_PROGRESS: "Your cart is being updated, please try again",
+  CANNOT_ORDER_OWN_MEAL: (mealName: string) =>
+    `You cannot add your own meal (${mealName}) to your cart`,
   INSUFFICIENT_WALLET_BALANCE: "Insufficient wallet balance",
   WALLET_PAYMENT_LOCK_HELD: (walletId: string) =>
     `wallet payment lock held for wallet ${walletId}`,
   WALLET_NOT_FOUND: (walletId: string) => `Wallet not found: ${walletId}`,
+  INVALID_ORDER_AMOUNT: "Order amount is invalid",
+  ORDER_NOT_PREPARABLE: "Only paid orders can be marked as preparing",
+  ORDER_STATUS_NOT_ALLOWED: "Only paid or preparing orders is allowed",
+  ORDER_NOT_CANCELLABLE_BY_USER:
+    "Only paid or preparing orders can be cancelled",
+  ORDER_ALREADY_IN_PROGRESS:
+    "This order has already been picked-up/offered and cannot be cancelled",
+  DELIVERY_NOT_FOUND: "Delivery not found",
+  DELIVERY_ILLEGAL_TRANSITION: (status: string) =>
+    `This action is not allowed while the delivery is ${status}`,
+  DELIVERY_ESCROW_MISMATCH:
+    "Delivery cannot be completed right now, please contact support",
+  OFFER_NOT_FOUND: "Offer not found",
+  OFFER_EXPIRED: "This offer has expired",
+  // OFFER_ALREADY_RESOLVED: "This offer has already been resolved",
+  OFFER_ALREADY_TAKEN: "This delivery has already been taken by another rider",
+  OFFER_DECLINED: "This offer was previously declined",
+  RIDER_BUSY: "You already have an active delivery",
+  COOK_EARNING_WALLET_REQUIRED:
+    "Please create your wallet before marking orders as ready",
+  RIDER_EARNING_WALLET_REQUIRED:
+    "Please create your wallet before going online",
+  EARNING_WALLET_MISSING:
+    "Delivery cannot be completed right now, please contact support",
+  ORDER_NOT_OWNED_BY_COOK: "only cook is allowed to prepare order",
+  UNABLE_TO_ACCEPT_OFFER: "unable to accept delivery offer",
+  UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason:string) => `delivery ${reason} not allowed`
 };

@@ -31,8 +31,8 @@ export class MealEntity extends BaseEntity {
   @Column({ name: "category", type: "varchar", length: 100 })
   category: string;
 
-  @Column({ name: "price", type: "float" })
-  price: number;
+  @Column({ name: "price", type: "numeric", precision: 100, scale: 6 })
+  price: string;
 
   @Column({ name: "currency", type: "varchar", length: 10, default: "NGN" })
   currency: Currency;
@@ -51,13 +51,6 @@ export class MealEntity extends BaseEntity {
 
   @Column({ name: "remaining_orders", type: "int" })
   remainingOrders: number;
-
-  @Column({
-    name: "next_available_date",
-    type: "timestamp with time zone",
-    nullable: true,
-  })
-  nextAvailableDate: Date;
 
   @Column({
     name: "pickup_address",

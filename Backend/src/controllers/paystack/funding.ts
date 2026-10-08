@@ -51,7 +51,7 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
   let transaction: Record<string, any>;
   try {
     transaction = await verifyPaystackTransaction(reference);
-  } catch (error) {
+  } catch (error: any) {
     // await failWalletFunding(reference);
     logger.error("failed to verify paystack transaction", {
       reference,
@@ -204,15 +204,15 @@ async function settleWalletFunding({
   await AppDataSource.transaction(async (manager) => {
     await LedgerEntity.createLedgerEntries(manager, [
       {
-        walletId: baseWallet.id,
-        journalId: walletFunding.journalId,
+        walletId: baseWallet!.id,
+        journalId: walletFunding.journalId!,
         amount: negateMoney(amount),
         referenceId: reference,
         reason: LEDGER_REASON,
       },
       {
         walletId: wallet.id,
-        journalId: walletFunding.journalId,
+        journalId: walletFunding.journalId!,
         amount,
         referenceId: reference,
         reason: LEDGER_REASON,
@@ -221,11 +221,11 @@ async function settleWalletFunding({
 
     const baseDebited = await WalletEntity.creditBalance(
       manager,
-      baseWallet.id,
+      baseWallet!.id,
       negateMoney(amount),
     );
     if (!baseDebited)
-      throw new RouteError(errors.WALLET_NOT_FOUND(baseWallet.id), 400);
+      throw new RouteError(errors.WALLET_NOT_FOUND(baseWallet!.id), 400);
 
     const walletCredited = await WalletEntity.creditBalance(
       manager,
@@ -258,7 +258,7 @@ async function handleChargeFailed(data: Record<string, any>): Promise<void> {
 
   try {
     await failWalletFunding(reference);
-  } catch (error) {
+  } catch (error: any) {
     logger.error("failed to verify paystack transaction", {
       reference,
       error: error.message,

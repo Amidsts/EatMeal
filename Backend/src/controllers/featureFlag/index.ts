@@ -133,7 +133,7 @@ export async function getJsonFlag(
     keyType: FeatureFlagKeyType.JSON,
   });
 
-  return JSON.parse(flag?.jsonValue) ?? defaultValue;
+  return JSON.parse(flag!.jsonValue) ?? defaultValue;
 }
 
 function resolveValue(keyType: FeatureFlagKeyType, value: any) {

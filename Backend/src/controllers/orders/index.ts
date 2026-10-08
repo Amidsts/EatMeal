@@ -124,8 +124,8 @@ export async function createOrder({
     logger.info("order created", { customerId, orderId: order.id });
     order = (await manager.getRepository(OrderEntity).findOne({
       where: { id: order.id },
-      relations: ["items"],
-    })) as OrderEntity;
+      relations: {items: true}
+    }))!;
 
     return order;
   });
@@ -244,7 +244,7 @@ async function settlePayment({
           reason: PAYMENT_LEDGER_REASON,
         },
         {
-          walletId: escrowWallet.id,
+          walletId: escrowWallet!.id,
           journalId: journal.id,
           amount: payment.amount,
           referenceId: payment.id,
@@ -254,11 +254,11 @@ async function settlePayment({
 
       const escrowCredited = await WalletEntity.creditBalance(
         manager,
-        escrowWallet.id,
+        escrowWallet!.id,
         payment.amount,
       );
       if (!escrowCredited)
-        throw new RouteError(errors.WALLET_NOT_FOUND(escrowWallet.id), 400);
+        throw new RouteError(errors.WALLET_NOT_FOUND(escrowWallet!.id), 400);
 
       await manager
         .getRepository(PaymentEntity)
@@ -274,7 +274,7 @@ async function settlePayment({
         throw new RouteError(errors.ORDER_NOT_AWAITING_PAYMENT, 400);
 
       await PendingBalanceEntity.insertData(manager, {
-        walletId: escrowWallet.id,
+        walletId: escrowWallet!.id,
         referenceId: order.id,
         reason: PendingBalanceReason.ESCROW_HOLD,
         amount: payment.amount,
@@ -343,10 +343,12 @@ export async function cancelOrder(userId: string, orderId: string) {
   const order = await validateOrderCancellation(userId, orderId);
 
   await AppDataSource.transaction(async (manager) => {
-    const result = await OrderEntity.update(
-      { id: orderId, status: In(CANCELLABLE_ORDER_STATUSES) },
-      { status: OrderStatus.CANCELLED },
-    );
+    const result = await manager
+      .getRepository(OrderEntity)
+      .update(
+        { id: orderId, status: In(CANCELLABLE_ORDER_STATUSES) },
+        { status: OrderStatus.CANCELLED },
+      );
     if (!result.affected) {
       throw new RouteError(errors.ORDER_NOT_CANCELLABLE_BY_USER, 400);
     }

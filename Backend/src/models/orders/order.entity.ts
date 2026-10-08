@@ -104,7 +104,7 @@ export class OrderEntity extends BaseEntity {
     const repository = manager
       ? manager.getRepository(OrderEntity)
       : this.getRepository();
-    return repository.findOne({ where: criteria, relations: ["items"] });
+    return repository.findOne({ where: criteria, relations: { items: true } });
   }
 
   static async getOrders(
@@ -115,7 +115,7 @@ export class OrderEntity extends BaseEntity {
     return this.find({
       where: criteria,
       order: { createdAt: "DESC" },
-      relations: ["items"],
+      relations: { items: true },
       take,
       skip,
     });
@@ -137,7 +137,7 @@ export class OrderEntity extends BaseEntity {
   static async getStuckPending(take: number = 10): Promise<OrderEntity[]> {
     return this.find({
       where: { status: OrderStatus.PENDING, deadline: LessThan(new Date()) },
-      relations: ["items"],
+      relations: { items: true },
       take,
     });
   }

@@ -110,5 +110,6 @@ CLAUDE.*
 
 .agents/
 AGENTS.md
+agents/
 
 problem_encounter.*

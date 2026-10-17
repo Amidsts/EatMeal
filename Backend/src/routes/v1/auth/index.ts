@@ -14,7 +14,10 @@ import {
 } from "controllers";
 import { asyncWrapper } from "utils/helpers";
 import { RouteError } from "configs/errors";
-import { applyLoginResponse, clearRefreshTokenCookie } from "utils/cookies";
+import {
+  applySessionResponse,
+  clearRefreshTokenCookie,
+} from "utils/cookies";
 
 const router = Router();
 
@@ -45,9 +48,8 @@ router.post(
   validateInput(googleAuthSchema),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const { googleToken } = req.body;
-
-    const result = await googleAuth({ googleToken });
-    res.json(applyLoginResponse(res, result));
+    const result = await googleAuth(googleToken);
+    res.json(applySessionResponse(res, result));
   }),
 );
 
@@ -55,16 +57,15 @@ router.get(
   "/refresh-token",
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const token = req.cookies?.refreshToken as string | undefined;
-    if (!token) throw new RouteError("No refresh token provided");
+    if (!token) throw new RouteError("No refresh token provided", 401);
 
     const { accessToken, newRefreshToken, expiresAt } =
       await refreshToken(token);
 
     res.json(
-      applyLoginResponse(res, {
+      applySessionResponse(res, {
         accessToken,
         refreshToken: newRefreshToken,
-        refreshTokenExpiresAt: expiresAt,
       }),
     );
   }),
@@ -76,7 +77,7 @@ router.post(
     const token = req.cookies?.refreshToken as string | undefined;
     if (token) await logout(token);
     clearRefreshTokenCookie(res);
-    res.status(200);
+    res.sendStatus(200);
   }),
 );
 

@@ -47,12 +47,11 @@ export async function verifyAuthOtp(
 
   if (user && user.isComplete) {
     logger.info("generating access token for user", { userId: user.id });
-    const { accessToken, refreshToken, refreshTokenExpiresAt } =
-      await prepareLoginToken({ user });
+    const { accessToken, refreshToken } =
+      await prepareLoginToken(user);
     response = {
       accessToken,
       refreshToken,
-      refreshTokenExpiresAt,
       ...response,
     };
   }

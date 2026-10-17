@@ -1,4 +1,5 @@
 export const errors = {
+  SESSION_EXPIRED_MESSAGE: "Session expired. Please login again",
   NOT_A_COOK: (name: string) => `${name} is not a cook`,
   NOT_A_CUSTOMER: (name: string) => `${name} is not a customer`,
   ORDER_NOT_FOUND: "Order not found",

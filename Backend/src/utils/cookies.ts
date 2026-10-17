@@ -2,15 +2,16 @@ import { Response } from "express";
 import appConfig from "configs";
 
 const REFRESH_TOKEN_COOKIE = "refreshToken";
+const { refreshTokenTtlDays, isDev } = appConfig;
 
-export function setRefreshTokenCookie(
-  res: Response,
-  refreshToken: string,
-  expiresAt: Date,
-) {
+function setRefreshTokenCookie(res: Response, refreshToken: string) {
+  const expiresAt = new Date(
+    Date.now() + refreshTokenTtlDays * 24 * 60 * 60 * 1000,
+  );
+
   res.cookie(REFRESH_TOKEN_COOKIE, refreshToken, {
     httpOnly: true,
-    secure: !appConfig.isDev,
+    secure: !isDev,
     sameSite: "strict",
     expires: expiresAt,
   });
@@ -19,28 +20,26 @@ export function setRefreshTokenCookie(
 export function clearRefreshTokenCookie(res: Response) {
   res.clearCookie(REFRESH_TOKEN_COOKIE, {
     httpOnly: true,
-    secure: !appConfig.isDev,
+    secure: !isDev,
     sameSite: "strict",
   });
 }
 
-/**
- * Sets the refresh token as an httpOnly cookie (never in the JSON body) and
- * returns the response payload with the raw token stripped out.
- */
-export function applyLoginResponse<T extends object>(res: Response, result: T): T {
-  if (!("refreshToken" in result) || !("refreshTokenExpiresAt" in result)) {
+type RefreshCookiePayload = {
+  refreshToken?: string;
+};
+
+/** Sets the refresh token as an HTTP-only cookie and omits it from the body. */
+export function applySessionResponse<T extends object>(
+  res: Response,
+  result: T & RefreshCookiePayload,
+): T {
+  if (!("refreshToken" in result)) {
     return result;
   }
 
-  const { refreshToken, refreshTokenExpiresAt, ...rest } = result as T & {
-    refreshToken?: string;
-    refreshTokenExpiresAt?: Date;
-  };
-
-  if (refreshToken && refreshTokenExpiresAt) {
-    setRefreshTokenCookie(res, refreshToken, refreshTokenExpiresAt);
-  }
+  const { refreshToken, ...rest } = result;
+  setRefreshTokenCookie(res, refreshToken as string);
 
   return rest as T;
 }

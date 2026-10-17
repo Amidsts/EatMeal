@@ -1,7 +1,7 @@
 import createLogger, { ModuleType } from "utils/logger";
 import { UserEntity } from "models/users/users.entity";
 import { FavouritesEntity } from "models/favourites/favourites.entity";
-import { RouteError } from "configs/errors";
+import { InternalError, RouteError } from "configs/errors";
 import { UserRole } from "./types_users";
 import { getUser } from "controllers/auth/util_auth";
 import { LoginOption } from "models/auth/auth.entity";
@@ -89,7 +89,7 @@ export async function completeUserProfile({
 
   let user = await getUser(userId);
 
-  // when user select location on FE, a request to create location is ent to the BE, 
+  // when user select location on FE, a request to create location is ent to the BE,
   // which store location in the db
   const location = await LocationEntity.findByCoordinates(latitude, longitude);
   if (!location) {
@@ -120,7 +120,7 @@ export async function completeUserProfile({
   }
 
   logger.info("Updating user profile to complete", { userId });
-  user = await UserEntity.updateUser(
+  const updatedUser = await UserEntity.updateUser(
     { id: user.id },
     {
       firstName,
@@ -132,6 +132,8 @@ export async function completeUserProfile({
       isComplete: true,
     },
   );
+  if (!updatedUser) throw new InternalError("Account not found");
+  user = updatedUser;
 
   const response = await completedUserLoginResponse(user, loginOption);
   return response;

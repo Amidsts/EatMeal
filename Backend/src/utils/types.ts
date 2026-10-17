@@ -7,7 +7,7 @@ export interface IToken {
   userId: string;
   role?: UserRole;
   exp?: number | undefined;
-  tokenId?: string;
+  sessionId?: string;
 }
 
 export enum Country {
@@ -31,8 +31,8 @@ export const CountryForCurrency: Record<Currency, Country> = {
 };
 
 export interface PaginateParams {
-  page?: number
-  per_page?: number
+  page?: number;
+  per_page?: number;
   sort?: { [key: string]: -1 | 1 };
 }
 

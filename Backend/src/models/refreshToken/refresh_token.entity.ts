@@ -3,24 +3,28 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  FindOptionsWhere,
+  OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
+import { SessionEntity } from "models/session/session.entity";
 
 @Entity({ name: "refresh_tokens" })
 export class RefreshTokenEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "user_id", type: "varchar" })
-  userId: string;
+  @Column({ name: "current_token", type: "varchar", length: 64, unique: true })
+  currentToken: string;
 
-  @Column({ name: "refresh_token", type: "varchar", unique: true })
-  refreshToken: string;
-
-  @Column({ name: "expires_at", type: "timestamp with time zone" })
-  expiresAt: Date;
+  @Column({
+    name: "previous_token",
+    type: "varchar",
+    length: 64,
+    nullable: true,
+    unique: true,
+  })
+  previousToken: string | null;
 
   @Column({ name: "revoked", type: "boolean", default: false })
   revoked: boolean;
@@ -31,22 +35,6 @@ export class RefreshTokenEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamp with time zone" })
   updatedAt: Date;
 
-  static async upsertToken(
-    { userId, refreshToken }: { userId: string; refreshToken?: string },
-    data: Partial<RefreshTokenEntity>,
-  ): Promise<RefreshTokenEntity | null> {
-    const existing = await this.findOne({ where: { userId, refreshToken } });
-    if (existing) {
-      await this.getRepository().update(
-        { id: existing.id },
-        { ...data, revoked: false },
-      );
-      return this.findOne({ where: { id: existing.id } });
-    }
-    return this.getRepository().save({ userId, ...data, revoked: false });
-  }
-
-  static async revokeForUser(id: string): Promise<void> {
-    await this.getRepository().update({ id }, { revoked: true });
-  }
+  @OneToOne(() => SessionEntity, (session) => session.refreshToken)
+  session: SessionEntity;
 }

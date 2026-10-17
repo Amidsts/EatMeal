@@ -18,7 +18,7 @@ import {
 } from "./validation.users";
 import upload from "middlewares/uploadFile";
 import { RouteError } from "configs/errors";
-import { applyLoginResponse } from "utils/cookies";
+import { applySessionResponse } from "utils/cookies";
 
 const router = Router();
 
@@ -47,7 +47,7 @@ router.post(
       phoneNumber,
       countryCode,
     });
-    res.json(applyLoginResponse(res, result));
+    res.json(applySessionResponse(res, result));
   }),
 );
 

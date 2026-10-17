@@ -3,7 +3,7 @@ import { validateInput } from "middlewares/validateInput";
 import { resendOtpSchema, verifyOtpSchema } from "./validation.otp";
 import { resendOtp, verifyAuthOtp } from "controllers";
 import { asyncWrapper } from "utils/helpers";
-import { applyLoginResponse } from "utils/cookies";
+import { applySessionResponse } from "utils/cookies";
 
 const router = Router();
 
@@ -23,7 +23,7 @@ router.post(
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const { email, code } = req.body;
     const result = await verifyAuthOtp(email, code);
-    res.json(applyLoginResponse(res, result));
+    res.json(applySessionResponse(res, result));
   }),
 );
 

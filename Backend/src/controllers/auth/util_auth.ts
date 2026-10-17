@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import {
   JwtTokenAudience,
@@ -11,20 +12,21 @@ import createLogger, { ModuleType } from "utils/logger";
 import { InternalError } from "configs/errors";
 import { UserEntity } from "models/users/users.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
+import { SessionEntity } from "models/session/session.entity";
+import { AppDataSource } from "models/datasource";
 
 const logger = createLogger(ModuleType.Util, "AUTH");
 
 const {
   jwtAccessTokenTtlInMinutes,
   jwtAccessTokenSecret,
-  jwtRefreshTokenSecret,
   refreshTokenTtlDays,
 } = appConfig;
 
-export function generateToken({
+export function generateAccessToken({
   data,
   expiresIn = jwtAccessTokenTtlInMinutes,
-  audience = JwtTokenAudience.WEB_USER,
+  audience = JwtTokenAudience.WEB_USERS,
   secret = jwtAccessTokenSecret,
 }: JwtTokenPayload): string {
   return jwt.sign(data, secret, {
@@ -44,51 +46,18 @@ export function verifyToken({
   options?: jwt.VerifyOptions;
 }): IToken {
   try {
-    const decoded = jwt.verify(token, secret, options) as IToken;
-
-    return decoded;
+    return jwt.verify(token, secret, options) as IToken;
   } catch (err: any) {
     logger.error("error validating jwt token", { err });
-
-    if (err.name) {
-      if (err.name === "JsonWebTokenError") {
-        logger.error("invalid jwt token", { error: err });
-        throw err({ message: "invalid token" });
-      } else if (err.name === "TokenExpiredError") {
-        logger.error("jwt token expired", { error: err });
-        throw err({ message: "authentication expired" });
-      }
-    }
-    throw err({ message: err.message || "Authentication error" });
+    throw err;
   }
 }
 
-export function generateRefreshToken(data: JwtTokenPayload["data"]) {
-  const tokenId = uuidv4();
+export function generateRefreshToken() {
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = createHash("sha256").update(token).digest("hex");
 
-  const token = generateToken({
-    data: { ...data, tokenId },
-    expiresIn: `${refreshTokenTtlDays}d`,
-    audience: JwtTokenAudience.REFRESH_TOKEN,
-    secret: jwtRefreshTokenSecret,
-  });
-
-  return { token, tokenId };
-}
-
-// decodeRefreshToken
-export function verifyRefreshToken(token: string): IToken {
-  const decoded = verifyToken({
-    token,
-    secret: jwtRefreshTokenSecret,
-    options: { audience: JwtTokenAudience.REFRESH_TOKEN },
-  });
-
-  return decoded;
-}
-
-export function generateAccessToken(payload: IToken) {
-  return generateToken({ data: payload });
+  return { token, tokenHash };
 }
 
 export async function getUser(userId: string) {
@@ -99,59 +68,68 @@ export async function getUser(userId: string) {
   return user;
 }
 
-export async function prepareLoginToken({
-  user,
-  refreshTokenExpiry,
-  refreshToken,
-}: {
-  user: UserEntity;
-  refreshTokenExpiry?: Date;
-  refreshToken?: string;
-}) {
-  const accessToken = generateAccessToken({ userId: user.id, role: user.role });
+export async function prepareLoginToken(user: UserEntity) {
+  const { token: newRefreshToken, tokenHash } = generateRefreshToken();
+  const expiresAt = new Date(
+    Date.now() + refreshTokenTtlDays * 24 * 60 * 60 * 1000,
+  );
 
-  const { token: newRefreshToken, tokenId } = generateRefreshToken({
-    userId: user.id,
-    role: user.role,
+  const session = await AppDataSource.transaction(async (manager) => {
+    const result = await manager.getRepository(RefreshTokenEntity).insert({
+      currentToken: tokenHash,
+    });
+
+    return await manager.getRepository(SessionEntity).save({
+      userId: user.id,
+      refreshTokenId: result.identifiers[0].id,
+      expiresAt,
+    });
   });
 
-  let expiresAt: Date;
-
-  if (!refreshTokenExpiry) {
-    expiresAt = new Date(
-      Date.now() + appConfig.refreshTokenTtlDays * 24 * 60 * 60 * 1000,
-    );
-  }
-
-  await RefreshTokenEntity.upsertToken(
-    { userId: user.id, refreshToken },
-    {
-      refreshToken: tokenId,
-      expiresAt: expiresAt || refreshTokenExpiry,
+  const accessToken = generateAccessToken({
+    data: {
+      userId: user.id,
+      role: user.role,
+      sessionId: session.id,
     },
-  );
+  });
 
   return {
     accessToken,
     refreshToken: newRefreshToken,
-    refreshTokenExpiresAt: expiresAt,
   };
 }
 
-export function generateAppleClientSecret() {
-  const privateKey = fs.readFileSync("./AuthKey_XXXXXXXXXX.p8"); // your .p8 file
-  const teamId = "YOUR_TEAM_ID";
-  const clientId = "YOUR_SERVICE_ID"; // your Service ID
-  const keyId = "YOUR_KEY_ID"; // Key ID from Apple
+export async function revokeSessionForRefreshToken(token: string) {
+  if (!token) return;
 
-  const token = jwt.sign({}, privateKey, {
-    algorithm: "ES256",
-    expiresIn: "24h",
-    issuer: teamId,
-    audience: "https://appleid.apple.com",
-    subject: clientId,
-    keyid: keyId,
+  const tokenHash = hashToken(token);
+  let refreshToken = await RefreshTokenEntity.findOne({
+    where: { currentToken: tokenHash },
   });
+  if (!refreshToken) return;
 
-  return token;
+  const session = await SessionEntity.findOneBy({
+    refreshTokenId: refreshToken.id,
+  });
+  if (!session) return;
+
+  await revokeSession(session.id, refreshToken.id);
+}
+
+export function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export async function revokeSession(
+  sessionId: string,
+  refreshTokenId?: string,
+) {
+  await SessionEntity.update({ id: sessionId }, { isActive: false });
+
+  const id =
+    refreshTokenId ??
+    (await SessionEntity.findOneBy({ id: sessionId }))?.refreshTokenId;
+
+  await RefreshTokenEntity.update({ id }, { revoked: true });
 }

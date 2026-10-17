@@ -132,12 +132,14 @@ export function computeOrderTotals(
   return { subTotal, serviceFee, total };
 }
 
-/** Falls back to the customer's saved location when no delivery address is supplied. */
+/** Returns the saved address, falling back to the saved location's locality fields. */
 export async function getDefaultDeliveryAddress(
   customerId: string,
 ): Promise<string | null> {
   const location = await UserLocationEntity.getLocationByUserId(customerId);
   if (!location) return null;
+
+  if (location.address) return location.address;
 
   return [location.city, location.state, location.country]
     .filter(Boolean)
@@ -164,7 +166,7 @@ export async function prepareOrderDetails({
 }> {
   const resolvedDeliveryOption = deliveryOption ?? DeliveryOption.DELIVERY;
   const resolvedAddress =
-    deliveryAddress ?? (await getDefaultDeliveryAddress(customerId));
+    (await getDefaultDeliveryAddress(customerId)) ?? deliveryAddress;
   if (!resolvedAddress) {
     throw new RouteError("Please provide a delivery address.", 400);
   }

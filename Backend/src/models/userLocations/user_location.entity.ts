@@ -39,6 +39,7 @@ export class UserLocationEntity extends BaseEntity {
         "location.state AS state",
         "location.country AS country",
         "location.city AS city",
+        "location.address AS address",
         "location.latitude AS latitude",
         "location.longitude AS longitude",
         "user_location.user_id AS user_id",

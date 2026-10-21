@@ -1,129 +1,190 @@
 # Location & Nearby Discovery
 
-Source: `Backend/location-based-system.md` (concept note). This spec maps it onto what the codebase already does and defines the remaining work.
+| | |
+| --- | --- |
+| Status | Partial — reverse geocode and nearby search built; forward geocode, location update, index and radius are proposed |
+| PRD | `product-requirement-documents/02-location-and-discovery.md` |
+| Code | `controllers/locations`, `routes/v1/location` (mounted at `/v1/locations`), `models/{location,userLocations}`, `configs/locationLibray/{openStreetMap,openCage}`, `jobs/one-off/populateLocation.ts` |
+| Source note | `Backend/location-based-system.md` |
 
-## 1. Scope
+### 1. Summary
 
-**In**
+Every user and cook has one stored point (lat/lng) with reverse-geocoded city/state/country, captured at profile completion and (proposed) replaceable later via GPS or a typed address. Customers find cooks within a radius using PostGIS `ST_DWithin` over a GiST geography index, one row per cook, nearest first. The server never trusts client-supplied place names — it derives them from coordinates. Trade-off accepted: a shared `locations` cache of places deduped by rounded coordinates, instead of per-user copies, keeps geocoder calls (Nominatim, 1 req/s) low.
 
-- Storing a user/cook location as `{lat, lng}` regardless of how it was obtained (GPS or typed address).
-- **Forward geocoding** (text address → coordinates), new. Reverse geocoding (coords → address) already exists.
-- Radius-based nearby-cook search, with a configurable radius and a geospatial index.
-- Updating an existing user's/cook's location (new).
+#### 1.2 Goals & Non-Goals
 
-**Out**
+**Goals**
+- Nearby-cook search p95 < 300 ms at 100k locations, using an index.
+- One row per cook in results, ordered by distance, honouring a configurable radius.
+- Users can set/replace their location by GPS or typed address.
+- Cooks' exact coordinates and addresses never exposed to customers.
 
-- Client-side permission prompt / `navigator.geolocation` / `expo-location` (Web/Mobile, not started).
-- Delivery-fee calculation from distance (`delivery.md`).
-- Geohash and bounding-box approaches (rejected: PostGIS is already used by `getCooksByLocation`).
-- Nearby _meal_ feed, unless approved under Open questions.
+**Non-goals**
+- Client permission prompts / `navigator.geolocation` / `expo-location` (client work).
+- Distance-based delivery fee (`order.md`; flat ₦500 today).
+- Geohash / bounding-box approaches (PostGIS already in use).
+- Nearby **meal** feed (open question).
+- Rider location (`delivery.md` — `rider_availability`).
 
-## 2. Current state (what already exists)
+### 2. Background
 
-| Concept note step | Existing code                                                                                                     | Deviation / gap                                                                                                                   |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Store lat/lng     | `locations` (`LocationEntity`), `user_locations` (`UserLocationEntity`); set at `POST /v1/users/complete-profile` | No endpoint to change location afterwards. `updateUserLocation` helper exists but is unused by any route.                         |
-| Reverse geocode   | `GET /v1/location?lat&lng` → `formatLocationFromCoords` (Nominatim), caches result in `locations`                 | OK. Unauthenticated and calls a rate-limited third party (see 8).                                                                 |
-| Forward geocode   | none                                                                                                              | New.                                                                                                                              |
-| Nearby search     | `POST /v1/location/cooks` → `LocationEntity.getCooksByLocation` (`ST_DistanceSphere`)                             | Radius hard-coded 5000 m (concept note says 10 km). No spatial index, so it is a full scan. `lat                                  |     | location.latitude`treats`0`as missing. Joins`meals`, so a cook with N meals appears N times and `limit`counts duplicate rows. Filters`role = 'COOK'` only. |
-| Storage type      | `latitude`/`longitude` are `decimal` columns, unique index on the pair                                            | Unique on exact decimals means near-identical GPS fixes each create a row. Rows are shared between users (dedup by exact coords). |
+**What exists today**
 
-## 3. Entry points
+| Concept-note step | Code | Gap |
+| --- | --- | --- |
+| Store lat/lng | `locations` + `user_locations`, set by `POST /v1/users/complete-profile` | No route to change it; `updateUserLocation` helper unused |
+| Reverse geocode | `GET /v1/locations?lat&lng` (unauthenticated) → Nominatim → cached in `locations` | Unauthenticated proxy to a rate-limited provider |
+| List places | `GET /v1/locations/all?page&per_page` (unauthenticated) | — |
+| My location | `GET /v1/locations/user` (auth) | — |
+| Forward geocode | none | New |
+| Nearby search | `POST /v1/locations/cooks {lat?, lng?, count?}` (auth) → `getCooksByLocation` with `ST_DistanceSphere(...) <= 5000` | Radius hard-coded 5 km (concept note says 10 km); no spatial index → full scan; `lat \|\| location.latitude` treats `0` as missing; joins `meals` so a cook with N meals appears N times and `limit` counts duplicates; missing location raises `InternalError` (500) instead of 400 |
+| Storage | `decimal` lat/lng, `UNIQUE(latitude, longitude)` | Exact-decimal uniqueness means near-identical fixes create new rows; no `UNIQUE(user_id)` on `user_locations` |
 
-| Endpoint                                                     | Auth                                       | Purpose                                                                                                 |
-| ------------------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `GET /v1/location?lat&lng`                                   | none (existing)                            | reverse geocode, unchanged                                                                              |
-| `GET /v1/location/geocode?q=`                                | `validateJwtToken, requireAuth`            | **new**: text → `{lat, lng, city, state, country, address}`. Returns candidates only, does not persist. |
-| `PUT /v1/location/user` `{lat, lng}`                         | `validateJwtToken, requireAuth`            | **new**: set/replace the caller's own location                                                          |
-| `POST /v1/location/cooks` `{lat?, lng?, count?, radius_km?}` | `validateJwtToken, requireAuth` (existing) | nearby cooks; `radius_km` is new and optional                                                           |
+Nominatim can return no `city`, which violates the NOT NULL column.
 
-Both paths (GPS, typed address) end in the same call: `PUT /v1/location/user {lat, lng}`. The client geocodes first, shows the candidate, then submits coordinates. The server never trusts a client-supplied `city/state/country`; it derives them by reverse geocoding the coordinates.
+### 3. Requirements & Constraints
 
-## 4. Data model
+**Functional:** PRD 2 — LOC-FR-1…10.
+
+**Non-functional**
+
+| Concern | Target |
+| --- | --- |
+| Nearby search | p95 < 300 ms with 100k `locations` rows, index-only distance filter |
+| Geocoder calls | ≤ 1 req/s globally (Nominatim policy), identifying User-Agent, 5 s timeout |
+| Geocode endpoints | Rate limit 10 req/min per user, 60 req/min per IP for the unauthenticated reverse endpoint (proposed) |
+| Precision | Stored coordinates rounded to 5 dp (~1 m) |
+| Privacy | Location is PII (NDPR); search results expose only city/state/country |
+
+### 5. Proposed Design
+
+#### 5.1 Architecture overview
+
+```mermaid
+flowchart LR
+  C[Client] -->|GPS fix or typed text| API[locations routes]
+  API -->|geocode / reverse| GC[configs/locationLibray - Nominatim]
+  API --> PG[(locations, user_locations - PostGIS)]
+  API -->|nearby| Q[getCooksByLocation - ST_DWithin + GiST]
+  Q --> PG
+```
+
+| Component | Responsibility |
+| --- | --- |
+| Geocoder client | Forward (text → candidates) and reverse (coords → place), country-restricted, timeout, maps provider fields, fails on missing city |
+| `locations` controller | Validate input, round coords, resolve-or-insert place, upsert the user's location, nearby search |
+| `LocationEntity.getCooksByLocation` | The single geospatial query |
+
+Everything synchronous; the geocoder call is the only external dependency.
+
+#### 5.2 Data model
 
 No new tables.
 
-- `locations`: add a generated/expression GiST index for the distance query:
-  `CREATE INDEX idx_locations_geog ON locations USING GIST ((ST_SetSRID(ST_MakePoint(longitude::float8, latitude::float8), 4326)::geography));`
-  The query must be rewritten to `ST_DWithin(<same expression>, <point>::geography, :radius_m)` so the index is used (`ST_DistanceSphere(...) <= r` cannot use it).
-- Prerequisite: `CREATE EXTENSION IF NOT EXISTS postgis` must be present in every environment. Existing code already assumes it, but there is no migration, and `src/migrations` does not exist yet in the repo.
-- `user_locations`: one row per user is assumed but not enforced. Add `UNIQUE (user_id)` (needs a pre-check for duplicates in existing data before the migration).
+```
+locations       id, latitude decimal, longitude decimal, country, state, city, address
+                UNIQUE(latitude, longitude)
+                PROPOSED: GiST index on the geography expression
+user_locations  id, user_id, location_id → locations.id
+                PROPOSED: UNIQUE(user_id)
+```
 
-Invariant: every `locations` row has `-90 ≤ latitude ≤ 90`, `-180 ≤ longitude ≤ 180`, and non-null city/state/country; every user has at most one `user_locations` row.
+```sql
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE INDEX idx_locations_geog ON locations USING GIST (
+  (ST_SetSRID(ST_MakePoint(longitude::float8, latitude::float8), 4326)::geography)
+);
+```
 
-## 5. Flow
+The search must use the same expression with `ST_DWithin(<expr>, :point::geography, :radius_m)` so the index is used; `ST_DistanceSphere(...) <= r` cannot use it.
 
-**A. Geocode (typed address)**
+**Invariants:** `-90 ≤ latitude ≤ 90`, `-180 ≤ longitude ≤ 180`, non-null city/state/country; at most one `user_locations` row per user.
 
-1. Validate `q` (string, trimmed, 3–200 chars).
-2. Call the forward-geocoding client (`configs/locationLibray/`), restricted to the countries in `Country` enum (Nigeria first). Timeout 5 s.
-3. Return up to N candidates; nothing is written.
+**Migration:** pre-check for duplicate `user_locations.user_id` rows and keep the newest before adding the unique constraint.
 
-**B. Set user location**
+#### 5.3 Interfaces / API
 
-1. Validate lat/lng ranges.
-2. Round to 5 decimal places (~1 m) so equivalent fixes dedupe against the unique index.
-3. `LocationEntity.findByCoordinates`; if missing, reverse geocode and `insertData` (`.orIgnore()`, then re-select) so concurrent identical requests do not violate the unique index.
-4. **Transaction:** upsert `user_locations` on `user_id` (`ON CONFLICT (user_id) DO UPDATE SET location_id`). Single statement, so the transaction boundary is that statement.
-5. Return the location.
+| Method + path | Auth | Request | Success | Errors |
+| --- | --- | --- | --- | --- |
+| `GET /v1/locations` | none (open question) | `?lat&lng` | 200 place | 400, 503 geocoder |
+| `GET /v1/locations/all` | none | `?page=1&per_page=20 (≤100)` | 200 places | 400 |
+| `GET /v1/locations/user` | JWT + complete | — | 200 my place | 404 none |
+| `GET /v1/locations/geocode` **new** | JWT + complete | `?q=` 3–200 chars | 200 `[{lat, lng, city, state, country, address}]` (≤ 5), nothing persisted | 400, 404 not found, 503 |
+| `PUT /v1/locations/user` **new** | JWT + complete | `{lat, lng}` | 200 place | 400, 503 |
+| `POST /v1/locations/cooks` | JWT + complete | `{lat?, lng?, count? (1–100), radius_km? (new, ≤ max)}`; lat/lng both or neither | 200 `[{cookId, name, profileImageUrl, city, state, country, distanceKm}]` | 400 no location / bad radius |
 
-**C. Nearby cooks**
+Both GPS and typed-address paths end in `PUT /v1/locations/user {lat, lng}`; the client geocodes first, shows the candidate, then submits coordinates.
 
-1. `lat`/`lng` are both given or both omitted (Joi `and`). Use `!== undefined`, not `||`.
-2. If omitted, fall back to the caller's stored location; if none, `RouteError` 400 with a reusable message (the current `InternalError` is a client error, not a server fault).
-3. `SELECT DISTINCT` cooks (one row per cook, ordered by distance ascending), `ST_DWithin` with `radius` metres, `LIMIT count`.
-4. Only cooks with at least one meal, as today. See Open questions on whether the meal must also be currently orderable.
+#### 5.4 Key flows
 
-## 6. Authorization
+**Set user location**
 
-- Location endpoints act only on `req.userId`; there is no `userId` in body or params, so there is no cross-user access path.
-- Cook coordinates are exposed to customers only as `city/state/country` (as today); exact lat/lng and `pickup_address` are not returned by the search. Location is PII under NDPR (`requirements.md`).
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant L as locations controller
+  participant G as Geocoder
+  participant DB as Postgres
+  C->>L: PUT /locations/user {lat, lng}
+  L->>L: validate ranges, round to 5 dp
+  L->>DB: find location by (lat, lng)
+  alt missing
+    L->>G: reverse(lat, lng)
+    G-->>L: city/state/country (fail if city missing)
+    L->>DB: INSERT … ON CONFLICT DO NOTHING; re-select
+  end
+  L->>DB: INSERT user_locations … ON CONFLICT (user_id) DO UPDATE SET location_id
+  L-->>C: place
+```
 
-## 7. Idempotency & concurrency
+**Nearby cooks**
+1. Coordinates from body (`!== undefined`), else caller's stored location, else 400 `LOCATION_REQUIRED`.
+2. `SELECT DISTINCT ON (u.id) … WHERE u.role = 'COOK' AND ST_DWithin(<expr>, :pt, :radius_m) AND EXISTS (SELECT 1 FROM meals m WHERE m.cook_id = u.id [AND orderable — open question]) ORDER BY u.id, distance` wrapped and re-ordered by distance, `LIMIT :count`.
 
-| Layer                     | Guard                                                                                    |
-| ------------------------- | ---------------------------------------------------------------------------------------- |
-| Duplicate `PUT /user`     | Same input gives the same row; `user_locations.user_id` UNIQUE + `ON CONFLICT DO UPDATE` |
-| Concurrent new coordinate | `locations (latitude, longitude)` UNIQUE + `orIgnore` then re-select                     |
-| Read paths                | No writes, no lock needed                                                                |
+**Forward geocode:** validate `q` → geocoder search restricted to `Country` enum values → map up to 5 candidates → return.
 
-No money, ledger, or wallet interaction.
+#### 5.5 Failure modes & edge cases
 
-## 8. Failure & reconciliation
+| Failure | Detection | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Geocoder timeout / 5xx / 429 | Client error | Can't set location | 503 retryable; never guess coordinates; nothing written |
+| No geocoder result | Empty response | — | 404 "location not found"; client offers GPS/manual |
+| Missing `city` from provider | Mapper check | NOT NULL violation today | Treat as geocoder failure |
+| Concurrent identical new coordinate | UNIQUE(lat, lng) | — | `orIgnore` + re-select |
+| Duplicate `PUT /user` | — | — | Upsert on `user_id`, same result |
+| Place inserted, user upsert fails | — | Orphan `locations` row | Harmless shared cache |
+| Abuse of unauthenticated reverse geocode | Rate counters | Provider blocks us | Rate limit or require auth |
+| User at lat 0 / lng 0 | — | Treated as missing today | `!== undefined` checks |
 
-- **Geocoder timeout / 5xx / 429:** Nominatim's policy is max 1 req/s with an identifying User-Agent. Return 503 with a retry-able message; never fall back to guessing coordinates. Reverse geocode failure in step B3 fails the request (nothing written). Callers can retry; there is no partial state.
-- **Geocoder returns no result:** 404 "location not found"; client falls back to manual entry or GPS.
-- **Partial write:** B3 creates a `locations` row and B4 fails. The orphan row is harmless (shared cache of places, reusable later).
-- **Nominatim missing `city`** (the current mapper can return `undefined`, violating the NOT NULL `city` column): treat as a geocoder failure, do not insert nulls.
-- **Rate limiting** of `GET /v1/location` (unauthenticated, proxies a third party) and the new geocode endpoint: see Open questions.
+### 6. Modules & test plan
 
-## 9. Status machine
+| Module | Tests |
+| --- | --- |
+| Coordinate normaliser | Range validation; rounding to 5 dp; dedupe equivalence (unit) |
+| Geocoder mapper | Provider payload → place; missing city → error; country restriction (unit with fixtures) |
+| `getCooksByLocation` | One row per cook; nearest first; radius honoured; uses index (`EXPLAIN` check) (integration with PostGIS) |
+| `PUT /locations/user` | Idempotent upsert; concurrent identical requests (integration) |
 
-None (no lifecycle).
+### 7. Open questions
 
-## 10. Pre-requisites
+1. Geocoding provider: Nominatim (default here), OpenCage (stub exists), Google, Mapbox?
+2. Default radius (5 km code vs 10 km note) and max client radius.
+3. Rate limits for geocode endpoints; should reverse geocode require auth?
+4. Is 5 dp rounding acceptable?
+5. Nearby cooks only, or a nearby meals feed?
+6. Require an orderable meal (stock > 0, open availability window) for a cook to appear?
+7. Separate cook pickup location vs `user_locations` (`meals.pickup_address` is free text)?
+8. Geocode Nigeria only or all `Country` values?
 
-- PostGIS enabled on all DBs; migration for the GiST index and `user_locations.user_id` unique constraint (generated by TypeORM, human-run, reviewed).
-- Geocoder credentials/keys if a paid provider is chosen (`configs/locationLibray/openCage` is an existing stub).
-- `src/migrations` directory does not exist in the repo; confirm how migrations are currently applied.
+### Pre-requisites
 
-## 11. Open questions (human decisions, not to be invented)
+- PostGIS on every database; first migration with the GiST index and `UNIQUE(user_id)`.
+- Geocoder credentials if a paid provider is chosen.
 
-1. **Geocoding provider:** Nominatim (free, 1 req/s, no bulk/commercial guarantees, already integrated for reverse), OpenCage (stub exists), Google, or Mapbox? Nominatim is the default in this spec.
-2. **Default search radius:** concept note says 10 km, code uses 5 km. Which is it, and what is the maximum a client may request?
-3. **Rate limits** for geocode endpoints: per-user and global.
-4. **Coordinate precision:** is rounding to 5 dp acceptable, or should the original decimals be kept?
-5. **Nearby scope:** cooks only (as now), or also a nearby _meals_ feed (concept note: "only those cooks' meals appear in the feed")? The latter changes the meals listing contract.
-6. **Orderability:** should nearby cooks require an available meal (`remaining_orders > 0`, deadline not passed), or any meal?
-7. **Cook address vs user location:** does a cook get a separate pickup location (`meals.pickup_address` is free text today) or share `user_locations`?
-8. **Restrict geocoding to Nigeria** or all `Country` enum values?
-9. **Should `GET /v1/location` (reverse geocode) require auth?**
+### Implementation steps (after approval)
 
-## 12. Proposed implementation steps (after approval)
-
-1. Migration: GiST index, `UNIQUE(user_id)` on `user_locations`.
-2. Fix `getCooksByLocation`: `ST_DWithin`, DISTINCT/one row per cook, ordered by distance, radius param.
-3. Fix `getCooks` (`!== undefined`, correct error type) and add `radius_km` to the Joi schema.
-4. Forward-geocode client in `configs/locationLibray/` plus `GET /location/geocode`.
-5. `PUT /location/user` (controller, Joi, route, upsert helper).
-6. Update `databaseModels.md`, `requirements.md` checklist.
+1. Migration: GiST index, `UNIQUE(user_id)`.
+2. Rewrite `getCooksByLocation` (`ST_DWithin`, distinct per cook, distance order, radius param).
+3. Fix `getCooks` (`!== undefined`, `RouteError` 400) and add `radius_km` to Joi.
+4. Forward-geocode client + `GET /locations/geocode`.
+5. `PUT /locations/user` (controller, Joi, route, upsert helper).

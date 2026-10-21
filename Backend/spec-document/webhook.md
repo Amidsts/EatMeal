@@ -1,16 +1,148 @@
-## Webhook
-an HTTP webhook handler should never do the actual work. Its only job is to authenticate the request, durably record that the event happened (i.e persist the webhook payload & event), and return a 2xx as fast as possible. The processing happens out of band, on a separate execution. This is usually called "ack fast, process async"
+# Webhook Ingestion (Paystack)
 
-The sender imposes a response deadline, usually a couple of seconds (depending on the provider). If you don't answer in time, the sender treats it as a failed delivery and retries (resend the webhook event). 
-So the naive approach... do the work inline(synchronously), then return 200, doesn't just make you slow; it causes duplicate deliveries, because your slow-but-eventually-successful processing looks like a failure to the sender, who fires the same event again while your first attempt is still running.
+| | |
+| --- | --- |
+| Status | Built (Variant A: dual write); defects in §2 |
+| PRD | `product-requirement-documents/06-wallet-and-funding.md` (WAL-FR-6, 7, 12) |
+| Code | `routes/v1/paystack` (`POST /v1/webhook/paystack/callback`), `controllers/paystack/index.ts` (`verifyPaystackSignature`, `queueWebhookEvent`, `processWebhookEvent`), `workers/paystack.ts`, `workers/queues/paystackQueue.ts`, `models/webhookEvent` |
+| Consumers | `wallet_funding.md` (charge events); future: transfers for `disbursement.md` |
 
-### The four things the handler must get right before it acks
-- **Verify the Webhook signature against the raw bytes, before anything else.** Reject bad signatures with a 401 immediately, no DB write, no work.
-- **Durability must come before the ack**. You cannot return 202 until the event is stored somewhere that survives a process crash. If you ack, then crash before persisting, the event is gone forever, the provider saw a success and will never resend.
-- **Idempotency is not optional**. Webhook delivery is at least once, never exactly once. Retries, network partitions, and your own re-processing all produce duplicates. Every event carries a provider assigned ID, and the cleanest dedup primitive is a unique constraint on that ID plus INSERT ... ON CONFLICT DO NOTHING. A new event inserts; a duplicate conflicts and you skip it, but you still return a success code, because from the provider's perspective you've received it and they should stop retrying. Dedup at the storage layer is far more reliable than trying to dedup in application logic.
-- **Don't trust event ordering**. Events can arrive out of order (updated before created). If order matters, don't encode assumptions about arrival sequence, use the event's own timestamp/version, or refetch the current object from the provider's API and treat the webhook purely as a "something changed, go look" signal. The latter is more robust and sidesteps a whole class of ordering bugs.
+### 1. Summary
 
-### The two production variants and their trade-off
-- **Variant A, dual write (DB + queue on the hot path).** The handler inserts into Postgres and enqueues a BullMQ job, then acks. Simple, low latency. The weakness is the classic dual write problem: writing to two systems (Postgres and Redis) can't be atomic. You can insert the row and then fail to enqueue, now you have a durable event with no job to process it. You mitigate this with a reconciliation sweeper: a periodic query for rows in pending state older than N seconds that get re-enqueued. Good enough for many systems, but you're accepting an eventual-consistency gap you have to actively patch.
+The webhook handler never does business work. It (1) verifies Paystack's HMAC-SHA512 signature over the raw request bytes, (2) durably inserts the event into `webhook_events` with `INSERT … ON CONFLICT (event_id) DO NOTHING`, (3) enqueues a BullMQ job, and (4) returns 200 — "ack fast, process async". The worker treats the event as a "something changed, go look" signal and re-fetches the object from Paystack's API before acting. A sweep re-enqueues events stored but never processed. Trade-off accepted: dual write (Postgres + Redis) on the hot path for low latency, with a sweep to close the gap, instead of a transactional outbox relay.
 
-- **Variant B, transactional outbox.** The handler does a single durable write, insert the event row and acks. A separate relay (either polling SELECT ... FOR UPDATE SKIP LOCKED, or a worker consuming directly from the table) moves events into processing. Because the hot path is one atomic DB write, the dual-write inconsistency disappears entirely. The cost is a small amount of polling latency and one more moving part (the relay). This is the more correct answer at scale and the pattern I'd reach for when the events are financially or operationally significant.
+#### 1.2 Goals & Non-Goals
+
+**Goals**
+- Reject forged requests before any write.
+- Never lose an acknowledged event; never process one twice.
+- Ack within the provider's deadline (p95 < 1 s).
+- Be correct under duplicate and out-of-order delivery.
+
+**Non-goals**
+- Business handling of each event type (owned by consumer specs).
+- Webhooks from other providers (same pattern applies when added).
+- Replay UI for ops.
+
+### 2. Background
+
+**Principles** (from the original note):
+- Verify the signature against raw bytes first; bad signature → 401, no DB write.
+- Durability before the ack: if we ack and then crash before persisting, the provider never resends.
+- Delivery is at least once: dedupe with a unique constraint on the provider event id + `ON CONFLICT DO NOTHING`, and still return 2xx for duplicates.
+- Don't trust ordering (or payload): refetch the object from the provider API.
+- Variant A (dual write + reconciliation sweep) vs Variant B (transactional outbox + relay). EatMeal uses A for webhooks; the delivery system already uses B (`outbox` table) for its own events.
+
+**Current state vs design (verified 2026-10-20)**
+
+| # | Issue | Evidence | Severity |
+| --- | --- | --- | --- |
+| W1 | **Worker dispatches on `payload.type`**, but the stored payload is Paystack's body `{event, data}`; `undefined.split` throws for every event. Should use `payload.event`. | `processWebhookEvent` | Critical (confirm against a real Paystack body) |
+| W2 | **Stuck-event sweep is commented out** (`sweepStuckPaystackWebhookEvents`); `getStuckEvents` exists but nothing schedules it. Dual-write gap is open. | `controllers/paystack/index.ts` | High |
+| W3 | **No retries configured** on the queue (`attempts` unset → 1 attempt). A transient failure (Paystack verify down, lock held) is permanent. | `paystackQueue.ts` | High |
+| W4 | Event id = `data.id` (the transaction id), so two event types for one transaction (`charge.success` then a later `refund.processed` with the same `data.id`) collide and the second is dropped. | `queueWebhookEvent` | Medium |
+| W5 | Signature compared with `!==` (not constant-time); missing `rawBody`/header would throw a 500 rather than 401. | `verifyPaystackSignature` | Low |
+| W6 | Unknown event types are marked processed silently (fine) but not logged with type. | `processWebhookEvent` | Low |
+| W7 | Body limit 10 MB — Paystack bodies are small; lower to 1 MB. | route | Low |
+
+### 3. Requirements & Constraints
+
+**Functional:** WAL-FR-6, 7, 12.
+
+**Non-functional**
+
+| Concern | Target |
+| --- | --- |
+| Ack latency | p95 < 1 s (one insert + one enqueue) |
+| Durability | Event persisted before 200 |
+| Dedup | Unique `(event_id)`, proposed `event_id = <event>:<data.id>` |
+| Processing retries | 8 attempts, exponential backoff from 5 s (≈ 20 min total) |
+| Dual-write gap | Unprocessed events older than 5 min re-enqueued by a sweep every 5 min |
+| Retention | `webhook_events` kept 1 year (audit) |
+
+### 5. Proposed Design
+
+#### 5.1 Architecture overview
+
+```mermaid
+flowchart LR
+  PS[Paystack] -->|POST raw body + x-paystack-signature| R[webhook route]
+  R -->|HMAC SHA512 constant-time| V{valid?}
+  V -->|no| X[401]
+  V -->|yes| DB[(webhook_events - ON CONFLICT DO NOTHING)]
+  DB -->|new row| Q[PaystackWebhookEvents queue - jobId = row id]
+  R -->|200| PS
+  Q --> WK[worker: processWebhookEvent]
+  WK -->|route by event prefix| H[charge handler / transfer handler]
+  SW[sweep every 5 min] -->|processed_at IS NULL AND created_at < now-5m| Q
+```
+
+#### 5.2 Data model
+
+```
+webhook_events
+  id uuid, event_id varchar UNIQUE, event_type varchar, payload jsonb, processed_at timestamptz NULL, created_at
+  PROPOSED: event_id = `${event}:${data.id}`; partial INDEX (created_at) WHERE processed_at IS NULL
+```
+
+`processed_at` is set only after the handler succeeds.
+
+#### 5.3 Interfaces / API
+
+| Method + path | Auth | Request | Response |
+| --- | --- | --- | --- |
+| `POST /v1/webhook/paystack/callback` | HMAC `x-paystack-signature` | Paystack JSON `{event, data}` | 200 stored or duplicate; 401 bad/missing signature; 500 only if the insert fails (provider will retry) |
+
+Internal job contract: `queue "PaystackWebhookEvents", name "webhookEvent", data { webhookEventId }, jobId = webhookEventId` (dedupes sweep re-enqueues).
+
+Handler routing (proposed): `charge.success`, `charge.failed` → funding processor; `transfer.success|failed|reversed` → payout processor (future); anything else → log type, mark processed.
+
+#### 5.4 Key flows
+
+```mermaid
+sequenceDiagram
+  participant PS as Paystack
+  participant R as Route
+  participant DB as Postgres
+  participant Q as Redis queue
+  participant W as Worker
+  PS->>R: POST event
+  R->>R: verify HMAC(raw body)
+  R->>DB: INSERT webhook_events ON CONFLICT DO NOTHING
+  alt inserted
+    R->>Q: add job (jobId = row id)
+  end
+  R-->>PS: 200
+  W->>DB: load row (skip if processed_at set)
+  W->>W: route by payload.event
+  W->>W: handler (refetches from Paystack)
+  W->>DB: processed_at = now()
+```
+
+Failure path: handler throws → job retried with backoff → after final attempt, job kept in failed set (1,000 most recent) and `critical:` log; row stays unprocessed and the sweep will try again later.
+
+#### 5.5 Failure modes & edge cases
+
+| Failure | Detection | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Forged request | Signature mismatch | — | 401, no write |
+| Duplicate delivery | Unique conflict | — | 200, no enqueue |
+| Insert ok, enqueue fails (Redis blip) | Row unprocessed | Delayed processing | Sweep re-enqueues |
+| Worker crash mid-handler | Job stalled | — | BullMQ stalled-job recovery + idempotent handlers |
+| Out-of-order events | — | — | Handlers refetch current state from Paystack |
+| DB down at ingestion | Insert error | 500 | Paystack retries delivery |
+| Poison event (always throws) | Repeated failures | Retries exhausted | Failed set + critical alert; manual investigation |
+
+### 6. Modules & test plan
+
+| Module | Tests |
+| --- | --- |
+| `verifyPaystackSignature` | Valid, invalid, missing header, missing raw body; constant-time compare (unit) |
+| `queueWebhookEvent` | New → enqueued; duplicate → not enqueued; event id composition (integration) |
+| `processWebhookEvent` router | Routes by `event`; unknown type marked processed; already processed skipped (unit with fake handlers) |
+| Sweep | Re-enqueues only old unprocessed rows; jobId dedupe (integration) |
+
+### 7. Open questions
+
+1. Move to Variant B (outbox relay) for webhooks too, to remove the dual write entirely?
+2. Paystack IP allow-listing in addition to HMAC?

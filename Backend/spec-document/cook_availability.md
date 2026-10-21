@@ -1,69 +1,161 @@
-# Cook Availability (replaces per-meal `availableDate`/`orderDeadline`)
+# Cook Availability Windows
 
-## 1. Scope
+| | |
+| --- | --- |
+| Status | Proposed — not implemented (per-meal date fields already removed from code) |
+| PRD | `product-requirement-documents/03-meal-catalog.md` (CAT-FR-8…10), `05-orders-and-checkout.md` (ORD-FR-13, 16) |
+| Affects | `order.md` (checkout validation, delivery date, cook cancel rule), `delivery.md` (cook ready / cancel), `cart.md` (none — gating is at checkout) |
+| Code touched | `controllers/carts/util_cart.ts` (`verifyMealIsOrderable` TODO), `controllers/orders`, new `models/cookAvailability`, `routes/v1/cook` (empty router today) |
 
-**In:** a cook declares a single "next cooking date" — the date they will next cook and deliver orders. This date becomes the **delivery date** for every order placed against any of that cook's meals before its order deadline. Meals stop carrying their own `availableDate`/`orderDeadline`/`nextAvailableDate` — those move to the cook level, one active window at a time.
+### 1. Summary
 
-**Out:** multiple concurrent cooking windows per cook (a cook has exactly one upcoming window; they can't open a second one until the first has passed or been explicitly replaced — open question, §7). Per-meal availability overrides (a meal opting out of the cook's current window) — not supported, a meal is orderable whenever the cook has an open window.
+A cook declares one **cooking window** at a time — a delivery date and an order deadline — and every order placed against any of their meals before the deadline is for that delivery date. The window replaces the per-meal `availableDate`/`orderDeadline` fields (already removed from the code). Checkout rejects meals whose cook has no open window or whose deadline has passed, and snapshots the window and delivery date onto the order. Trade-off accepted: exactly one open window per cook keeps the model and the cook's mental model simple, at the cost of not supporting cooks who cook on several upcoming days.
 
-**Why:** today, `checkStockAvailability`/`verifyMealIsOrderable` (`controllers/carts/util_cart.ts`) checks each meal's own `availableDate`/`orderDeadline` independently — two meals from the same cook could have different delivery dates, which doesn't match how a cook (per your instruction) actually operates: they cook and deliver everything for a given day together, and a rider is dispatched once, per §3's cook-ready trigger in `delivery.md`. It also gives the delivery flow (the reassignment open question in `delivery.md` §13.6, and the new cancellation rule below) something concrete to measure "a day before delivery" against, which didn't exist before.
+#### 1.2 Goals & Non-Goals
 
-## 2. Data model
+**Goals**
+- No order can be placed for a cook outside an open window or after its deadline.
+- Every order carries an immutable delivery date.
+- At most one open window per cook, enforced by the database.
+- Give the cook-cancel rule ("≥ 24 h before delivery") something to measure against.
 
-**`cook_availability`** — one row per window a cook has ever declared, immutable once created (never updated in place — a new window is a new row, same principle as `payments`/`wallet_funding` never being mutated after creation).
+**Non-goals**
+- Multiple concurrent windows per cook.
+- Per-meal opt-out of a window.
+- Per-window portion caps (portions stay on the meal: `max_orders`/`remaining_orders`).
+- Recurring/scheduled windows.
+
+### 2. Background
+
+- Cooks cook and deliver all orders for a given day together; a rider is dispatched per order when the cook marks it ready (`delivery.md`).
+- Previously each meal had its own `availableDate`/`orderDeadline`, so two meals from one cook could have different delivery dates. Those fields, the Joi schema entries and the `verifyMealIsOrderable` checks have been **removed from code**; the DB column drop is part of the first migration.
+- **Today there is no time gate at all**: a meal with stock is orderable at any time, and orders have no delivery date. `verifyMealIsOrderable` carries `// TODO: verify the meal cook's next availability`.
+- Cook-only routes are mounted at `/v1/cook` with `validateJwtToken, requireAuth, requireCompleteProfile, ensureUserIsACook`, but the router has no endpoints yet.
+
+### 3. Requirements & Constraints
+
+**Functional:** CAT-FR-8, 9, 10; ORD-FR-13, 16.
+
+**Non-functional**
+
+| Concern | Target |
+| --- | --- |
+| Checkout overhead | One indexed lookup per distinct cook in the basket, < 10 ms |
+| Consistency | Window check and order creation in the same transaction; window row locked `FOR SHARE` so a concurrent close can't slip between them |
+| Time | All comparisons on DB clock (`now()`), timestamps in timestamptz; displayed in Africa/Lagos |
+| Auto-close | Windows closed within 5 min after `delivery_date` passes |
+
+### 5. Proposed Design
+
+#### 5.1 Architecture overview
+
+```mermaid
+flowchart LR
+  K[Cook] -->|POST /cook/availability| CA[cookAvailability controller]
+  CA --> PG[(cook_availability)]
+  CU[Customer] -->|POST /orders| OR[orders controller]
+  OR -->|resolve open window per cook| PG
+  OR -->|snapshot window id + delivery date| OD[(orders)]
+  SW[Worker: window close sweep] --> PG
+```
+
+| Component | Responsibility |
+| --- | --- |
+| `cookAvailability` controller | Open, view, (open question) replace/close a window |
+| `resolveOrderableWindow(cookId, manager)` | Deep helper used by checkout: returns the open window or throws `COOK_NOT_TAKING_ORDERS` / `ORDER_DEADLINE_PASSED` |
+| Close sweep | Repeatable job in the `OrderExpiry` worker: `UPDATE … SET status = 'CLOSED' WHERE status = 'OPEN' AND delivery_date < now()` |
+
+#### 5.2 Data model
 
 ```
-- id: uuid
-- cook_id: uuid
-- delivery_date: timestamp with time zone   -- the date the cook will cook & deliver
-- order_deadline: timestamp with time zone  -- must be < delivery_date; last moment an order can be placed against this window
-- status: OPEN | CLOSED                     -- CLOSED once delivery_date has passed, or the cook opens a new window early (§7)
-- created_at / updated_at
+cook_availability                       -- one row per window ever declared; immutable except status
+  id uuid PK
+  cook_id uuid
+  delivery_date timestamptz
+  order_deadline timestamptz            -- CHECK (order_deadline < delivery_date)
+  status OPEN | CLOSED
+  created_at, updated_at
+  UNIQUE (cook_id) WHERE status = 'OPEN'   -- at most one open window
+  INDEX (status, delivery_date)            -- close sweep
+
+orders (+)
+  cook_availability_id uuid               -- snapshot
+  delivery_date timestamptz               -- snapshot; a later window change never moves a placed order
+
+meals (−)
+  available_date, order_deadline, next_available_date   -- drop (code already removed)
 ```
 
-`UNIQUE` partial index: at most one `OPEN` row per `cook_id` at a time (`WHERE status = 'OPEN'`) — the DB-level guard against a cook accidentally (or concurrently) opening two windows.
+**Migration:** existing orders get `NULL` `cook_availability_id`/`delivery_date`; code treats NULL as "legacy order, 24 h rule not enforceable".
 
-**`orders`** gains:
+#### 5.3 Interfaces / API
+
+All under `/v1/cook` (cook guard chain).
+
+| Method + path | Request | Success | Errors |
+| --- | --- | --- | --- |
+| `POST /v1/cook/availability` | `{deliveryDate, orderDeadline}` ISO timestamps | 201 window | 400 deadline ≥ date / in the past; 400 `WINDOW_ALREADY_OPEN` |
+| `GET /v1/cook/availability/current` | — | 200 window or 404 | — |
+| Public: meal and cook responses gain `currentWindow: {deliveryDate, orderDeadline} \| null` | — | — | — |
+
+Checkout (`POST /v1/orders`) gains two error cases: `COOK_NOT_TAKING_ORDERS` (400), `ORDER_DEADLINE_PASSED` (400). Order responses gain `deliveryDate`.
+
+#### 5.4 Key flows
+
+**Open a window:** validate `now < orderDeadline < deliveryDate` → `INSERT … status OPEN` → unique violation on the partial index → 400 `WINDOW_ALREADY_OPEN`.
+
+**Checkout with a window**
+
+```mermaid
+sequenceDiagram
+  participant C as Customer
+  participant O as createOrder
+  participant DB as Postgres
+  C->>O: POST /orders {cartId, cookId, ...}
+  O->>DB: BEGIN
+  O->>DB: SELECT … FROM cook_availability WHERE cook_id AND status='OPEN' FOR SHARE
+  alt none
+    O-->>C: 400 COOK_NOT_TAKING_ORDERS
+  else now() > order_deadline
+    O-->>C: 400 ORDER_DEADLINE_PASSED
+  end
+  O->>DB: reserveInventory; INSERT orders (cook_availability_id, delivery_date); INSERT order_items; DELETE cart_items
+  O->>DB: COMMIT
 ```
-- cook_availability_id: uuid   -- snapshot of which window this order was placed against
-- delivery_date: timestamp with time zone   -- snapshot of cook_availability.delivery_date at order creation, so a later window change never retroactively moves an already-placed order's date
-```
 
-**`meals`** loses `available_date` and `order_deadline` (code done — Joi schema, `addMeal` params, entity columns, and the `verifyMealIsOrderable` checks removed; DB migration to actually drop the columns not generated yet per standing instruction — flagged in Open questions). `next_available_date` has also been removed from the entity (code only; the column drop is part of the same pending migration). Until the `cook_availability` table below exists, a meal is orderable purely by existing and having stock (`remainingOrders > 0`) — there is currently no time-based gate at all; *when* it can be ordered will be governed by its cook's current `cook_availability` row once that ships.
+**Cook cancel of a paid order (extends `order.md`):** allowed only by the order's cook, only while `now() < orders.delivery_date − 24 h`, and only before rider pickup. Cancelling also cancels the delivery (terminal, no re-dispatch) and — once `refund.md` exists — refunds the customer. Until then escrow stays held (see §7.1).
 
-## 3. Flow
+**Window close:** sweep every 5 min closes windows past `delivery_date`. Checkout does not rely on the sweep (it checks `order_deadline` itself).
 
-1. **Cook declares a window.** `POST /cook/availability {deliveryDate, orderDeadline}`. Validates `orderDeadline < deliveryDate` and both are in the future. Guard: the cook has no existing `OPEN` row (§7 covers replacing one early).
-2. **Checkout validation** (`verifyMealIsOrderable`, replacing its current per-meal date checks): resolve the meal's cook's current `OPEN` `cook_availability` row. No open row, or `now > order_deadline` → reject ("this cook isn't taking orders right now" / "order deadline has passed"), same error-aggregation shape the function already has.
-3. **Order creation** (`createOrder`) snapshots `cookAvailabilityId` and `deliveryDate` from that row onto the order, in the same transaction as today's stock reservation.
-4. **Window closes** once `delivery_date` passes (a sweep, mirroring `releaseExpiredOrderInventory`'s pattern) or once the cook opens a new one — out of scope to build in this change unless you want it now (§7).
+#### 5.5 Failure modes & edge cases
 
-## 4. Interaction with `order.md` and `delivery.md`
+| Failure | Detection | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Double-submit open | Partial unique index | Second rejected | 400 `WINDOW_ALREADY_OPEN` |
+| Checkout races deadline | Check on DB clock inside tx | Order exactly at deadline | `now() > deadline` rejects; inclusive boundary documented |
+| Cook replaces window with orders attached | — | Customers' delivery date ambiguous | Open question §7.3; orders keep their snapshot regardless |
+| Sweep down | Windows stay OPEN past date | New orders blocked anyway by deadline check | Sweep is cosmetic for correctness |
+| Ready marked far from delivery date | — | Food delivered on wrong day | Open question §7.5 |
+| Legacy orders without delivery date | NULL | 24 h rule can't apply | Allow cook cancel pre-pickup as today |
 
-- `order.md`'s checkout flow (§2) now resolves availability at the **cook** level instead of the meal level — its step 2 validation changes from "each meal is still within its `availableDate`/`orderDeadline`" to "the cook has an open availability window with `orderDeadline` not yet passed."
-- The order's `deliveryDate` is what the new cancellation rule below measures against, and what `delivery.md`'s cook-ready trigger (§6.1c) is understood to be preparing food *for* — the cook marking "ready" is expected to happen on/around this date, though nothing in this spec enforces that timing yet (open question, §7).
+### 6. Modules & test plan
 
-## 5. New order-cancellation rule (extends `order.md`)
+| Module | Tests |
+| --- | --- |
+| Window validator | `now < deadline < date`; boundary equality; timezone (unit) |
+| `resolveOrderableWindow` | none / open / deadline passed / closed (integration) |
+| Cook-cancel policy `canCookCancel(order, delivery, now)` | 24 h boundary; pickup states rejected; legacy NULL date (unit) |
+| Checkout snapshot | Order carries window id and date; later window change doesn't alter it (integration) |
 
-Per your instruction, this **replaces/extends** `order.md`'s existing `cancelOrder` (currently: only `PENDING`, i.e. pre-payment, cancellable by the customer):
+### 7. Open questions
 
-- **A `PAID` order can be cancelled by the cook only**, and only while `now < order.deliveryDate − 24h`. Attempting it within the 24h window, or as any other actor, is rejected — `RouteError`, 400.
-- **Why 24h, why cook-only:** your instruction — prevents last-minute disappointment for a customer expecting delivery that day, and keeps the decision with the party who actually knows whether they can fulfil it (stock, capacity), not the customer second-guessing a paid order.
-- **This does not yet refund the customer.** Cancelling a `PAID` order flips `orders.status = CANCELLED`, but escrow (`ESCROW_HOLD` pending-balance row, per `delivery.md` §4.3) is **not** released or reversed by this action — the refund flow is v2, same gap already flagged in `delivery.md` §13.2 (cancel and failure without refund). This is a real product gap worth restating plainly: a cook could cancel a paid order today and the customer's money would sit un-refunded in escrow with no automated path back, until v2 ships. Needs explicit sign-off before this rule goes live for real cooks — see §7.
-- **A cancelled order cancels its delivery** (your instruction). If a `Delivery` row exists for the order (any status from `PENDING_DISPATCH` through `AT_COOK`) it moves to `CANCELLED`, **terminal, no re-dispatch** — distinct from the existing pre-pickup `CANCELLED → OFFERING` re-dispatch branch in `delivery.md` §7, which is for an operational rider/cook drop, not an actual order cancellation. **This reuses the same `DeliveryStatus.CANCELLED` value for two different meanings** (recoverable operational drop vs. terminal order-cancel) — flagged explicitly in `delivery.md`'s update below; worth deciding whether that's acceptable or whether the order-cancel path needs its own terminal state.
-- **If the rider already has the food** (`PICKED_UP` or later), this cancellation path does not apply — `now < deliveryDate − 24h` should already preclude this in practice (pickup only happens close to/at the delivery date), but the guard should explicitly reject cancelling a `PICKED_UP`/`COMPLETED` delivery's order regardless, as a defensive backstop.
+1. **Cook cancel leaves escrow unrefunded until `refund.md` ships** — explicit sign-off needed before real cooks can cancel paid orders.
+2. `DeliveryStatus.CANCELLED` already means "operational drop, re-dispatch" in the original delivery design and "terminal order cancel" here — split into two states or add a discriminator? (Current code only uses it for terminal cancel.)
+3. Replacing an open window early: block while orders reference it, or require cancelling those orders first?
+4. Should a window close automatically once all meals sell out?
+5. Should "ready" be blocked/warned when far from `delivery_date`?
 
-## 6. Concurrency & idempotency
+### Pre-requisites
 
-- `UNIQUE ... WHERE status='OPEN'` on `cook_availability` stops a double-submit from opening two windows.
-- Order cancellation: conditional `UPDATE orders SET status='CANCELLED' WHERE id=:id AND status='PAID'` — a retried/double-tap cancel is a safe no-op once the first succeeds. The paired delivery cancel happens in the same transaction.
-- Checkout's availability check should be part of the same read used for order creation (no separate stale read-then-trust), same principle as stock's conditional reservation.
-
-## 7. Open questions
-
-1. **This cancellation rule leaves escrow unrefunded (see §5).** Needs explicit sign-off before it ships — a cook-facing "cancel" button that doesn't return the customer's money is a real support/trust risk, not just a technical gap.
-2. **`DeliveryStatus.CANCELLED` now means two different things** (operational re-dispatch vs. terminal order-cancel) — decide whether to split this into two distinct states (e.g. `CANCELLED` vs. `TERMINATED`) before implementation, or accept the overload with a discriminating field.
-3. **Replacing an `OPEN` window early** (cook wants to change their declared date before it passes) — not specced; either block it while any order references the current window, or require closing/cancelling those orders first. Needs a decision.
-4. **A sweep to auto-`CLOSE` a window once `delivery_date` passes** — not built here; needed so `verifyMealIsOrderable` doesn't have to compute "is this window still valid" from `delivery_date` on every read indefinitely.
-5. **Should the cook's "ready" signal (`delivery.md` §6.1c) be blocked/warned if called well before or after the declared `deliveryDate`?** Not enforced in this spec.
-6. **Migration** for `cook_availability`, `orders.cook_availability_id`/`delivery_date`, and dropping `meals.available_date`/`order_deadline` (code no longer references them) — designed here, not generated yet, per standing instruction.
+- First migration (new table, order columns, meal column drops).
+- `routes/v1/cook` populated (also the target home of cook order actions — `order.md`).

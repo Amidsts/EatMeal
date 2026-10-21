@@ -1,158 +1,151 @@
 # Order Payment (Wallet → Escrow)
 
-## 1. Scope
+| | |
+| --- | --- |
+| Status | Built; drift in §2 |
+| PRD | `product-requirement-documents/07-payment-escrow-settlement.md` (PAY-FR-1…5, 13) |
+| Code | `controllers/orders` (`payOrder`, `settlePayment`), `controllers/orders/util_order.ts` (`validateOrderPayment`), `models/{payment,ledger,journal,pendingBalance,delivery}` |
+| Rules | `payment.md` (ledger invariants, system wallets) |
 
-Order payment is a customer paying for a `PENDING` order out of their own wallet balance. It is a **purely internal money movement** — wallet to escrow — with no provider API call and no webhook. Money already sitting in the customer's wallet (from wallet funding, refunds, etc.) simply gets re-labelled as "held for this order" via double-entry ledger legs; no cash crosses the Provider boundary at this step.
+### 1. Summary
 
-**Only customers pay, and only for their own order.** Settlement out of escrow to the cook/rider/platform-revenue wallets happens later, on delivery — out of scope here (see `disbursement.md`).
+A customer pays for their own `PENDING`, unexpired order from their wallet balance. It is a purely internal movement — customer wallet → `ESCROW` — with no provider call and no webhook. One transaction debits the customer conditionally, writes a `PAYMENT` journal with two legs, credits escrow, settles the payment row, flips the order to `PAID`, records an `ESCROW_HOLD` earmark and creates the order's `PENDING_DISPATCH` delivery row. The amount always comes from `orders.total` server-side. Trade-off accepted: synchronous, in-request settlement (fast, simple) because no external system is involved.
 
-## 2. Entry point
+#### 1.2 Goals & Non-Goals
 
-`POST /v1/orders/payment {orderId}` — the customer initiates payment for one of their own `PENDING` orders. No payment method, no provider selection — the only source of funds is the wallet.
+**Goals**
+- A customer is debited at most once per order, regardless of double taps, retries or tabs.
+- No state where the wallet is debited without escrow credit, ledger legs and `PAID` — or vice versa.
+- Insufficient balance fails cleanly and leaves the order payable until its deadline.
 
-## 3. Data model
+**Non-goals**
+- Paying by card/transfer directly (wallet only; top-up is `wallet_funding.md`).
+- Partial payments, split payments, tips.
+- Settlement out of escrow (`delivery.md` completion) and refunds (`refund.md`).
 
-Follows this codebase's entity conventions (uuid PK, snake_case columns, `numeric(100, 6)` for every money column, `Partial<Entity>` static helpers on `BaseEntity`).
+### 2. Background
 
-**`payments`** — one row per payment attempt against an order.
+**What exists today:** `POST /v1/orders/payment {orderId}` → `validateOrderPayment` (customer role; order owned by caller; `PENDING`; deadline not passed; total > 0; already `SETTLED` → silent no-op; balance ≥ total) → redlock `wallet:pay:<customerWalletId>` → `settlePayment`.
 
-```
-- id: uuid
-- order_id: uuid                  -- FK to orders
-- wallet_id: uuid                 -- FK to wallets, the customer's CUSTOMER wallet debited
-- amount: numeric(100, 6)         -- = orders.total at the moment of payment
-- currency: Currency
-- status: PENDING | SETTLED | FAILED | REFUNDED
-- journal_id: uuid | null         -- set once SETTLED and the journal/ledger entries exist
-- error_message: string | null
-- created_at / updated_at: timestamp
-```
+**Current state vs design (verified 2026-10-20)**
 
-A **unique index on `order_id`** — an order can have at most one non-`FAILED` payment row at a time (§6). A prior `FAILED` attempt doesn't block a retry; retries create a new row, same as `wallet_funding`'s `provider_reference` uniqueness doesn't block a fresh reference after a failed attempt.
+| # | Issue | Evidence | Severity |
+| --- | --- | --- | --- |
+| P1 | No unique guard on `payments.order_id`; idempotency relies on the redlock + conditional `PENDING → PAID`. A losing concurrent attempt still inserts a `PENDING` payment row (later marked `FAILED`). | `payment.entity.ts` has no index | Medium |
+| P2 | Journal and payment rows are created **before** the transaction; on rollback the journal is orphaned (no legs). | `settlePayment` | Medium |
+| P3 | Lock held → plain `Error` → masked 500 instead of a retryable 409/400. | `payOrder` | Low |
+| P4 | Already-paid order returns 200 with no body (silent); clients can't distinguish "paid now" from "was already paid". | `validateOrderPayment` returns null | Low |
+| P5 | Payment-success notifications not sent (notification worker disabled). | — | Medium |
+| P6 | Missing escrow system wallet surfaces as `WALLET_NOT_FOUND(undefined)` inside the tx. | `getSystemWallet` lookup-only | Blocker until seeded |
 
-**`journals`** — reuses the existing table; a payment is one journal.
+### 3. Requirements & Constraints
 
-```
-- id: uuid
-- event_type: EventType.PAYMENT   -- already defined in models/journal/journal.types.ts
-- event_id: uuid                  -- payments.id
-```
+**Functional:** PAY-FR-1…5, 13, 14.
 
-**`ledger`** — reuses the existing table, insert-only. A payment produces exactly two legs that sum to zero:
+**Non-functional**
 
-```
-- id: uuid
-- wallet_id: uuid                 -- one leg per wallet touched
-- journal_id: uuid
-- amount: numeric(100, 6)         -- signed: - for the customer debit leg, + for the escrow credit leg
-- reference_id: string            -- = payments.id, for tracing
-- reason: string                  -- "order_payment"
-```
+| Concern | Target |
+| --- | --- |
+| Latency | p95 < 500 ms |
+| Exactly-once debit | 0 double debits; partial unique index + conditional state flip |
+| Atomicity | One transaction for all writes in §5.4 step 4 |
+| Lock | Redlock TTL ≤ 10 s on `wallet:pay:<walletId>` (contention optimisation only) |
 
-No new `bank_account`/provider tables — this flow never talks to Provider. `BASE`/`platformAccount` is **not** a counterparty here (per `payment.md`'s own note): cash already crossed the Provider boundary when the wallet was funded. Paying for an order just moves value between two of _your own_ books — customer wallet → escrow — so `BASE` stays untouched.
+### 5. Proposed Design
 
-**Wallet involved**: the customer's `WalletType.CUSTOMER` wallet (debit) and the system-owned `WalletType.ESCROW` wallet (credit), resolved via `WalletEntity.getSystemWallet(WalletType.ESCROW, currency)` (same helper `wallet_funding.md` uses for `BASE`).
+#### 5.1 Architecture overview
 
-## 4. Flow
-
-```
-Customer
-   │ POST /v1/orders/payment {orderId}
-   ▼
-1. Load order, lock/validate:
-     - order exists and belongs to the caller             → 404 otherwise
-     - order.status === PENDING                            → 400 otherwise ("already paid / cancelled / expired")
-     - order.deadline has not passed                        → 400 otherwise (let the expiry sweep own this order instead)
-   │
-   ▼
-2. Idempotency guard (§6): a payments row already exists for this order_id?
-     - status SETTLED  → return the existing payment, no-op (duplicate request/double-tap)
-     - status PENDING  → return the existing payment, no-op (a prior request is/was in flight)
-     - status FAILED   → proceed to create a fresh attempt (row #2 for this order)
-     - none            → proceed
-   │
-   ▼
-3. Resolve wallets:
-     - customer wallet  = WalletEntity.getWallet({ userId, type: CUSTOMER })
-     - escrow wallet     = WalletEntity.getSystemWallet(ESCROW, order.currency)
-   │
-   ▼
-4. Balance check: customer wallet.balance <= 0 || wallet.balance >= order.total     → 400 "insufficient wallet balance" otherwise
-   │  (an advisory check only — the real guard is the conditional UPDATE in step 6)
-   ▼
-5. Insert `payments` row (status: PENDING) — this is the idempotency anchor for step 2 on any retry
-   │
-   ▼
-6. Inside one DB transaction, guarded by a redlock (§7) on `wallet:pay:<customerWalletId>`:
-     a. Conditional debit: UPDATE wallets SET balance = balance - :amount
-                            WHERE id = :customerWalletId AND balance >= :amount
-        → if affected !== 1, roll back the whole transaction, mark payment FAILED,
-          error_message "insufficient wallet balance" (the real, race-proof guard — see §7)
-     b. create journal (event_type: PAYMENT, event_id: payment.id)
-     c. insert 2 ledger legs: customer wallet (-amount), escrow wallet (+amount)
-     d. UPDATE wallets SET balance = balance + :amount WHERE id = :escrowWalletId  (atomic, unconditional — escrow always accepts)
-     e. update payments.status = SETTLED, journal_id = journal.id
-     f. update orders.status = PAID  (conditional WHERE status = PENDING; affected !== 1 → roll back, 400)
-     g. INSERT pending_balances ESCROW_HOLD (escrow wallet, reference = order.id, amount = payment.amount) ON CONFLICT DO NOTHING  — delivery.md §6.1a
-     h. INSERT deliveries (status PENDING_DISPATCH, pickup/dropoff snapshot) ON CONFLICT (order_id) DO NOTHING  — delivery.md §6.1a
-   │
-   ▼
-7. Notify customer + cook that payment succeeded (same TODO gap as wallet_funding.md §4 step 9 —
-   no wallet-event notification path exists yet)
+```mermaid
+flowchart LR
+  C[Customer] -->|POST /orders/payment| P[payOrder]
+  P --> L[(Redis lock wallet:pay:id)]
+  P --> DB[(orders, payments, wallets, journals, ledger, pending_balances, deliveries)]
+  P -. after commit .-> N[notify customer + cook - planned]
 ```
 
-Step 6a is the whole flow's load-bearing line. Everything before it (step 4's balance check) is UX, not correctness — it only exists so a customer with an obviously insufficient balance gets a clean error immediately instead of discovering it after row creation. The transaction rolls back cleanly on 6a's failure since nothing else in the transaction has committed yet.
+No provider, no queue. The delivery row created here is not dispatched until the cook marks the order ready (`delivery.md`).
 
-## 5. Authorization
-
-- `POST /v1/orders/payment {orderId}` requires the standard authenticated-session middleware, same as every other order route.
-- The order resolved must belong to the caller (`order.customerId === req.userId`) — reject with 404 (not 400 — don't leak the existence of other customers' orders) otherwise.
-- No provider/webhook trust boundary exists in this flow at all — every input (`orderId`) comes from an authenticated session, and the amount is _never_ taken from the request body; it is always read server-side from `order.total`. This is the one flow in the whole payments surface where the client cannot influence the amount moved, precisely because there's no external gateway to hand an amount to in the first place.
-
-## 6. Idempotency
-
-Two layers — fewer than `wallet_funding.md`'s three, because there's no provider webhook here to deliver "at least once":
-
-1. **Funding-record duplicates never apply** — irrelevant here, no provider involved.
-2. **`payments.order_id` uniqueness among non-`FAILED` rows** — the primary guard (§4 step 2). A double-tap on "Pay now", a client retry-on-timeout, or a second browser tab all resolve to "return the existing `PENDING`/`SETTLED` row" rather than debiting the wallet twice. Enforced with a **partial unique index** (`UNIQUE (order_id) WHERE status != 'FAILED'`). A plain unique index on `order_id` alone would incorrectly block a legitimate retry after a `FAILED` attempt.
-3. **Concurrent identical requests racing step 5** — two simultaneous `POST /pay` calls for the same order can both pass step 2's guard before either has inserted a row (the check-then-insert gap). The partial unique index above is what actually closes this: `insertData`-style `INSERT ... ON CONFLICT DO NOTHING` on `payments`, same helper convention as `WalletFundingEntity`/`WebhookEventEntity`, means only one insert wins; the loser re-reads the row that was actually inserted and treats it as the §4-step-2 "already exists" case rather than proceeding to debit.
-
-## 7. Concurrency control
-
-- **The wallet debit never does read-modify-write.** Step 6a is a single conditional `UPDATE ... WHERE balance >= :amount`, not a `SELECT balance` → compare in application code → `UPDATE`. This is the same fix already applied to inventory reservation (`reserveInventory`'s conditional `UPDATE ... WHERE remaining_orders >= :quantity`) and to wallet-funding credits — same bug class, same fix, third occurrence in this codebase. Two concurrent payment attempts against a wallet with just enough balance for one of them can't both succeed; Postgres serializes via the row lock the `UPDATE` itself takes, and exactly one gets `affected === 1`.
-- **The escrow credit (step 6d) does not need a conditional guard** — escrow always accepts more, there's no insufficiency case on the credit side. Same asymmetry `wallet_funding.md` accepts for `BASE`'s debit leg (unconditional, since `BASE` is allowed to go negative as a clearing account).
-- **Steps 6a–6f run inside one DB transaction.** The debit, the journal, both ledger legs, the escrow credit, and both status flips (`payments.status`, `orders.status`) either all commit or none do — there is never a state where a customer's wallet was debited but no escrow credit or journal exists, or where `orders.status` flips to `PAID` without a corresponding ledger entry.
-- **A `redlock` on the customer's wallet** (`wallet:pay:<customerWalletId>`), taken for the duration of steps 5–6, same role as `wallet_funding.md §7`'s `wallet:fund:<walletId>` lock: not a substitute for the conditional `UPDATE`'s correctness guarantee (that holds with or without the lock), but a contention/throughput optimization — it stops two concurrent payment attempts for the _same customer_ (a double-tap racing a legitimate retry) from both doing redundant idempotency-check reads and journal-creation work against each other before the DB-level guards resolve which one actually wins.
-- **No lock is needed on the order or the escrow wallet.** The order's own state machine (§9) plus the `payments.order_id` uniqueness (§6) already prevent two payments from applying to one order; escrow's credit is unconditional and commutative, so concurrent credits from _different_ orders' payments never conflict with each other.
-
-## 8. Failure & reconciliation
-
-- **Insufficient balance at debit time (step 6a)** — mark the `payments` row `FAILED`, `error_message: "insufficient wallet balance"`; no journal, no ledger entries, no status change on the order (`orders.status` stays `PENDING`, so the customer can retry once they've funded their wallet, until the order's own deadline sweep catches it — see `order.md §... releaseExpiredOrderInventory`).
-- **Order already past its payment deadline** — rejected before any wallet touch (§4 step 1); the order's own expiry sweep (`releaseExpiredOrderInventory`, already implemented in `controllers/orders`) owns releasing that inventory, this flow doesn't duplicate that responsibility.
-- **Balance-integrity sweep** — reuses the same sweep `wallet_funding.md §8` already specs (`wallets.balance` vs `SUM(ledger.amount)`), since this flow writes to the same `wallets`/`ledger` tables. No separate sweep needed for order payment specifically.
-
-## 9. Status machine
-
-**`payments`**
+#### 5.2 Data model
 
 ```
-PENDING ──debit + credit succeed──▶ SETTLED   (escrow credited, terminal)
-PENDING ──insufficient balance───▶ FAILED     (terminal, retryable via a new row)
-PENDING ──stuck-payment sweep────▶ FAILED     (terminal, error_message: "expired")
+payments
+  id, order_id, wallet_id (customer CUSTOMER wallet), amount numeric(100,6) (= orders.total),
+  currency, status PENDING | SETTLED | FAILED | REFUNDED, journal_id, error_message
+  PROPOSED: UNIQUE (order_id) WHERE status <> 'FAILED'
 ```
 
-**`orders`** (the slice this flow owns)
-
+Ledger (one `PAYMENT` journal, reason `order_payment`, `reference_id = payment.id`):
 ```
-PENDING ──payment SETTLED────────▶ PAID
+customer wallet  −total
+ESCROW           +total
 ```
 
-No other order transition is triggered from this flow — `PAID → PROCESSING → ... → DELIVERED` and `PENDING → CANCELLED`/`EXPIRED` are owned elsewhere (`order.md`).
+Also written: `pending_balances (ESCROW wallet, reference = order.id, ESCROW_HOLD, amount = total, HELD)`; `deliveries (order_id UNIQUE, PENDING_DISPATCH, pickup = cook profile location, dropoff = customer profile location, delivery_fee snapshot)`.
 
-- No transition leaves `SETTLED` — a `payments` row is immutable once terminal, same principle as `wallet_funding.md §9` and the ledger itself. A refund on order cancellation is a distinct new event (a `REFUND` journal crediting the customer wallet and debiting escrow), never a mutation of the original `payments` row.
-- Ledger stays write-and-read-only — no `UPDATE`/`DELETE`, consistent with every other flow touching this table.
+#### 5.3 Interfaces / API
 
-## Pre-requisites
+| Method + path | Auth | Request | Success | Errors |
+| --- | --- | --- | --- | --- |
+| `POST /v1/orders/payment` | JWT + complete profile, customer | `{orderId}` | 200 `{ payment: {id, status, amount}, order: {id, status} }` (proposed; today empty 200). Repeat after success returns the same body. | 404 not your order; 400 `ORDER_NOT_AWAITING_PAYMENT`, `ORDER_PAYMENT_WINDOW_EXPIRED`, `INSUFFICIENT_WALLET_BALANCE`, `ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER`, `INVALID_ORDER_AMOUNT`; 409 payment in progress (proposed) |
 
-- The `ESCROW` system wallet must exist for each currency before this flow can run — same bootstrap requirement `wallet_funding.md` already states for `BASE`, via `WalletEntity.getSystemWallet` (note: as currently implemented this is a plain lookup, not a get-or-create — the system wallet must be seeded ahead of time or this call needs restoring its `orIgnore`-insert fallback before go-live).
-- `orders.total`, `orders.currency` must already be finalized by the time this flow runs (they are — set at order creation, per `order.md §3`).
+The amount is never accepted from the client.
+
+#### 5.4 Key flows
+
+```mermaid
+sequenceDiagram
+  actor C as Customer
+  participant P as payOrder
+  participant R as Redis
+  participant DB as Postgres
+  C->>P: {orderId}
+  P->>DB: order (id, customer_id), status PENDING, deadline > now, total > 0
+  P->>DB: payments for order — SETTLED? → return existing (200)
+  P->>DB: customer wallet; advisory balance check
+  P->>R: lock wallet:pay:<walletId> (held → 409)
+  P->>DB: BEGIN
+  P->>DB: INSERT payments PENDING (partial unique; conflict → return existing)
+  P->>DB: UPDATE wallets SET balance = balance − total WHERE id AND balance >= total
+  Note over P,DB: affected = 0 → ROLLBACK, mark attempt FAILED "insufficient balance", 400
+  P->>DB: postJournal(PAYMENT: customer −total, ESCROW +total)
+  P->>DB: payments → SETTLED, journal_id
+  P->>DB: UPDATE orders SET status PAID WHERE id AND status = 'PENDING' (miss → ROLLBACK, 400)
+  P->>DB: INSERT pending_balances ESCROW_HOLD ON CONFLICT DO NOTHING
+  P->>DB: INSERT deliveries PENDING_DISPATCH ON CONFLICT (order_id) DO NOTHING
+  P->>DB: COMMIT
+  P->>R: unlock
+  P-->>C: payment + order
+  P-)P: notify (after commit, planned)
+```
+
+Changes vs code: journal + payment insert move inside the transaction (P2), partial unique index (P1), 409 for held lock (P3), response body (P4). A `FAILED` attempt row is written in a separate short transaction after rollback, for audit.
+
+#### 5.5 Failure modes & edge cases
+
+| Failure | Detection | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Double tap / two tabs | Lock + partial unique + conditional `PENDING → PAID` | One debit | Loser gets existing payment or 409 |
+| Insufficient balance at debit (race with another spend) | `affected = 0` | No money moves | 400; order stays `PENDING` until deadline |
+| Expiry sweep wins the race | Conditional order update misses | Rollback, nothing debited | 400 `ORDER_NOT_AWAITING_PAYMENT` |
+| Escrow wallet missing | Lookup null | Payment impossible | Seed system wallets; fail closed with critical log |
+| Cook/customer has no location | NULL pickup/dropoff | Dispatch can't find riders | Payment still succeeds; dispatch backs off and alerts (`delivery.md`) |
+| Crash after commit before response | — | Client unsure | Retry returns the existing `SETTLED` payment |
+| Stuck `PENDING` payment row (crash mid-flow, pre-fix) | Sweep (proposed) | Blocks partial index | Sweep marks `FAILED` "expired" after 5 min |
+
+### 6. Modules & test plan
+
+| Module | Tests |
+| --- | --- |
+| `validateOrderPayment` | Ownership 404; status; deadline; zero total; already settled (unit with fakes) |
+| `settlePayment` | Atomicity: inject failure after each step → nothing persists; legs sum to zero; escrow hold amount = total; delivery row created once (integration) |
+| Concurrency | Two parallel payments for one order → one debit; two orders sharing a balance enough for one → one succeeds (integration) |
+
+### 7. Open questions
+
+1. Should payment also be allowed in the same request as checkout (create + pay) to reduce abandoned orders?
+2. Notification copy and recipients on payment success (PRD 10).
+
+### Pre-requisites
+
+- `ESCROW_NGN` system wallet seeded; customer wallet exists (`POST /v1/wallet`).
+- Migration: partial unique index on `payments(order_id)`.

@@ -1,151 +1,199 @@
-# Wallet Funding Lifecycle
+# Wallet Creation & Funding
 
-## 1. Scope
+| | |
+| --- | --- |
+| Status | Built with critical defects (§2) — **no funding can currently settle** |
+| PRD | `product-requirement-documents/06-wallet-and-funding.md` (WAL-FR-1…15, 19) |
+| Code | `controllers/wallet` (`createWallet`, `getWallet`, `initiateWalletFunding`), `controllers/wallet/bankAccountProvider.ts`, `controllers/paystack/{client,funding,index}.ts`, `controllers/providers`, `routes/v1/wallet`, `models/{wallet,walletFunding,bankAccount}` |
+| Rules | `payment.md` (ledger, BASE semantics); `webhook.md` (ingestion) |
 
-Wallet funding is a customer moving money from an external source (bank transfer, card, USSD) into their EatMeal wallet as spendable platform credit. It is **inbound only** — there is no path from wallet funding back out to a bank; withdrawals/refunds are separate flows (rider withdrawal, order-cancellation refund-to-wallet) and are out of scope here.
+### 1. Summary
 
-**Only `WalletType.CUSTOMER` wallets can be funded.** A `RIDER_EARNINGS` (or any future non-customer) wallet only ever receives internal credits from settlement — it has no external funding path, no dedicated NUBAN for this purpose, and any funding attempt against one is rejected before touching money.
+Each user gets one wallet typed by role, and customers get a Paystack dedicated virtual account (NUBAN) at wallet creation. Money reaches a customer wallet two ways — a passive bank transfer to the NUBAN, or an app-initiated card/USSD charge — and both are credited **only** by the `charge.success` webhook after re-verifying the transaction with Paystack's API. Crediting is one `WALLET_FUNDING` journal: `BASE −amount`, `customer +amount`, in one transaction with the funding row's status flip. Trade-off accepted: the user waits for the webhook (seconds) instead of trusting the client redirect, in exchange for never crediting unpaid money.
 
-## 2. Entry points
+#### 1.2 Goals & Non-Goals
 
-Two distinct ways money reaches a wallet, both converging on the same webhook-driven credit step:
+**Goals**
+- Every successful provider charge credits exactly one customer wallet exactly once.
+- Amounts come from Paystack's verify API, never the webhook payload or the client.
+- Unmatched deposits are held for manual review, never lost or credited to the wrong wallet.
+- Only `CUSTOMER` wallets can be externally funded.
 
-**a. Bank transfer to the dedicated NUBAN (passive, no app-initiated step)**
-Every customer already has a `BankAccountEntity` row (`type: NUBAN`) provisioned at wallet creation (see `controllers/wallet`). A transfer to that account number can arrive at any time. Paystack fires `charge.success` on the existing webhook pipeline (`POST /v1/webhook/paystack/callback`) with `data.channel === "dedicated_nuban"`.
+**Non-goals**
+- Withdrawals, payouts (`disbursement.md`), refunds (`refund.md`).
+- Multiple providers live at once (`ACTIVE_PROVIDER` flag picks one; only Paystack implemented).
+- Chargeback handling (open question in `payment.md`).
 
-**b. Card / USSD (active, app-initiated)**
-`POST /v1/wallet/fund {amount, paymentMethod}` — the customer picks an amount and pays inline. The backend must:
+### 2. Background
 
-1. Resolve the caller's `CUSTOMER` wallet; 404 if none.
-2. Generate an idempotency reference (`fund_<uuid>`), create a `wallet_funding` row (`status: PENDING`).
-3. Call Paystack's transaction-initialize endpoint with that reference, `amount`, `email`, and a webhook-only channel restriction matching `paymentMethod`.
-4. Return the provider's `authorization_url` (card) or USSD code to the client. **Nothing is credited here** — this step only starts the payment; the webhook is still the sole source of truth for success.
+**What exists today**
+- `POST /v1/wallet` → `createWallet`: redlock `wallet:create:<userId>` (400 if held) → existing wallet returned → else create Paystack customer + dedicated account → `bank_accounts` row (`NUBAN`) → `wallets` row (`WalletType[user.role]`, currency from country).
+- `GET /v1/wallet/retrieve` → caller's wallet.
+- `POST /v1/wallet/fund {amount: int naira > 0, paymentMethod: CARD|USSD}` + optional `Idempotency-Key` header → `initiateWalletFunding`: customer only; `createWallet` (idempotent); reference = key or `fund_<uuid>`; existing row for that reference → return it (PENDING/SETTLED) or 400 (failed); insert `wallet_funding` (PENDING) → Paystack initialize (amount × 100 kobo, single channel) → row updated to `PROCESSING` with `provider_reference` and metadata → return `{reference, authorizationUrl}`.
+- Webhook path in `webhook.md`; worker → `processChargeEvent` → `charge.success` / `charge.failed`.
 
-Both paths terminate in the same webhook handler and the same credit logic below — a card/USSD payment isn't "trusted" any more than a bank transfer just because the app initiated it.
+**Current state vs design (verified 2026-10-20)**
 
-## 3. Data model
+| # | Issue | Evidence | Severity |
+| --- | --- | --- | --- |
+| F1 | **BASE leg throws.** Settlement calls `creditBalance(base, negateMoney(amount))`; `creditBalance` rejects non-positive amounts → the transaction always rolls back → **no funding ever credits**. | `settleWalletFunding` | Critical |
+| F2 | **Card/USSD rows have no journal.** `initiateWalletFunding` inserts without `journal_id`; settlement writes legs with `journalId: walletFunding.journalId!` (null) → NOT NULL violation. | `initiateWalletFunding`, `settleWalletFunding` | Critical |
+| F3 | Webhook processing reads `payload.type`, but Paystack sends `event`; `.split` on undefined throws → every job fails. | `processWebhookEvent` (see `webhook.md` W1) | Critical (verify with a real event) |
+| F4 | `resolveWallet` returns an un-awaited promise for card/USSD references → `wallet.id` undefined → lock key `wallet:fund:undefined`. | `resolveWallet` | High |
+| F5 | Unmatched `customer_code` → logs and returns; no `AWAITING_APPROVAL` row is created (enum exists, never used). Money received but invisible. | `resolveWallet` | High |
+| F6 | Journal created outside the transaction for passive transfers (orphans on failure). | `resolveWallet` | Medium |
+| F7 | Initialize failure leaves the row `PENDING` with `error_message` but no status change; no stuck-row sweep. | `initiateWalletFunding` | Medium |
+| F8 | Lock held → plain `Error`; with no queue retries configured (W3) the event is never reprocessed. | `handleChargeSuccess` | High |
+| F9 | `charge.failed` only fails rows still `PENDING`; card/USSD rows are `PROCESSING`, so failures are never recorded. | `failWalletFunding` | Medium |
+| F10 | Customer not notified on credit. | TODO in code | Medium |
 
-**`wallet_funding`** — one row per funding attempt, matching this codebase's entity conventions (uuid PK, snake_case columns, `Partial<Entity>` static helpers).
+### 3. Requirements & Constraints
 
-```
-- id: uuid
-- wallet_id: uuid                 -- FK to wallets, always a CUSTOMER wallet
-- provider: Provider               -- "paystack"
-- provider_reference: string       -- UNIQUE. Ours for card/USSD (the idempotency key we generate),
-                                    -- Paystack's transaction reference for a passive bank transfer.
-- payment_method: CARD | BANK_TRANSFER | USSD
-- amount: number                   -- kobo, matches Paystack's smallest-unit convention
-- currency: Currency
-- status: PENDING | PROCESSING | SETTLED | FAILED | REFUNDED
-- journal_id: uuid | null          -- set once SUCCESS and the journal/ledger entries exist
-- provider_metadata: jsonb | null  -- raw webhook payload, for audit
-- error_message: string | null
-- created_at / updated_at: timestamp
-```
+**Functional:** WAL-FR-1…15, 19.
 
-`provider_reference` carries a **unique index** — this is the primary idempotency guard (§6).
+**Non-functional**
 
-**`journals`** — one row per business event (a wallet funding is one journal).
+| Concern | Target |
+| --- | --- |
+| Credit latency | p95 < 30 s from Paystack success to wallet credit |
+| Exactly-once | 0 double credits: webhook dedup + unique `provider_reference` + conditional status flip |
+| Initialize latency | p95 < 2 s (Paystack bound), 10 s timeout |
+| Stuck rows | Non-terminal funding older than 30 min swept to `FAILED` "expired" (after a final verify call) |
+| Amounts | Integer naira input; kobo at provider boundary; numeric(100,6) internally |
 
-```
-- id: uuid
-- source_type: WALLET_FUNDING              -- (also used by PAYMENT | REFUND | DISBURSEMENT elsewhere)
-- source_id: uuid                   -- wallet_funding.id
-```
+### 5. Proposed Design
 
-**`ledger`** — immutable double-entry lines, insert-only, never updated or deleted. A wallet funding produces exactly two legs that sum to zero:
+#### 5.1 Architecture overview
 
-```
-- id: uuid
-- user_id: uuid
-- journal_id: uuid
-- amount: number                    -- signed: + for the wallet credit leg, - for the clearing debit leg
-- reference_id: string              -- = wallet_funding.provider_reference, for tracing
-- reason: string                    -- "wallet_funding"
-```
-
-**Internal ledger accounts are not accounts on Provider's side, They're an interpretation of where the money on the Provider's balance conceptually belongs.**
-
-**Here's the mental model that makes it click: Paystack knows you have ₦X. Your ledger's job is to explain what that ₦X is owed to or earmarked for. escrow says "this slice is held for undelivered orders." platform_account says "this slice is our earned margin." payouts_in_transit says "this slice is on its way out the door." They partition the same pool of money into buckets of meaning. The buckets live in your books; the money lives in one Paystack balance.**
-
-The **`BASE` wallet** is a system-owned balance/wallet (a `WalletType.BASE`)
-
-## 4. Flow (bank transfer, the fully passive path)
-
-```
-Customer's bank
-   │ transfer to dedicated NUBAN
-   ▼
-Paystack
-   │ webhook: charge.success (channel = dedicated_nuban)
-   ▼
-POST /v1/webhook/paystack/callback         (existing handler, unchanged)
-   │
-   ├── 1. verify signature (existing — configs/paystack + verifyPaystackSignature)
-   ├── 2. WebhookEventEntity.insertData (existing — dedup on event_id = data.id)
-   ├── 3. enqueue PaystackWebhookEvents job (existing)
-   ▼ ack 200 immediately
-
-[async, in workers/paystack.ts]
-   │
-   ├── 4. re-fetch the transaction from Paystack's Verify Transaction API
-   │      using data.reference — do NOT trust the webhook payload's amount
-   │      as ground truth (webhook.md: "don't trust event ordering" extends to
-   │      "don't trust the payload" — verify against the provider's own API)
-   ├── 5. resolve the funded wallet: BankAccountEntity.getBankAccount({ accountNumber: data.account_number })
-   │      → walletId via that account's userId + WalletType.CUSTOMER
-   ├── 6. idempotent credit (§6): insert wallet_funding (unique provider_reference),
-   │      skip everything below if it already existed
-   ├── 7. inside one DB transaction:
-   │        - create journal (source_type: WALLET_FUNDING, source_id: wallet_funding.id)
-   │        - insert 2 ledger legs (clearing debit, wallet credit)
-   │        - UPDATE wallets SET balance = balance + :amount WHERE id = :walletId  (atomic, no read-modify-write)
-   │        - update wallet_funding.status = SUCCESS, journal_id = journal.id
-   ├── 8. mark WebhookEventEntity processed (existing)
-   └── 9. notify customer (push/in-app) that their wallet was funded
+```mermaid
+flowchart LR
+  C[Customer] -->|POST /wallet| W[wallet controller] --> PS[Paystack customer + dedicated account]
+  C -->|POST /wallet/fund| W -->|initialize| PS
+  C -->|pays: card/USSD page or bank transfer to NUBAN| PS
+  PS -->|charge.success / charge.failed| WH[webhook route - webhook.md]
+  WH --> Q[PaystackWebhookEvents queue]
+  Q --> F[funding processor]
+  F -->|verify transaction| PS
+  F --> DB[(wallet_funding, wallets, journals, ledger)]
 ```
 
-Card/USSD funding (§2b) joins this same flow at step 1 — the only difference is `wallet_funding` already exists in `PENDING` before the webhook arrives, created by the initiate call, so step 6 updates that existing row by `provider_reference` instead of inserting a new one.
+| Component | Responsibility |
+| --- | --- |
+| `createWallet` | Idempotent per user; provisions NUBAN for customers (proposed: earning wallets don't need a NUBAN — see §7) |
+| `initiateWalletFunding` | Idempotent intent creation + Paystack initialize |
+| Funding processor (`controllers/paystack/funding.ts`) | Verify, resolve wallet, settle or hold, fail |
+| Provider registry (`controllers/providers`) | `ACTIVE_PROVIDER` → handler interface (`initializeTransaction`, `verifyTransaction`, `createBankAccount`) |
 
-## 5. Authorization
-
-- `POST /wallet/fund` requires the standard authenticated-session middleware, same as every other wallet route.
-- The wallet resolved for funding must belong to the caller (`wallet.userId === req.userId`) **and** be `WalletType.CUSTOMER` — reject with 400 otherwise. This is what stops a rider/cook from external-funding their earnings wallet, which should only ever move via internal settlement.
-- The webhook handler itself is provider-authenticated only (signature verification, §4 step 1) — there is no user session on that request; the funded wallet is resolved server-side from the dedicated account number the money landed in, never from anything the client claims.
-
-## 6. Idempotency
-
-Three layers, because "at least once" delivery means every one of these will eventually see a duplicate:
-
-1. **Webhook delivery duplicates** — already handled by the existing `WebhookEventEntity` unique index on `event_id` + `INSERT ... ON CONFLICT DO NOTHING` (webhook.md's own prescribed pattern). A resent webhook never even reaches step 4.
-2. **Funding-record duplicates** — `wallet_funding.provider_reference` carries a unique index. Step 6 does `INSERT ... ON CONFLICT (provider_reference) DO NOTHING` (or `insertData`, matching `WebhookEventEntity`'s own helper). If the row already exists with `status: SUCCESS`, steps 7–9 are skipped entirely — this is the guard against the same transaction being credited twice even if two different webhook events (or a webhook retry racing a reconciliation sweep, §8) both reach step 6.
-3. **Client-side duplicate initiate calls** (card/USSD only) — `POST /wallet/fund` should accept an optional client-supplied `Idempotency-Key` header; if a `wallet_funding` row already exists for that key in `PENDING`/`SUCCESS`, return the existing one instead of calling Paystack's initialize endpoint again. Prevents a double-tap or a client retry-on-timeout from opening two payment sessions for the same intent.
-
-## 7. Concurrency control
-
-- **Wallet balance updates never do read-modify-write in application code.** Step 7's `UPDATE wallets SET balance = balance + :amount` is a single atomic SQL statement — Postgres serializes concurrent updates to the same row via the row lock the `UPDATE` itself takes, so two simultaneous credits to the same wallet can't clobber each other the way a `SELECT balance` → `balance + amount` → `UPDATE` in application code could (same class of bug the earlier inventory-reservation work in this codebase already fixed with a conditional `UPDATE`).
-- **Steps 7 (journal + ledger + balance) run inside a single DB transaction.** All three writes succeed or none do — there is never a state where a ledger leg exists without the corresponding balance update, or vice versa.
-- **A `redlock` on the wallet is still worth taking** (`wallet:fund:<walletId>`, mirroring `configs/redlock`'s existing usage in `createWallet`) around the whole step-6-through-9 sequence — not because the balance update itself can race (it can't, per above), but because it prevents two concurrent webhook-processing jobs for the _same wallet_ (e.g. a genuine transfer landing at the same moment a reconciliation sweep re-enqueues a stuck event for that same wallet) from doing redundant `wallet_funding` existence-checks and journal-creation attempts against each other. The lock is a throughput/contention optimization on top of the transactional guarantee, not a substitute for it.
-
-## 8. Failure & reconciliation
-
-- **`charge.failed` / expired transaction** — mark the matching `wallet_funding` row `FAILED` with `error_message`; no journal, no ledger entries, no balance change. Nothing to reverse since nothing was credited.
-- **Dual-write gap** (event durably stored, enqueue lost) — already covered by the existing `sweepStuckPaystackWebhookEvents` pattern (webhook.md's Variant A reconciliation sweeper): re-enqueue anything `WebhookEventEntity` still shows unprocessed after N minutes.
-- **Balance-integrity sweep (new)** — a periodic job comparing `wallets.balance` against `SUM(ledger.amount) WHERE wallet_id = :id` for every wallet touched in the last 24h. A mismatch means the cache and the source of truth diverged (a bug, a partial transaction that somehow committed inconsistently, manual DB intervention) — alert, don't auto-correct silently; a wallet balance is money, and silent auto-correction hides the bug that caused the drift.
-- **Stuck `PENDING` funding rows** (card/USSD initiated but never confirmed or failed) — sweep anything `PENDING` older than the provider's own transaction-expiry window (typically ~30 min for Paystack) and mark it `FAILED` with `error_message: "expired"`, so it doesn't sit forever looking like a live payment attempt.
-
-## 9. Status machine
+#### 5.2 Data model
 
 ```
-PENDING ──success webhook──▶ SUCCESS   (wallet credited, terminal)
-PENDING ──failed webhook───▶ FAILED    (terminal)
-PENDING ──expiry sweep─────▶ FAILED    (terminal, error_message: "expired")
+wallet_funding
+  id, wallet_id, user_id, provider, provider_reference UNIQUE (ours for card/USSD, Paystack's for transfers),
+  payment_method CARD | BANK_TRANSFER | USSD, amount numeric(100,6), currency,
+  status PENDING | PROCESSING | SETTLED | FAILED | CANCELLED | AWAITING_APPROVAL,
+  journal_id NULL until SETTLED (created inside the settle transaction), provider_metadata jsonb, error_message
+
+bank_accounts   type NUBAN; customer_code used to match passive transfers
+                PROPOSED: INDEX (customer_code, provider)
 ```
 
-- No transition leaves `SUCCESS` or `FAILED` — a `wallet_funding` row is immutable once terminal, same principle as the ledger itself. A provider-side reversal of a _successful_ transfer (e.g. a bank-initiated chargeback) is a distinct new event (a `REFUND`/`REVERSAL` journal debiting the wallet), not a mutation of the original `wallet_funding` row.
+Ledger per funding (journal `WALLET_FUNDING`, reason `wallet_funding`, `reference_id = provider_reference`):
+```
+BASE      −amount   (allowNegative)
+customer  +amount
+```
 
-- ledger is WRITE and READ only, there is no DELETE and UPDATE
+**Status machine**
+```
+PENDING ──initialize ok──▶ PROCESSING
+PENDING | PROCESSING ──verified success──▶ SETTLED (terminal)
+PENDING | PROCESSING ──charge.failed / verify says failed──▶ FAILED (terminal)
+PENDING | PROCESSING ──stuck > 30 min, verify not success──▶ FAILED "expired"
+(new row) ──transfer from unknown customer_code──▶ AWAITING_APPROVAL ──ops approves──▶ SETTLED
+```
+No transition leaves `SETTLED`/`FAILED`; a later reversal is a new journal.
 
-**Pre-requisite**
+#### 5.3 Interfaces / API
 
-- Existing wallet for each of these types REVENUE | BASE | ESCROW
+Router chain: `validateJwtToken, requireAuth, requireCompleteProfile`.
+
+| Method + path | Request | Success | Errors |
+| --- | --- | --- | --- |
+| `POST /v1/wallet` | — | 200/201 wallet (+ NUBAN details for customers) | 400 profile incomplete; 409 creation in progress (proposed; 400 today); 502 provider error |
+| `GET /v1/wallet/retrieve` | — | 200 `{wallet, bankAccount}` (proposed include account) | 404 no wallet |
+| `POST /v1/wallet/fund` | `{amount: int ≥ 100 (proposed min), paymentMethod: CARD\|USSD}`; header `Idempotency-Key` (optional) | 201 `{reference, authorizationUrl \| ussdCode}` | 400 not a customer / bank transfer / failed key; 502 provider |
+| `GET /v1/wallet/funding/:reference` (proposed) | — | 200 `{status, amount}` for client polling after redirect | 404 |
+
+#### 5.4 Key flows
+
+**Settle (proposed final form, fixes F1–F6, F8)**
+
+```mermaid
+sequenceDiagram
+  participant Q as Worker job
+  participant F as funding processor
+  participant PS as Paystack
+  participant DB as Postgres
+  Q->>F: charge.success {reference}
+  F->>PS: GET /transaction/verify/:reference
+  PS-->>F: status, amount (kobo), channel, customer_code
+  alt status != success
+    F->>DB: fail row if non-terminal; done
+  end
+  F->>DB: find wallet_funding by reference
+  alt not found (passive transfer)
+    F->>DB: bank_accounts by (customer_code, provider)
+    alt no match
+      F->>DB: INSERT wallet_funding AWAITING_APPROVAL (wallet_id NULL); critical log; done
+    end
+    F->>DB: INSERT wallet_funding PENDING ON CONFLICT (provider_reference) DO NOTHING; re-select
+  end
+  F->>F: lock wallet:fund:<walletId> (held → throw, queue retries)
+  F->>DB: BEGIN
+  F->>DB: UPDATE wallet_funding SET status SETTLED WHERE id AND status IN (PENDING, PROCESSING)
+  Note over F,DB: affected = 0 → already settled/failed → ROLLBACK, done (idempotent)
+  F->>DB: postJournal(WALLET_FUNDING: BASE −amt allowNegative, customer +amt); set journal_id, provider_metadata
+  F->>DB: COMMIT
+  F-)F: notify customer (after commit)
+```
+
+The amount used is the verified amount; if it differs from an initiated row's `amount`, the verified amount is credited and a warning logged.
+
+**Initiate:** customer only → `createWallet` → reference → existing row check → insert `PENDING` with `provider_reference = reference` (fix: set before calling Paystack) → initialize → `PROCESSING` + metadata; on provider error → `FAILED` with message.
+
+**Fail:** `charge.failed` → conditional `PENDING|PROCESSING → FAILED` (fixes F9).
+
+#### 5.5 Failure modes & edge cases
+
+| Failure | Detection | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Duplicate webhook | `webhook_events.event_id` unique | — | Skipped at ingestion |
+| Two different events for one charge | Conditional status flip | One credit | `affected = 0` → no-op |
+| Verify API down | Exception | Job fails | Queue retry with backoff (needs W3 fix), row stays non-terminal |
+| Verified amount ≠ initiated amount | Comparison | Over/under credit risk | Credit verified amount; warn |
+| Unknown depositor | No bank account match | Money unassigned | `AWAITING_APPROVAL` + critical log + ops procedure |
+| Lock contention | Lock held | Job throws | Retry |
+| Initialize timeout but Paystack created the charge | — | Row FAILED while user pays | Webhook still finds the row by reference; allow `FAILED → SETTLED` only via verified success? → open question §7.3 |
+| BASE wallet missing | Lookup null | Nothing settles | Seed; fail closed |
+| Redis down | — | Webhooks stored, not processed | Sweep re-enqueues after recovery (`webhook.md`) |
+
+### 6. Modules & test plan
+
+| Module | Tests |
+| --- | --- |
+| Funding processor `settleFunding(reference)` | Card path; transfer path; unknown depositor → AWAITING_APPROVAL; idempotent replay; verified-amount wins (integration, Paystack client faked) |
+| `initiateWalletFunding` | Idempotency key replay; failed key → 400; provider error → FAILED; non-customer rejected (unit with fakes) |
+| Paystack client | Kobo conversion; channel mapping (`dedicated_nuban` → BANK_TRANSFER); error mapping (unit with HTTP fixtures) |
+| `createWallet` | Concurrent creates → one wallet + one account (integration) |
+
+### 7. Open questions
+
+1. Should cook/rider earning wallets skip NUBAN provisioning (they can't be funded)? Today every wallet creation provisions one.
+2. Minimum top-up amount and Paystack fee absorption (who pays the processing fee?).
+3. A charge marked `FAILED` locally (initialize timeout) later succeeds — allow `FAILED → SETTLED` on verified success, or refund manually?
+4. Ops tooling for `AWAITING_APPROVAL` (admin endpoint vs SQL runbook).
+
+### Pre-requisites
+
+- `BASE_NGN` system wallet seeded; Paystack keys; webhook URL configured; worker running.
+- Fix W1/W3 in `webhook.md` before any funding test.

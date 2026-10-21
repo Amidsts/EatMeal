@@ -1,226 +1,206 @@
-## Background
-**A closed-loop wallet:**
-EatMeal runs a closed-loop electronic wallet that you top up through the available payment channels, and the value on that wallet can only be used to buy items on the platform. Customers can only preload the wallet and pay from the balance.
+# Money & Ledger Model
 
-EatMeal provision a dedicated account details on each user's profile using the available payment provider (currently paystack), a customer can fund their wallet by bank transfer, card or USSD to that account, and the balance top-up once the transfer is confirmed. 
+| | |
+| --- | --- |
+| Status | Design of record for all money movement; current-state drift listed in §2 |
+| PRDs | `06-wallet-and-funding.md`, `07-payment-escrow-settlement.md` |
+| Used by | `wallet_funding.md`, `order_payment.md`, `delivery.md` (completion), `refund.md` and `disbursement.md` (not yet written) |
+| Code | `models/{wallet,ledger,journal,pendingBalance,payment,walletFunding,bankAccount}`, `utils/money.ts` |
 
-**Fund holding:**
-EatMeal is purchasing meal on the customer's behalf, we are not the vendor and are only responsible for ordering and delivering on your behalf. The system hold platform credit, not a cash deposit Eatmeal owes to customer.
- 
-EatMeal is a preorder app, so cancellations (customer cancels a scheduled order; cook goes offline day-off) are routine. Cancellation is to refund back into the wallet as credit, never out to a bank.
+### 1. Summary
 
-**Cook payouts:**
-Cooks do not get an instant transfer on each delivery. The cook dashboard has a dedicated Payouts page showing payout amount, date, and status, filterable and exportable by date range, settlement is periodic and batched (typically on a schedule), not a live transfer fired at delivery.
+EatMeal runs a **closed-loop wallet** on a **double-entry ledger**. Real cash lives in one Paystack balance; internal wallets explain who that cash is owed to. Every business event is one *journal* with two or more *ledger legs* that sum to zero, written in the same Postgres transaction as the cached `wallets.balance` updates. The system wallet `BASE` is the counterparty only when cash crosses the Paystack boundary (funding in, withdrawal out); everything else (payment to escrow, settlement, refund) moves value between internal wallets. Trade-off accepted: a cached balance column for fast reads, kept honest by an integrity sweep instead of computing `SUM(ledger)` on every read.
 
-**Rider payouts:**
-**Earning** is continuous and automatic. Every time a delivery is confirmed, settlement credits the rider's wallet. The rider does nothing; it just accrues.
-**Withdrawing** is discrete and manual. Whenever the rider wants, they tap a button and pull their accumulated balance to their bank.
+#### 1.2 Goals & Non-Goals
 
-**Final Note:**
-Rider and cook payout are the same transfer engine, same idempotent reference, same webhook confirm/reverse, same forward-retry on failure. The rider path only adds three things on top, all because it's user-initiated and frequent rather than scheduled and quiet: a minimum-withdrawal floor, a one-in-flight guard against double-taps, and rate limiting on the endpoint. Everything else is identical to one iteration of the cook batch loop.
+**Goals**
+- Every naira movement is traceable to exactly one journal, and every journal sums to zero.
+- `wallets.balance` always equals `SUM(ledger.amount)` for that wallet.
+- No user wallet ever goes negative; system clearing wallets may.
+- One set of rules all money specs follow, so each spec only describes its own legs.
 
-**Disbursement**
-The clean and consistent way to handle a cancellation is to refund back into the wallet as credit
+**Non-goals**
+- Multi-currency conversion (NGN only; the schema carries `currency` for later).
+- Customer withdrawal to bank (closed loop; refunds return as credit).
+- Accounting exports / general ledger integration.
 
-----------------
-Base/platformAccount is the second leg of every money movement, exactly correct for the events where real cash crosses the Paystack boundary (funding (cash in) and withdrawal (cash out)). Those are the only moments Paystack's balance actually changes, so those are the only moments Base/platformAccount should change.
+### 2. Background
 
-"payout to cook, rider, revenue wallet". is not a cash-crossing event. That money has been sitting in Base/platformAccount since the customer funded; settlement just re-labels who it's owed to (from customer, to cook/rider/revenue). No naira leaves Paystack. Disbursement/Settlement has to be wallet-to-wallet, with Base/platformAccount untouched.
+**Business model (from the original notes):**
+- Customers top up via a dedicated NUBAN (bank transfer), card or USSD, and can only spend the balance on the platform. EatMeal holds platform credit, not a cash deposit.
+- Pre-order cancellations are routine; refunds go back to the wallet as credit, never to a bank.
+- Cooks are paid periodically in batches (payouts page with amount/date/status, filterable/exportable). Riders accrue earnings per delivery automatically and withdraw manually whenever they want.
+- Cook payout and rider withdrawal share one transfer engine (idempotent reference, webhook confirm/reverse, forward retry). Rider withdrawal adds: a minimum floor, one-in-flight guard, endpoint rate limit.
 
+**Current state vs this design (verified 2026-10-20)**
 
-NOTE: 
-- Directions: Base/platformAccount is an asset (debit = cash in, credit = cash out); the wallets are liabilities (credit = we owe more, debit = we owe less).
-- Base/platformAccount tracks all movement of real cash across the Paystack boundary
+| Area | Design | Code today | Severity |
+| --- | --- | --- | --- |
+| System wallets | Seeded BASE/ESCROW/REVENUE per currency | `getSystemWallet` is lookup-only; `getOrCreateSystemWallet` commented out; no seed job | Blocker for any money flow |
+| BASE debit on funding | Unconditional debit (BASE may go negative) | `creditBalance(base, negateMoney(amount))` — `creditBalance` throws on non-positive amounts, so **every funding settlement rolls back** | Critical |
+| Journal ↔ source link | Journal carries `event_type` + `event_id` | `journals` has only `event_type`; source linked only via ledger `reference_id` | Medium |
+| Journal creation | Inside the money transaction | Created before the transaction in `payOrder` and funding (orphan journals on failure); `JournalEntity.save` (not `manager`) in completion | Medium |
+| Integrity sweep | Daily balance vs ledger check | Not built | High before beta |
+| Refund, payout, withdrawal | Specified here at rule level | Not built; `refund.md`, `disbursement.md` empty | GA blocker |
 
-EVENT SCENERIOs
+### 3. Requirements & Constraints
 
-**Event 1 — Customer funds ₦5,000 (2 entries, platformAccount IS counterparty):**
-```
-debit  platformAccount:NGN  5000     ← cash really arrived
-credit customer_wallet:NGN  5000
-```
+**Functional:** PRD 6 (WAL-FR-10, 15–18), PRD 7 (PAY-FR-5–12).
 
-**Event 2 — Settlement of a ₦5,000 order → cook 3000, rider 1000, revenue 1000 (6 entries, platformAccount is NOT counterparty):**
-```
-debit  customer_wallet 3000   credit cook_wallet    3000
-debit  customer_wallet 1000   credit rider_wallet   1000
-debit  customer_wallet 1000   credit revenue_wallet 1000
-```
+**Non-functional**
 
-**Event 3 — All three withdraw to bank (6 entries, platformAccount IS counterparty):**
-```
-debit  cook_wallet    3000    credit platformAccount 3000   ← cash really leaves
-debit  rider_wallet   1000    credit platformAccount 1000
-debit  revenue_wallet 1000    credit platformAccount 1000
-```
+| Concern | Target |
+| --- | --- |
+| Consistency | Strong; legs + balance updates + status flip in one transaction |
+| Exactness | Scale 6 decimal, BigInt micro-units; fees rounded half-up to 2 dp |
+| Durability | Ledger/journal rows never updated or deleted; retained indefinitely |
+| Integrity | Drift between balance and ledger detected within 24 h; alerted, never auto-corrected |
+| Concurrency | No read-modify-write on balances; conditional SQL only |
 
-----------------
-- Funding is 2 ledger entries with platformAccount — correct, cash crosses. 
-- Withdrawal is 6 ledger entries (three pairs) with platformAccount — correct, cash crosses. 
-- Disbursement/Settlement is 6 ledger entries (three pairs) too — but the second leg is customer_wallet, the source of the held funds (Escrow), not platformAccount. Same count you had; different account on the other side.
+### 5. Proposed Design
 
-**Reconciliation** // TODO
+#### 5.1 Architecture overview
 
-In Summary:
-**platformAccount is the counterparty on cash-crossing events only, funding in, withdrawals out. Internal settlement reallocates value between wallets and never touches platformAccount.**
-
-## High Level Architecture
-
-### Models
-
-**Wallets**: tracks balance.
-```
-- id: string;
-- user_id: number // base_ngn or user generic id
-- type: CUSTOMER | RIDER_EARNINGS | COOK_EARNINGS | REVENUE | BASE | ESCROW
-- balance: number
-- currency: NGN
-```
-
-**Bank_Account** //This is either the app assigned NUBAN or a linked payout bank account
-- id
-- accountNumber
-- accountName
-- bankName
-- bankCode
-- customer_code?:
-- userId
-- type: NUBAN | REGULAR
-- provider: 
-- provider_account_reference?:
-- currency: NGN
-- status: ACTIVE | INACTIVE
-
-**Ledger** A ledger entry is a single, immutable record of a financial event — one line saying "this amount moved, in this direction, at this time, for this reason." You never UPDATE or DELETE — you only INSERT. The balance is a SUM.
-This system use a double-entry ledger
-```
-- id: string
-- wallet_id: string           
-- amount: number    +/- 
-- journal_id: string
-- reference_id: string
-- reason: string //wallet_funding | disbursement | payment | withdrawal
+```mermaid
+flowchart LR
+  PSB[(Paystack balance - real cash)]
+  BASE[BASE - asset / clearing]
+  CUST[CUSTOMER wallets]
+  ESC[ESCROW]
+  COOK[COOK_EARNING wallets]
+  RIDE[RIDER_EARNINGS wallets]
+  REV[REVENUE]
+  PSB -. mirrors .- BASE
+  BASE -->|funding| CUST
+  CUST -->|order payment| ESC
+  ESC -->|settlement: subTotal| COOK
+  ESC -->|settlement: deliveryFee| RIDE
+  ESC -->|settlement: serviceFee| REV
+  ESC -.->|refund - planned| CUST
+  COOK -.->|payout - planned| BASE
+  RIDE -.->|withdrawal - planned| BASE
+  REV -.->|withdrawal - planned| BASE
 ```
 
-**Journals**  the legs (two or more) in double-entries ledger that sum up to zero is grouped as a journal entry. this captures a single business event. (it is simply 2 or more ledger enteries of the same business event that sum up to 0), business events could be: order, withdrawal, disbursement etc.
-```
-- id: string
-- source_type: DISBURSEMENT | WITHDRAWAL | DEPOSIT | PAYMENT | REFUND
-- source_id: string 
-```
+**Mental model:** Paystack knows EatMeal holds ₦X. The ledger partitions that ₦X into buckets of meaning: customer credit, escrow for undelivered orders, cook/rider earnings, platform revenue. The buckets live in our books; the cash lives in one provider balance.
 
-**Payments** -> payment for meal from customer's wallet. Internal money movement
+**Sign convention:** `BASE` is an asset — a negative `BASE` balance of −₦X means ₦X of real cash is held. Wallets are liabilities — a positive balance means we owe that holder. Debit = negative leg, credit = positive leg.
+
+#### 5.2 Data model
+
 ```
-- id: string;
-- user_id: string;
-- amount: number;
-- currency: NGN
-- status: PENDING | PROCESSING | SETTLED | FAILED | CANCELLED | REFUNDED | DISBURSED | QUEUE_FOR_DISBURSEMENT
-- error_message: string
-```
+wallets
+  id uuid PK
+  user_id varchar        -- user uuid, or synthetic '<TYPE>_<CURRENCY>' for system wallets (e.g. ESCROW_NGN)
+  type CUSTOMER | COOK_EARNING | RIDER_EARNINGS | BASE | ESCROW | REVENUE
+  balance numeric(100,6) -- cache of SUM(ledger.amount)
+  currency NGN
+  UNIQUE (user_id, type, currency)
 
-**wallet_funding** Inbound wallet funding via the dedicated virtual account, funds from an external account. This involves provider API call
-- id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-- provider: string;
-- provider_reference: string;
-- user_id           UUID NOT NULL REFERENCES users(id),
-- amount            BIGINT NOT NULL CHECK (amount > 0),
-- currency: NGN
-- paymentMethod: CARD | BANK TRANSFER | USSD
-- status            TEXT NOT NULL DEFAULT 'success' CHECK (status IN ('pending','success','failed')),
-- provider_metadata JSONB,
-- error_message: string
+journals
+  id uuid PK
+  event_type WALLET_FUNDING | PAYMENT | REFUND | DISBURSEMENT | WITHDRAWAL
+  event_id uuid          -- PROPOSED: the source row (wallet_funding / payment / delivery / payout id)
 
-**Transfer** -> Represents every money movement
-- id: string;
-- order_id: string;
-- status
+ledger                   -- insert-only
+  id uuid PK
+  wallet_id uuid
+  journal_id uuid
+  amount numeric(100,6)  -- signed
+  reference_id varchar   -- source id for tracing
+  reason varchar(100)    -- wallet_funding | order_payment | delivery_disbursement | refund | withdrawal
+  INDEX (wallet_id), INDEX (journal_id), INDEX (reference_id)   -- PROPOSED
 
+pending_balances         -- earmarks inside a wallet's balance, not money movements
+  wallet_id, reference_id, reason ESCROW_HOLD | COOK_EARNING_PENDING,
+  amount, status HELD | RELEASED | REVERSED, released_at
+  UNIQUE (wallet_id, reference_id, reason)
 
-**Disbursements** -> : every outbound payout attempt (cook batch OR rider withdrawal). This involves provider API call
-```
-- id: string
-- order_id: string             
-- payment_id: string           
-- recipient_id: string        
-- recipient_role: COOK | DISPATCH
-- amount: number
-- currency: NGN
-- status: PENDING | PAID | FAILED
-- paid_at: Date | null
-- provider: string;
-- provider_reference: string;
-- user: UserEntity // Many:1
-- error_message: string
+bank_accounts            -- NUBAN (dedicated funding account) or REGULAR (payout destination)
+  user_id, account_number, account_name, bank_name, bank_code, customer_code,
+  type NUBAN | REGULAR, provider, provider_account_reference, currency, status ACTIVE | INACTIVE, details jsonb
 ```
 
-### Controlers
-**1. Customer Top-up flow**
-Customer
-   │
-   │ Bank transfer / Card / USSD
-   ▼
-Paystack
-   │
-   │ webhook: successful payment
-   ▼
-Payment Service
-   │
-   ├── verify webhook
-   ├── create payment record
-   ├── prevent duplicate processing
-   │
-   ▼
-Financial Ledger
-   │
-   ├── Debit: Payment Clearing      ₦20,000
-   │
-   └── Credit: Customer Wallet      ₦20,000
-   │
-   ▼
-Customer wallet balance = ₦20,000
+**Wallet type per role** (`createWallet` uses `WalletType[user.role]`): CUSTOMER → `CUSTOMER`, COOK → `COOK_EARNING`, RIDER → `RIDER_EARNINGS`. Only `CUSTOMER` wallets accept external funding.
 
+**Invariants**
+1. For every journal: `SUM(ledger.amount WHERE journal_id) = 0`.
+2. For every wallet: `balance = SUM(ledger.amount WHERE wallet_id)`.
+3. User wallets: `balance >= 0` (enforced by conditional debit).
+4. `ESCROW.balance = SUM(pending_balances.amount WHERE reason = ESCROW_HOLD AND status = HELD)`.
+5. Ledger and journal rows are never updated or deleted; corrections are new journals.
 
-controller payload
-- orderId //read from re body
-- paymentMethod // read from req body
-- userId //read from login user
+**Event catalogue (legs per journal)**
 
-check order exist. throw if not
-check if the status is pending. throw if not
-check it hasnt expired, throw if true
+| Event | Journal type | Legs | Counterparty | Spec |
+| --- | --- | --- | --- | --- |
+| Funding ₦5,000 | WALLET_FUNDING | BASE −5,000; customer +5,000 | BASE (cash in) | `wallet_funding.md` |
+| Order payment ₦3,800 | PAYMENT | customer −3,800; ESCROW +3,800 | internal | `order_payment.md` |
+| Settlement | DISBURSEMENT | ESCROW −3,800; cook +3,000; rider +500; REVENUE +300 | internal | `delivery.md` |
+| Refund (planned) | REFUND | ESCROW −total; customer +total; hold → REVERSED | internal | `refund.md` |
+| Withdrawal / payout (planned) | WITHDRAWAL | earning wallet −x; BASE +x | BASE (cash out) | `disbursement.md` |
 
-obtain payment info: 'subTotal', 'deliveryFee', 'serviceFee' and 'total' from order
-chose payment Provider: currently PAYSTACK
-create leder enteries
-send a payment initiate request to paystack
+#### 5.3 Interfaces / API
 
-model
-**Payments** -> user's payment for an order
-- id: string;
-- order_id: string;
-- provider: string;
-- reference: string; -- our generated idempotency key
-- amount: number;
-- currency: NGN
-- status: PENDING | PROCESSING | SETTLED | EXPIRED | FAILED | CANCELLED | REFUNDED | DISBURSED | QUEUE_FOR_DISBURSEMENT
-- error_message
-- paymentMethod: CARD | BANK | USSD
-- error_message: string
-- provider_metadata
+Internal module interface (proposed `controllers/ledger`, a deep module all money flows call):
 
-webhook_events 
-- id              
-- event_id        
-- event_type      TEXT NOT NULL,          -- charge.success, etc.
-- payload         JSONB NOT NULL,
-- processed_at    TIMESTAMPTZ,
-- created_at      
+```ts
+postJournal(manager: EntityManager, input: {
+  eventType: EventType;
+  eventId: string;
+  reason: string;
+  legs: { walletId: string; amount: string; allowNegative?: boolean }[];
+}): Promise<JournalEntity>
+```
 
-**Bank Accounts**
-id
-accountName
-accountNumber
-bankName
-bankCode
-userId
+Behaviour: rejects unless legs sum to exactly zero; creates the journal and legs with `manager`; applies each leg with a conditional debit (`balance >= -amount`, unless `allowNegative` — only BASE) or an unconditional credit; throws on any `affected !== 1`. This replaces the hand-written legs in funding, payment and completion and removes the `creditBalance(negative)` bug class.
+
+Wallet HTTP endpoints are in `wallet_funding.md`.
+
+#### 5.4 Key flows
+
+Each event's flow lives in its own spec. All of them share this shape:
+
+```mermaid
+sequenceDiagram
+  participant F as Flow (funding / pay / settle)
+  participant DB as Postgres (one transaction)
+  F->>F: validate state, resolve wallets (outside tx)
+  F->>DB: BEGIN
+  F->>DB: conditional state flip of the source row (idempotency anchor)
+  F->>DB: postJournal(legs) — journal, legs, balance updates
+  F->>DB: earmarks (pending_balances) + downstream rows
+  F->>DB: COMMIT
+  F->>F: after commit: enqueue / notify
+```
+
+#### 5.5 Failure modes & edge cases
+
+| Failure | Detection | Impact | Mitigation |
+| --- | --- | --- | --- |
+| System wallet missing | `getSystemWallet` returns null | Flow fails closed (400 + critical log) | Seed migration; never lazily insert bare wallets |
+| Legs don't sum to zero | `postJournal` guard | Transaction refused | Unit-tested guard |
+| Concurrent debits on one wallet | Conditional `UPDATE … WHERE balance >= :amount` | One succeeds, other fails cleanly | Redlock per wallet as contention optimisation only |
+| Crash mid-transaction | — | Nothing persists | Single transaction per event |
+| Balance drift (bug, manual SQL) | Integrity sweep | Wrong balance shown | Alert, investigate; no silent fix |
+| Provider reversal after credit (chargeback) | Webhook | Customer may have spent the credit | New REVERSAL journal; may push wallet negative → needs policy (open question) |
+
+### 6. Modules & test plan
+
+| Module | Tests |
+| --- | --- |
+| `postJournal` (proposed) | Rejects non-zero-sum legs; rejects user-wallet overdraft; allows BASE negative; all-or-nothing on any leg failure (integration, real Postgres) |
+| `utils/money.ts` | See `sysDesign.md` §6 |
+| Integrity sweep (proposed) | Detects a seeded drift; ignores system wallets' sign; reports, never mutates |
+| Fee split | `subTotal + serviceFee + deliveryFee == total` for sampled baskets, rounding edge cases (e.g. ₦3,333.33 × 10%) |
+
+### 7. Open questions
+
+1. Chargeback on a funded-then-spent balance: allow negative customer wallet, or debit platform revenue?
+2. Cook payout schedule and hold period; rider withdrawal minimum and fees (feeds `disbursement.md`).
+3. Should `journals.event_id` be added now (migration) or keep `ledger.reference_id` as the only link?
+4. Reconciliation against Paystack settlement reports — frequency and owner.
+
+### Pre-requisites
+
+- Seeded `BASE_NGN`, `ESCROW_NGN`, `REVENUE_NGN` wallets (`pre-testing-checklist.md` §3).

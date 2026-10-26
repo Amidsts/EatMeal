@@ -11,7 +11,9 @@
     "start:worker": "node build/workers/index.js",
     "start:dev:worker": "ts-node-dev --transpile-only --respawn --exit-child --clear -r tsconfig-paths/register src/workers/index.ts",
     "migration:generate": "NODE_PATH=src ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:generate src/migrations/migration -d src/models/datasource",
-    "migration:run": "typeorm migration:run -d build/models/datasource.js"
+    "migration:run": "typeorm migration:run -d build/models/datasource.js",
+    "orchestrator": "node scripts/orchestrator.js",
+    "orchestrator:status": "node scripts/orchestrator.js status"
   },
   "keywords": [],
   "author": "",

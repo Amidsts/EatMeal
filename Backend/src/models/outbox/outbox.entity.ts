@@ -5,10 +5,6 @@ import {
   CreateDateColumn,
   BaseEntity,
   Index,
-  EntityManager,
-  FindOptionsWhere,
-  QueryDeepPartialEntity,
-  UpdateResult,
 } from "typeorm";
 import { OutboxEventType, OutboxStatus } from "./outbox.types";
 

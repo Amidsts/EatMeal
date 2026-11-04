@@ -64,11 +64,15 @@ export async function markOrderReady(cookId: string, orderId: string) {
     const deliveryUpdated = await manager.getRepository(DeliveryEntity).update(
       {
         id: delivery!.id,
+        status: DeliveryStatus.PENDING_DISPATCH,
       },
       { status: DeliveryStatus.OFFERING },
     );
-    if (!deliveryUpdated.affected) {
-      throw new InternalError("unable to update delivery status");
+    if (deliveryUpdated.affected !== 1) {
+      throw new RouteError(
+        errors.DELIVERY_ILLEGAL_TRANSITION(delivery!.status),
+        400,
+      );
     }
 
     const orderUpdated = await manager.getRepository(OrderEntity).update(
@@ -83,6 +87,7 @@ export async function markOrderReady(cookId: string, orderId: string) {
       throw new InternalError("unable to update order status");
 
     return await manager.getRepository(OutboxEntity).save({
+      eventType: OutboxEventType.DELIVERY_READY_FOR_DISPATCH,
       payload: { deliveryId: delivery!.id, orderId },
     });
   });

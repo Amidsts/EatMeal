@@ -69,17 +69,6 @@ router.get(
   }),
 );
 
-router.patch(
-  "/cancel/:orderId",
-  validateInput(orderIdSchema, "params"),
-  asyncWrapper(async (req: IRequest, res: Response) => {
-    const { userId } = req;
-    const { orderId } = req.params;
-    const result = await cancelOrder(userId, orderId);
-    res.json(result);
-  }),
-);
-
 router.post(
   "/payment",
   validateInput(orderIdSchema),
@@ -92,6 +81,17 @@ router.post(
 );
 
 router.use(ensureUserIsACook);
+
+router.patch(
+  "/cancel/:orderId",
+  validateInput(orderIdSchema, "params"),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { userId: cookId } = req;
+    const { orderId } = req.params;
+    const result = await cancelOrder(cookId, orderId);
+    res.json(result);
+  }),
+);
 
 router.post(
   "/prepare/:orderId",

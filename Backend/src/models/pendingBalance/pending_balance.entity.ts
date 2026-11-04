@@ -41,11 +41,11 @@ export class PendingBalanceEntity extends BaseEntity {
   status: PendingBalanceStatus;
 
   @Column({
-    name: "released_at",
+    name: "transitioned_at",
     type: "timestamp with time zone",
     nullable: true,
   })
-  releasedAt: Date | null;
+  transitionedAt: Date | null;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -86,7 +86,25 @@ export class PendingBalanceEntity extends BaseEntity {
       .getRepository(PendingBalanceEntity)
       .update(
         { ...criteria, status: PendingBalanceStatus.HELD },
-        { status: PendingBalanceStatus.RELEASED, releasedAt: new Date() },
+        { status: PendingBalanceStatus.RELEASED, transitionedAt: new Date() },
+      );
+
+    return result.affected === 1;
+  }
+
+  static async reverse(
+    manager: EntityManager,
+    criteria: {
+      walletId: string;
+      referenceId: string;
+      reason: PendingBalanceReason;
+    },
+  ): Promise<boolean> {
+    const result = await manager
+      .getRepository(PendingBalanceEntity)
+      .update(
+        { ...criteria, status: PendingBalanceStatus.HELD },
+        { status: PendingBalanceStatus.REVERSED, transitionedAt: new Date() },
       );
 
     return result.affected === 1;

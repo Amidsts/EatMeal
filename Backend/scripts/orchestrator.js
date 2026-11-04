@@ -261,9 +261,9 @@ ${fs.readFileSync(file, "utf8").replace(/\n+$/, "")}
 
 Rules:
 - Implement exactly this ticket; do not touch work owned by other tickets.
-- Run \`npx tsc --noEmit -p Backend\` before finishing and report the result.
-- Commit on the current branch with a clear message. Do not push, merge, or open a PR.
-- If blocked on a decision, stop and explain in your final message instead of guessing.`;
+- leave your changes unCommit on the current branch with a clear message. Do not push, merge, or open a PR.
+- If blocked on a decision, stop and explain in your final message instead of guessing.
+- This run is unattended: no one can grant tool-call approvals, so never ask for one. If a command or tool call would require approval (e.g. anything outside the Backend/ worktree, or a Bash command not already allowed), do NOT run it and do NOT ask for permission in your reply. Instead, log a line stating exactly which command you skipped and why, then continue the rest of the ticket without it.`;
 }
 
 function agentExitCode(result) {

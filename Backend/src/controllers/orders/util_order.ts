@@ -23,6 +23,7 @@ import {
   addMoney,
   compareMoney,
   multiplyMoney,
+  negateMoney,
   percentOfMoney,
   toMoney,
 } from "utils/money";
@@ -31,14 +32,18 @@ import { OrderabilityStatus } from "controllers/carts/carts_types";
 
 import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryStatus } from "models/delivery/delivery.types";
-import { FlagKeys } from "controllers/featureFlag/flagKeys";
-import { getArrayFlag } from "controllers/featureFlag";
+import { JournalEntity } from "models/journal/journal.entity";
+import { EventType } from "models/journal/journal.types";
+import { LedgerEntity } from "models/ledger/ledger.entity";
+import { PendingBalanceEntity } from "models/pendingBalance/pending_balance.entity";
+import { PendingBalanceReason } from "models/pendingBalance/pending_balance.types";
 
 const logger = createLogger(ModuleType.Util, "ORDERS");
 
 const SERVICE_FEE_PERCENT = 10;
 // TODO: replace with a real fee calculation (distance/weight/provider-based) once delivery is live.
 const FIXED_DELIVERY_FEE = toMoney(500);
+const REFUND_LEDGER_REASON = "order_refund";
 
 export function resolveDeliveryFee(deliveryOption: DeliveryOption): string {
   return FIXED_DELIVERY_FEE;
@@ -108,9 +113,10 @@ export async function releaseInventory(
       .createQueryBuilder()
       .update(MealEntity)
       .set({
-        remainingOrders: () => `remaining_orders + ${item.quantity}`,
+        remainingOrders: () => "remaining_orders + :quantity",
       })
       .where("id = :id", { id: item.mealId })
+      .setParameter("quantity", item.quantity)
       .execute();
   }
 }
@@ -202,12 +208,6 @@ export async function checkStockAvailability(items: CartItemEntity[]) {
   }
 }
 
-/**
- * Validates a payOrder request: caller is a customer, the order is theirs
- * and still payable, and their wallet can cover it. Returns `null` if the
- * order is already SETTLED (payOrder should no-op in that case), otherwise
- * the resolved order + wallet for settlePayment to use.
- */
 export async function validateOrderPayment(
   customerId: string,
   orderId: string,
@@ -272,33 +272,99 @@ export async function verifyOrderIsPreparable(
   return order;
 }
 
-export async function validateOrderCancellation(
-  userId: string,
-  orderId: string,
-): Promise<OrderEntity> {
-  const order = await OrderEntity.getOrder({ id: orderId });
-  if (!order) throw new RouteError(errors.ORDER_NOT_FOUND, 404);
-
-  const usersAllowedToCancelOrder = await getArrayFlag<string>(
-    FlagKeys.USERS_ALLOWED_TO_CANCEL_ORDER,
-    [UserRole.CUSTOMER, UserRole.COOK],
-  );
-  if (!usersAllowedToCancelOrder.includes(userId)) {
-    logger.info("order not cancellable by user", { userId, orderId });
-    throw new RouteError(errors.USER_NOT_ALLOWED_TO_CANCEL_ORDER, 403);
+export function canCookCancel(
+  order: OrderEntity | null,
+  delivery: DeliveryEntity | null,
+  cookId: string,
+): boolean  {
+  if (!order || order.cookId !== cookId) {
+    throw new RouteError(errors.ORDER_NOT_FOUND, 404);
   }
 
-  if (order.status === OrderStatus.CANCELLED) return order;
+  if (order.status === OrderStatus.CANCELLED) {
+    return true
+  }
 
   if (!CANCELLABLE_ORDER_STATUSES.includes(order.status)) {
     throw new RouteError(errors.ORDER_NOT_CANCELLABLE_BY_USER, 400);
   }
-  const delivery = await DeliveryEntity.findOneBy({ orderId });
-  if (delivery) {
-    if (delivery.status !== DeliveryStatus.PENDING_DISPATCH) {
-      throw new RouteError(errors.ORDER_ALREADY_IN_PROGRESS, 400);
-    }
+
+  if (!delivery || delivery.status !== DeliveryStatus.PENDING_DISPATCH) {
+    throw new RouteError(errors.ORDER_ALREADY_IN_PROGRESS, 400);
   }
 
-  return order;
+  return false
+}
+
+export async function refundOrderPayment(
+  manager: EntityManager,
+  {
+    order,
+    payment,
+    escrowWallet,
+  }: { order: OrderEntity; payment: PaymentEntity; escrowWallet: WalletEntity },
+): Promise<void> {
+  const journal = await JournalEntity.createJournal(manager, {
+    eventType: EventType.REFUND,
+  });
+
+  const escrowDebited = await WalletEntity.debitBalance(
+    manager,
+    escrowWallet.id,
+    payment.amount,
+  );
+  if (!escrowDebited) {
+    throw new RouteError(errors.WALLET_NOT_FOUND(escrowWallet.id), 400);
+  }
+
+  const customerCredited = await WalletEntity.creditBalance(
+    manager,
+    payment.walletId,
+    payment.amount,
+  );
+  if (!customerCredited) {
+    throw new RouteError(errors.WALLET_NOT_FOUND(payment.walletId), 400);
+  }
+
+  await LedgerEntity.createLedgerEntries(manager, [
+    {
+      walletId: escrowWallet.id,
+      journalId: journal.id,
+      amount: negateMoney(payment.amount),
+      referenceId: payment.id,
+      reason: REFUND_LEDGER_REASON,
+    },
+    {
+      walletId: payment.walletId,
+      journalId: journal.id,
+      amount: payment.amount,
+      referenceId: payment.id,
+      reason: REFUND_LEDGER_REASON,
+    },
+  ]);
+
+  const paymentRefunded = await manager
+    .getRepository(PaymentEntity)
+    .update(
+      { id: payment.id, status: PaymentStatus.SETTLED },
+      { status: PaymentStatus.REFUNDED },
+    );
+  if (paymentRefunded.affected !== 1) {
+    throw new RouteError(errors.ORDER_NOT_CANCELLABLE_BY_USER, 400);
+  }
+
+  const holdReversed = await PendingBalanceEntity.reverse(manager, {
+    walletId: escrowWallet.id,
+    referenceId: order.id,
+    reason: PendingBalanceReason.ESCROW_HOLD,
+  });
+  if (!holdReversed) {
+    throw new RouteError(errors.WALLET_NOT_FOUND(escrowWallet.id), 400);
+  }
+
+  logger.info("order refunded", {
+    orderId: order.id,
+    paymentId: payment.id,
+    journalId: journal.id,
+  });
 }

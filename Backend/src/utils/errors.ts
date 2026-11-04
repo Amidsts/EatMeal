@@ -3,7 +3,6 @@ export const errors = {
   NOT_A_COOK: (name: string) => `${name} is not a cook`,
   NOT_A_CUSTOMER: (name: string) => `${name} is not a customer`,
   ORDER_NOT_FOUND: "Order not found",
-  USER_NOT_ALLOWED_TO_CANCEL_ORDER: "user not allowed to cancel order",
   ONLY_PENDING_CAN_BE_CANCELLED: "Only pending orders can be cancelled",
   ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER: "Only customers can pay for an order",
   ORDER_NOT_AWAITING_PAYMENT: "Order is not awaiting payment",
@@ -41,5 +40,7 @@ export const errors = {
     "Delivery cannot be completed right now, please contact support",
   ORDER_NOT_OWNED_BY_COOK: "only cook is allowed to prepare order",
   UNABLE_TO_ACCEPT_OFFER: "unable to accept delivery offer",
-  UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason:string) => `delivery ${reason} not allowed`
+  UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason:string) => `delivery ${reason} not allowed`,
+  ORDER_MISSING_SETTLED_PAYMENT: (orderId: string) =>
+    `order ${orderId} is PAID/PREPARING but has no SETTLED payment`,
 };

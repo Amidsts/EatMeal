@@ -13,7 +13,8 @@
     "migration:generate": "NODE_PATH=src ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:generate src/migrations/migration -d src/models/datasource",
     "migration:run": "typeorm migration:run -d build/models/datasource.js",
     "orchestrator": "node scripts/orchestrator.js",
-    "orchestrator:status": "node scripts/orchestrator.js status"
+    "orchestrator:status": "node scripts/orchestrator.js status",
+    "ticket:done": "bash scripts/ticket-done.sh"
   },
   "keywords": [],
   "author": "",

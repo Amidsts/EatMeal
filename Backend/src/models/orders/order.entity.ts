@@ -3,14 +3,11 @@ import {
   PrimaryGeneratedColumn,
   Column,
   BaseEntity,
-  FindOptionsWhere,
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
   LessThan,
-  EntityManager,
 } from "typeorm";
-import { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { Currency } from "utils/types";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
@@ -92,47 +89,6 @@ export class OrderEntity extends BaseEntity {
 
   @OneToMany(() => OrderItemEntity, (orderItem) => orderItem.order)
   items: OrderItemEntity[];
-
-  static async createOrder(data: Partial<OrderEntity>): Promise<OrderEntity> {
-    return this.getRepository().save(data);
-  }
-
-  static async getOrder(
-    criteria: FindOptionsWhere<OrderEntity>,
-    manager?: EntityManager,
-  ): Promise<OrderEntity | null> {
-    const repository = manager
-      ? manager.getRepository(OrderEntity)
-      : this.getRepository();
-    return repository.findOne({ where: criteria, relations: { items: true } });
-  }
-
-  static async getOrders(
-    criteria: FindOptionsWhere<OrderEntity>,
-    take: number = 10,
-    skip: number = 0,
-  ): Promise<OrderEntity[]> {
-    return this.find({
-      where: criteria,
-      order: { createdAt: "DESC" },
-      relations: { items: true },
-      take,
-      skip,
-    });
-  }
-
-  static async updateById(
-    id: string,
-    data: Partial<OrderEntity>,
-    manager?: EntityManager,
-  ): Promise<OrderEntity | null> {
-    const repository = manager
-      ? manager.getRepository(OrderEntity)
-      : this.getRepository();
-
-    await repository.update({ id }, data);
-    return repository.findOne({ where: { id } });
-  }
 
   static async getStuckPending(take: number = 10): Promise<OrderEntity[]> {
     return this.find({

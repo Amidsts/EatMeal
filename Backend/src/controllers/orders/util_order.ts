@@ -217,7 +217,10 @@ export async function validateOrderPayment(
     throw new RouteError(errors.ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER, 400);
   }
 
-  const order = await OrderEntity.getOrder({ id: orderId, customerId });
+  const order = await OrderEntity.findOne({
+    where: { id: orderId, customerId },
+    relations: { items: true },
+  });
   if (!order) {
     throw new RouteError(errors.ORDER_NOT_FOUND, 404);
   }
@@ -266,34 +269,38 @@ export async function verifyOrderIsPreparable(
   }
 
   if (order.status !== OrderStatus.PAID) {
-    throw new RouteError(errors.ORDER_NOT_PREPARABLE, 400);
+    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("mark as preparing"), 400);
   }
 
   return order;
 }
 
-export function canCookCancel(
+export function canCancelOrder(
   order: OrderEntity | null,
   delivery: DeliveryEntity | null,
   cookId: string,
-): boolean  {
-  if (!order || order.cookId !== cookId) {
+): boolean {
+  if (!order) {
     throw new RouteError(errors.ORDER_NOT_FOUND, 404);
   }
 
+  if (order.cookId !== cookId) {
+    throw new RouteError(errors.ORDER_NOT_OWNED_BY_COOK)
+  }
+
   if (order.status === OrderStatus.CANCELLED) {
-    return true
+    return false;
   }
 
   if (!CANCELLABLE_ORDER_STATUSES.includes(order.status)) {
-    throw new RouteError(errors.ORDER_NOT_CANCELLABLE_BY_USER, 400);
+    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("cancel"), 400);
   }
 
   if (!delivery || delivery.status !== DeliveryStatus.PENDING_DISPATCH) {
     throw new RouteError(errors.ORDER_ALREADY_IN_PROGRESS, 400);
   }
 
-  return false
+  return true
 }
 
 export async function refundOrderPayment(
@@ -350,7 +357,7 @@ export async function refundOrderPayment(
       { status: PaymentStatus.REFUNDED },
     );
   if (paymentRefunded.affected !== 1) {
-    throw new RouteError(errors.ORDER_NOT_CANCELLABLE_BY_USER, 400);
+    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("cancel"), 400);
   }
 
   const holdReversed = await PendingBalanceEntity.reverse(manager, {

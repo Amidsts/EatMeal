@@ -23,7 +23,7 @@ Every paid order gets one `deliveries` row. Dispatch starts when the cook marks 
 
 **Non-goals (deferred — §7 roadmap)**
 - Redis GEO / PostGIS for riders, live SSE tracking, push/socket offers (M3).
-- Refund on cancel/failure/no-rider, reversal, reconciliation, cook payout release (M2).
+- Refund on `FAILED`/no-rider (M2; cook-cancel refund shipped — `refund.md`), reversal, reconciliation, cook payout release (M2).
 - Redelivery, disputes, failed-handoff refund policy, admin reassign (M4).
 - Multi-order batching per rider.
 
@@ -48,14 +48,14 @@ Every paid order gets one `deliveries` row. Dispatch starts when the cook marks 
 | D2 | **Accept is not race-proof.** The three updates are unconditional by id (no `outcome='PENDING' AND expires_at > now()`, no `active_delivery_id IS NULL`, no `status='OFFERING'`), no row lock, and results are checked with `!result` (an `UpdateResult` is always truthy). Two riders can both be "assigned"; a busy rider can take a second delivery; an expired offer can be accepted. | `acceptOffer` | Critical |
 | D3 | Decline is unconditional (can overwrite an `ACCEPTED`/`EXPIRED` offer). | `declineOffer` | High |
 | D4 | Backoff query binds `:deliverieId` but passes `deliveryId` — the `NOT EXISTS` subquery parameter is unbound → query error (or wrong match), so backoff/give-up never applies. | `backOffDispatchOffer` | High |
-| D5 | `markOrderReady` moves the delivery to `OFFERING` unconditionally by id (not `WHERE status='PENDING_DISPATCH'`), so a re-tap or a cancelled delivery can be re-dispatched. | `markOrderReady` | High |
+| D5 | Fixed — `markOrderReady` now updates `WHERE status='PENDING_DISPATCH'`. | `markOrderReady` | — |
 | D6 | Completion creates the journal and outbox row with `JournalEntity.save` / `OutboxEntity.save` (global connection, outside the transaction) and checks `!updatedDelivery` (always truthy). A rollback leaves orphan journal/outbox rows; a concurrent double-complete isn't stopped by the delivery update. | `completeDelivery` | High |
 | D7 | `getCurrentOffer` returns the whole delivery row (customer id, cook id, drop-off coordinates) — violates the privacy rule. | `getCurrentOffer` | Medium |
 | D8 | `updateRiderAvailability` uses `save({riderId, …})` with no id → INSERT each time → `UNIQUE(rider_id)` violation on the second toggle; `last_ping_at` (NOT NULL) never set. Verify. | `updateRiderAvailability` | High (verify) |
 | D9 | `markPickedUp` allows `ASSIGNED → PICKED_UP` (skipping `AT_COOK`). | `from: [AT_COOK, ASSIGNED]` | Low (decide) |
 | D10 | No `fail` route; `FAILED` unreachable. | `routes/v1/rider` | Medium |
 | D11 | Offer-expiry job enqueued **after** the offer insert (design: before), so a crash between leaves an offer with no expiry job (the sweep still recovers it). | `dispatchNextOffer` | Low |
-| D12 | Cook cancel doesn't touch the delivery (see `order.md` O4). | `cancelOrder` | Medium |
+| D12 | Fixed — cook cancel moves the delivery `PENDING_DISPATCH → CANCELLED` in the same transaction as the refund (see `refund.md`, `order.md` O4). | `cancelOrder` | — |
 | D13 | `relayOutboxEvents` re-publishes all `PENDING` rows every 10 s with no age filter or batch limit. | `relayOutboxEvents` | Low |
 
 ### 3. Requirements & Constraints
@@ -134,7 +134,7 @@ outbox             id, event_type, payload {deliveryId, orderId}, status PENDING
                    INDEX (status) WHERE status = 'PENDING'
 ```
 
-Pre-pickup (cook-cancellable) statuses: `PENDING_DISPATCH, OFFERING, ASSIGNED, AT_COOK`.
+Cook-cancellable delivery status: `PENDING_DISPATCH` only (shipped scope, `refund.md`). `OFFERING`, `ASSIGNED`, `AT_COOK` are not cancellable by the cook — once "ready" has been called, cancel is rejected until M2.
 
 **Order ↔ delivery mapping**
 
@@ -150,7 +150,7 @@ Pre-pickup (cook-cancellable) statuses: `PENDING_DISPATCH, OFFERING, ASSIGNED, A
 | Pick up | rider | `AWAITING_PICKUP → COMMUTING` | `AT_COOK → PICKED_UP` |
 | Deliver | rider | `COMMUTING → DELIVERED` | `PICKED_UP → COMPLETED` — money moves |
 | Fail handoff | rider | — (`COMMUTING`) | `PICKED_UP → FAILED` (terminal) |
-| Cook cancel | cook | `→ CANCELLED` | pre-pickup → `CANCELLED` (terminal, no refund yet) |
+| Cook cancel | cook | `→ CANCELLED`, refunded (`refund.md`) | `PENDING_DISPATCH` → `CANCELLED` (terminal); past that, cancel is rejected |
 
 **Completion legs** (journal `DISBURSEMENT`, reason `delivery_disbursement`, `reference_id = delivery.id`):
 ```
@@ -262,7 +262,7 @@ sequenceDiagram
 | Ledger failure mid-completion | Exception | Nothing persists | Delivery stays `PICKED_UP`; retry |
 | `ESCROW_MISMATCH` | Invariant | Books incident | Not settled; critical alert |
 | `FAILED` delivery | — | No API exit; escrow `HELD` | Ops; refund in M2 |
-| Cook cancels pre-pickup | — | Delivery `CANCELLED`, offers expired, rider freed | `order.md` |
+| Cook cancels at `PENDING_DISPATCH` | — | Delivery and order `CANCELLED`, refunded | `refund.md` |
 | Queue jobs | — | — | 5 attempts, exponential backoff; idempotent handlers |
 
 **Idempotency summary**
@@ -307,7 +307,7 @@ sequenceDiagram
 10. Allow `ASSIGNED → PICKED_UP` (skip at-cook)? (D9)
 
 **Roadmap**
-- **M2** — refund flow (unblocks cancel / no-rider / failure), reversal, reconciliation, batched cook payout release (consumes `COOK_EARNING_PENDING`).
+- **M2** — refund on `FAILED` delivery / no-rider-found (cook-cancel refund already shipped, `refund.md`), reversal, reconciliation, batched cook payout release (consumes `COOK_EARNING_PENDING`).
 - **M3** — Redis GEO behind `findCandidateRiders`, SSE customer tracking, rider push/socket offers, vanished-rider watchdog, automatic online detection.
 - **M4** — redelivery, failed-handoff refund policy, dispute monitoring, admin reassign/reverse.
 

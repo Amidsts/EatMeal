@@ -24,7 +24,7 @@ Checkout is **per cook**: one order is created from a customer's cart lines for 
 - Pickup/self-collect (`delivery_option` is `delivery` only).
 - Distance-based delivery fee (flat ₦500).
 - Customer cancel after payment (cook only — `cook_availability.md`).
-- Refunds (`refund.md`, not yet written).
+- Refunds — see `refund.md`.
 
 ### 2. Background
 
@@ -44,11 +44,11 @@ PAID | PREPARING ──cook cancel (before dispatch)──▶ CANCELLED
 
 | # | Issue | Evidence | Severity |
 | --- | --- | --- | --- |
-| O1 | **Cancel has no ownership check.** `validateOrderCancellation` loads the order by id only; any allow-listed user can cancel any order. | `util_order.ts` | High |
-| O2 | **Cancel allow-list is broken by default.** `USERS_ALLOWED_TO_CANCEL_ORDER` defaults to `[CUSTOMER, COOK]` (role names) but is compared against `userId`, so nobody can cancel unless the flag lists user ids. | `util_order.ts` | High |
-| O3 | Cancel route `PATCH /orders/cancel/:orderId` sits before the cook guard, so customers reach it (then fail O2). Intended: cook only. | `routes/v1/orders` | Medium |
-| O4 | Cancel doesn't cancel the `PENDING_DISPATCH` delivery row created at payment; it stays and could later be dispatched if "ready" is called. | `cancelOrder` | Medium |
-| O5 | Cancelled paid orders aren't refunded — escrow stays `HELD`. | `cancelOrder` logs a warning | High (product) |
+| O1 | Cancel ownership check — addressed by `refund.md`. | `util_order.ts` | — |
+| O2 | Cancel allow-list — addressed by `refund.md`. | `util_order.ts` | — |
+| O3 | Cancel route guard ordering — addressed by `refund.md`. | `routes/v1/orders` | — |
+| O4 | Cancel's handling of the `PENDING_DISPATCH` delivery row — addressed by `refund.md`. | `cancelOrder` | — |
+| O5 | Refund on cancel — addressed by `refund.md`. | `cancelOrder` | — |
 | O6 | Expiry sweep runs every 15 min, so an order can stay `PENDING` (holding stock) for up to 30 min. | `workers/queues/orderQueue.ts` | Low |
 | O7 | No customer cancel of an unpaid `PENDING` order (earlier spec had one). | — | Low |
 | O8 | Only `CUSTOMER` role can order (cooks/riders can't buy) — single-role model. | `createOrder` | Product decision |
@@ -119,7 +119,7 @@ order_items                    -- snapshot, never updated
 | PAID/PREPARING → AWAITING_PICKUP | cook ready | `WHERE status IN (...) AND cook_id` |
 | AWAITING_PICKUP → COMMUTING | rider picked up | `WHERE status = 'AWAITING_PICKUP'` |
 | COMMUTING → DELIVERED | completion | `WHERE status = 'COMMUTING'` |
-| PAID/PREPARING → CANCELLED | cook cancel | `WHERE status IN (...) AND cook_id` (proposed) |
+| PAID/PREPARING → CANCELLED | cook cancel | `WHERE status IN (...) AND cook_id` (implemented — `refund.md`) |
 
 #### 5.3 Interfaces / API
 
@@ -164,13 +164,13 @@ sequenceDiagram
 
 **Expiry sweep:** every 5 min (proposed; 15 today) → batch of `PENDING` with `deadline < now` → per order, one transaction: conditional `PENDING → EXPIRED`; if applied, release stock. A concurrently settling payment wins the conditional update and keeps its stock.
 
-**Cook cancel (proposed final form)** — one transaction, delivery row locked first (same lock order as `delivery.md`):
+**Cook cancel (shipped — see `refund.md` for the full design)** — one transaction, delivery row locked first (same lock order as `delivery.md`):
 1. Load order by `id AND cook_id = req.userId` → 404 otherwise (fixes O1).
-2. Policy `canCookCancel(order, delivery, now)`: status `PAID | PREPARING | AWAITING_PICKUP`; delivery not `PICKED_UP`/`COMPLETED`/`FAILED`; once `delivery_date` exists, `now < delivery_date − 24 h`.
-3. Delivery → `CANCELLED`; any `PENDING` offer → `EXPIRED`; assigned rider's `active_delivery_id` cleared (fixes O4).
-4. Conditional order → `CANCELLED`; release stock.
-5. Refund via `refund.md` when available (O5); until then log `critical: paid order cancelled without refund`.
-6. Remove `USERS_ALLOWED_TO_CANCEL_ORDER` allow-list or change it to a kill-switch boolean (fixes O2).
+2. Policy `canCookCancel(order, delivery, cookId)`: status `PAID | PREPARING`; delivery `PENDING_DISPATCH` only — once the delivery has moved past that (offered, assigned, etc.) cancel is rejected with `ORDER_ALREADY_IN_PROGRESS`. The 24 h delivery-date rule is not enforced yet (`delivery_date` doesn't exist).
+3. Conditional order → `CANCELLED`; release stock; refund the full total from escrow to the customer's wallet in the same transaction (`refund.md`).
+4. Removed `USERS_ALLOWED_TO_CANCEL_ORDER` allow-list (fixed O2).
+
+Narrower than earlier proposed here: no `AWAITING_PICKUP` cancel, no offer expiry, no rider release — once "ready" has been called, cancel is blocked until M2.
 
 #### 5.5 Failure modes & edge cases
 
@@ -196,7 +196,7 @@ sequenceDiagram
 
 ### 7. Open questions
 
-1. Refund on cancel (blocks GA) — owned by `refund.md`.
+1. Refund on cancel — shipped, see `refund.md`.
 2. Customer cancel of unpaid orders — keep sweep-only?
 3. Delivery fee by area (same LGA/state flat rate — `templates/note.md` TODO)?
 4. Single vs additive roles (who can buy).

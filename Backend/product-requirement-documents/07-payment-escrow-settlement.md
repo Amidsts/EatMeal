@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Product area | Paying for an order from the wallet, holding funds in escrow, splitting them on delivery, refunds |
-| Status | Built (pay, escrow hold, settlement); Planned (refund, payout release, reconciliation) |
+| Status | Built (pay, escrow hold, settlement, refund on cook cancel); Planned (refund on failed delivery / no rider, payout release, reconciliation) |
 | Source | `controllers/orders` (`payOrder`), `controllers/delivery` (`completeDelivery`), `models/{payment,pendingBalance,ledger,journal}`, `spec-document/order_payment.md`, `payment.md`, `delivery.md` §4.3, §4.6, §6.4 |
 | Last updated | 2026-10-20 |
 
@@ -12,7 +12,7 @@
 In a pre-order marketplace, the customer pays days before receiving food. Paying the cook up front exposes the customer to no-shows; paying on delivery exposes the cook to cancellations after they've bought ingredients. Riders also need to be paid reliably for every delivery, and the platform needs its fee.
 
 **Solution from the user's perspective:**
-- *Customer:* I tap "Pay" and the order total leaves my wallet once. The money is held safely by EatMeal until my food arrives; if the order doesn't happen I get it back as wallet credit. *(Refund planned)*
+- *Customer:* I tap "Pay" and the order total leaves my wallet once. The money is held safely by EatMeal until my food arrives; if the cook cancels I get it back as wallet credit (`refund.md`). *(Refund on failed delivery / no rider still planned)*
 - *Cook/Rider:* When the delivery is confirmed, my share is credited automatically — the cook gets the meal subtotal, the rider gets the delivery fee.
 
 ## 2. Target Users
@@ -33,7 +33,7 @@ In a pre-order marketplace, the customer pays days before receiving food. Paying
 - As a cook, I want my subtotal credited when the delivery completes, so that I'm paid for every delivered order.
 - As a rider, I want the delivery fee credited when I complete a delivery, so that I earn automatically.
 - As the platform, I want the service fee credited to revenue at settlement, so that the business earns.
-- As a customer, I want cancelled/failed orders refunded to my wallet. *(Planned)*
+- As a customer, I want cook-cancelled orders refunded to my wallet (`refund.md`). Failed/no-rider orders refunded. *(Planned)*
 
 ## 3. Goals & Success Metrics
 
@@ -42,7 +42,7 @@ In a pre-order marketplace, the customer pays days before receiving food. Paying
 | One-tap payment | Payment success rate (sufficient balance) | No baseline → ≥ 99.5% | GA |
 | Exactly-once money movement | Double debits / missing settlements | No baseline → 0 | Ongoing |
 | Timely settlement | Time from "delivered" to earnings credited | Same transaction → < 5 s | GA |
-| Refund speed | Time from cancel/fail to refund credited | No refund today → < 1 min | Refund v2 |
+| Refund speed | Time from cancel/fail to refund credited | Cook cancel refunds in-transaction (shipped) → < 1 min for failed/no-rider | Refund v2 |
 
 **Guardrails:** escrow balance must always equal the sum of `HELD` escrow holds; `ESCROW_MISMATCH` incidents = 0.
 
@@ -54,7 +54,8 @@ In a pre-order marketplace, the customer pays days before receiving food. Paying
 - [x] Record an escrow hold per order; create the delivery record
 - [x] On delivery completion, split escrow: cook ← subtotal, rider ← delivery fee, revenue ← service fee (4 legs)
 - [x] Mark cook earnings as held pending payout release
-- [ ] Refund to wallet on cook cancel, failed delivery, no rider found
+- [x] Refund to wallet on cook cancel (`refund.md`)
+- [ ] Refund to wallet on failed delivery, no rider found
 - [ ] Release held cook earnings into batched payouts
 - [ ] Reconciliation job (ledger vs provider)
 
@@ -73,7 +74,7 @@ In a pre-order marketplace, the customer pays days before receiving food. Paying
 **J2 — Settle.** Rider completes delivery → escrow split to cook, rider, revenue in one atomic step → order `DELIVERED`.
 - Unhappy: any wallet missing or amounts don't match the hold → nothing moves, delivery stays picked-up, critical alert.
 
-**J3 — Refund (planned).** Cook cancels / delivery fails / no rider → escrow hold reversed → full total back to customer wallet → customer notified.
+**J3 — Refund.** Cook cancels (shipped, `refund.md`) — or delivery fails / no rider (planned) — → escrow hold reversed → full total back to customer wallet → customer notified *(notifications disabled)*.
 
 ## 6. Functional Requirements
 
@@ -88,7 +89,7 @@ In a pre-order marketplace, the customer pays days before receiving food. Paying
 | PAY-FR-7 | Settlement refuses if the hold/amounts don't match | Must | Built | Given hold ≠ total, Then `ESCROW_MISMATCH`, nothing moves. |
 | PAY-FR-8 | Settlement is idempotent | Must | Built | Given a repeated complete call, Then no second split. |
 | PAY-FR-9 | Cook earnings marked held until payout release | Must | Built | Then a `COOK_EARNING_PENDING` record exists per delivery. |
-| PAY-FR-10 | Refund full total to customer wallet on cook cancel | Must | Planned | Given a cancelled `PAID` order, Then customer +total, escrow −total, hold reversed. |
+| PAY-FR-10 | Refund full total to customer wallet on cook cancel | Must | Built | Given a cancelled `PAID` order, Then customer +total, escrow −total, hold reversed (`refund.md`). |
 | PAY-FR-11 | Refund on failed delivery / no rider found | Must | Planned | Policy for delivery fee on failed handoff TBD. |
 | PAY-FR-12 | Release held cook earnings on schedule | Must | Planned | Feeds cook payouts (PRD 6). |
 | PAY-FR-13 | Stuck `PENDING` payment sweep | Should | Planned | Given a payment pending > N min, Then `FAILED` "expired". |
@@ -105,7 +106,7 @@ In a pre-order marketplace, the customer pays days before receiving food. Paying
 
 ## 8. UX & Design
 
-- Needed: pay button with balance shown, insufficient-balance → top-up shortcut, payment success screen, earnings line items for cook/rider, refund confirmation and messaging for cancelled orders.
+- Needed: pay button with balance shown, insufficient-balance → top-up shortcut, payment success screen, earnings line items for cook/rider, refund confirmation and messaging for cancelled orders (refund already lands in the wallet; UI not built).
 
 ## 9. Assumptions, Dependencies & Constraints
 
@@ -120,16 +121,16 @@ In a pre-order marketplace, the customer pays days before receiving food. Paying
 
 | Risk / question | Owner | Status |
 | --- | --- | --- |
-| No refunds: cancelled/failed orders strand customer money in escrow | Product | Open, high — block GA |
+| No refund on failed/no-rider orders: money stays in escrow | Product | Open, high — block GA |
 | Settlement trusts rider's "delivered" self-report (no geofence/customer confirm) | Product | Open |
 | Delivery fee on failed handoff: refunded or kept by rider? | Product | Open |
 | Cook earnings hold period before payout | Product / Finance | Open |
-| `disbursement.md` and `refund.md` specs are empty | Engineering | Open |
+| `disbursement.md` spec is empty | Engineering | Open |
 
 ## 11. Release Plan
 
 | Phase | Audience | Criteria | Date |
 | --- | --- | --- | --- |
-| Alpha | Internal | PAY-FR-1…9 pass end-to-end with test wallets | TBD |
-| Beta | Invitees | Manual ops refund procedure documented; alerting on critical logs | TBD |
-| GA | Public | Refund v2 (FR-10/11) live; go/no-go: Product + Finance | TBD |
+| Alpha | Internal | PAY-FR-1…10 pass end-to-end with test wallets | TBD |
+| Beta | Invitees | Manual ops refund procedure documented for failed/no-rider; alerting on critical logs | TBD |
+| GA | Public | Refund on failed delivery / no rider (FR-11) live; go/no-go: Product + Finance | TBD |

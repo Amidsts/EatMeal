@@ -54,9 +54,9 @@ A pre-order is a promise between a customer and a cook days ahead of delivery. W
 - [x] 15-minute payment deadline; background sweep expires and releases stock
 - [x] List my orders, view one order
 - [x] Cook: mark preparing, mark ready (starts dispatch)
-- [x] Cook cancel of a paid order before rider pickup (feature-flag gated)
+- [x] Cook cancel of a paid order before dispatch, with refund (`refund.md`)
 - [ ] Cook cancel only until 24 h before delivery date
-- [ ] Refund on cancellation
+- [x] Refund on cancellation
 
 **Out of scope**
 - [ ] Customer cancel after payment — **never** for M1 (cook-only)
@@ -74,8 +74,8 @@ A pre-order is a promise between a customer and a cook days ahead of delivery. W
 
 **J3 — Happy fulfilment.** `PAID` → cook marks `PREPARING` → cook marks ready → `AWAITING_PICKUP` (rider dispatch, PRD 8) → `COMMUTING` → `DELIVERED`.
 
-**J4 — Cook cancels.** Cook cancels a `PAID`/`PREPARING` order before a rider is dispatched → `CANCELLED`, portions restored.
-- Unhappy: rider already involved → "order already in progress". Money stays in escrow (no refund yet).
+**J4 — Cook cancels.** Cook cancels a `PAID`/`PREPARING` order before dispatch (delivery still `PENDING_DISPATCH`) → `CANCELLED`, portions restored, full total refunded to the customer's wallet (`refund.md`).
+- Unhappy: rider already involved (delivery past `PENDING_DISPATCH`) → "order already in progress", nothing changes.
 
 **Order status:** `PENDING → PAID → PREPARING → AWAITING_PICKUP → COMMUTING → DELIVERED`; side exits `PENDING → EXPIRED`, `PAID/PREPARING → CANCELLED`.
 
@@ -94,9 +94,9 @@ A pre-order is a promise between a customer and a cook days ahead of delivery. W
 | ORD-FR-9 | List my orders (count) and view one of mine | Must | Built | Given another customer's order id, Then 404. |
 | ORD-FR-10 | Cook marks a paid order preparing | Must | Built | Given my `PAID` order, Then `PREPARING`; repeat call returns current order. |
 | ORD-FR-11 | Cook marks order ready → dispatch starts | Must | Built | Given `PAID`/`PREPARING` and my earning wallet exists, Then `AWAITING_PICKUP` and rider search begins. |
-| ORD-FR-12 | Cook cancels a paid order before dispatch | Must | Partial | Given `PAID`/`PREPARING` and delivery not yet offered, Then `CANCELLED` and stock restored. **Gaps:** no check that the canceller owns the order; allowlist flag compares user ids against role names by default (nobody allowed unless flag set); the pending delivery record is not cancelled. |
+| ORD-FR-12 | Cook cancels a paid order before dispatch | Must | Built | Given `PAID`/`PREPARING` and delivery `PENDING_DISPATCH`, Then `CANCELLED` and stock restored. Ownership check and allow-list fixed; the delivery row is cancelled in the same transaction (`refund.md`). |
 | ORD-FR-13 | Cook cancel blocked within 24 h of delivery date | Must | Planned | Given delivery in 20 h, Then cancel rejected. Requires order delivery date (PRD 3). |
-| ORD-FR-14 | Cancellation refunds the customer's wallet | Must | Planned | Given a cancelled paid order, Then the full total returns to the customer wallet. |
+| ORD-FR-14 | Cancellation refunds the customer's wallet | Must | Built | Given a cancelled paid order, Then the full total returns to the customer wallet (`refund.md`). |
 | ORD-FR-15 | Customer can cancel own `PENDING` (unpaid) order | Should | Planned | Given my unpaid order, Then `CANCELLED` and stock released (today only expiry does this). |
 | ORD-FR-16 | Order carries delivery date from the cook's window | Must | Planned | Given an order placed in a window, Then it shows that window's delivery date. |
 
@@ -121,14 +121,13 @@ A pre-order is a promise between a customer and a cook days ahead of delivery. W
 | Flat ₦500 delivery fee acceptable for launch | Assumption | Product |
 | Payment (PRD 7), delivery (PRD 8), availability windows (PRD 3) | Dependency | Engineering |
 | BullMQ/Redis for expiry sweep | Dependency | Engineering |
-| Feature flag `USERS_ALLOWED_TO_CANCEL_ORDER` | Dependency | Ops |
 
 ## 10. Risks & Open Questions
 
 | Risk / question | Owner | Status |
 | --- | --- | --- |
-| Cancelled paid orders aren't refunded — trust/support risk | Product | Open, high |
-| Cancel lacks ownership check (ORD-FR-12) | Engineering | Open, high |
+| Cancelled paid orders aren't refunded — trust/support risk | Product | Closed — `refund.md` |
+| Cancel lacks ownership check (ORD-FR-12) | Engineering | Closed — `refund.md` |
 | Delivery fee by area (same LGA/state flat rate)? | Product | Open |
 | Should cooks/riders also be able to buy (single vs additive role)? | Product | Open |
 | `order.md` is stale vs current statuses | Engineering | Open |
@@ -137,6 +136,6 @@ A pre-order is a promise between a customer and a cook days ahead of delivery. W
 
 | Phase | Audience | Criteria | Date |
 | --- | --- | --- | --- |
-| Alpha | Internal | ORD-FR-1…11 pass; ORD-FR-12 gaps fixed | TBD |
-| Beta | Invitees | Delivery date + 24 h rule live; ops refund procedure documented | TBD |
-| GA | Public | Refund on cancel (ORD-FR-14); go/no-go: Product | TBD |
+| Alpha | Internal | ORD-FR-1…12, ORD-FR-14 pass | TBD |
+| Beta | Invitees | Delivery date + 24 h rule live (ORD-FR-13) | TBD |
+| GA | Public | Refund on cancel (ORD-FR-14) — shipped; go/no-go: Product | TBD |

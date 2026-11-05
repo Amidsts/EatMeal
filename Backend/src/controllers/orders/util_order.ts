@@ -1,5 +1,5 @@
 import { EntityManager } from "typeorm";
-import { RouteError } from "configs/errors";
+import { InternalError, RouteError } from "configs/errors";
 import { AppDataSource } from "models/datasource";
 import { errors } from "utils/errors";
 import { CartEntity } from "models/cart/cart.entity";
@@ -321,7 +321,12 @@ export async function refundOrderPayment(
     payment.amount,
   );
   if (!escrowDebited) {
-    throw new RouteError(errors.WALLET_NOT_FOUND(escrowWallet.id), 400);
+    logger.error("critical: escrow balance insufficient for refund debit", {
+      orderId: order.id,
+      paymentId: payment.id,
+      walletId: escrowWallet.id,
+    });
+    throw new InternalError(errors.WALLET_NOT_FOUND(escrowWallet.id));
   }
 
   const customerCredited = await WalletEntity.creditBalance(
@@ -330,7 +335,12 @@ export async function refundOrderPayment(
     payment.amount,
   );
   if (!customerCredited) {
-    throw new RouteError(errors.WALLET_NOT_FOUND(payment.walletId), 400);
+    logger.error("critical: customer wallet missing for refund credit", {
+      orderId: order.id,
+      paymentId: payment.id,
+      walletId: payment.walletId,
+    });
+    throw new InternalError(errors.WALLET_NOT_FOUND(payment.walletId));
   }
 
   await LedgerEntity.createLedgerEntries(manager, [
@@ -366,7 +376,12 @@ export async function refundOrderPayment(
     reason: PendingBalanceReason.ESCROW_HOLD,
   });
   if (!holdReversed) {
-    throw new RouteError(errors.WALLET_NOT_FOUND(escrowWallet.id), 400);
+    logger.error("critical: escrow hold missing or not HELD", {
+      orderId: order.id,
+      paymentId: payment.id,
+      walletId: escrowWallet.id,
+    });
+    throw new InternalError(errors.WALLET_NOT_FOUND(escrowWallet.id));
   }
 
   logger.info("order refunded", {

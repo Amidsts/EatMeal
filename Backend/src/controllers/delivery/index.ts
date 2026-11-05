@@ -51,7 +51,10 @@ const DISBURSEMENT_LEDGER_REASON = "delivery_disbursement";
 export async function markOrderReady(cookId: string, orderId: string) {
   logger.info("marking order ready for delivery", { cookId, orderId });
 
-  const order = await OrderEntity.getOrder({ id: orderId, cookId });
+  const order = await OrderEntity.findOne({
+    where: { id: orderId, cookId },
+    relations: { items: true },
+  });
   validateOrderReadyForDispatch(order, cookId);
 
   if (order!.status === OrderStatus.AWAITING_PICKUP) return order;

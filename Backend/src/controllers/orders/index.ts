@@ -37,7 +37,7 @@ import {
   prepareOrderDetails,
   checkStockAvailability,
   validateOrderPayment,
-  canCookCancel,
+  canCancelOrder,
   refundOrderPayment,
   verifyOrderIsPreparable,
 } from "./util_order";
@@ -125,7 +125,7 @@ export async function createOrder({
     logger.info("order created", { customerId, orderId: order.id });
     order = (await manager.getRepository(OrderEntity).findOne({
       where: { id: order.id },
-      relations: {items: true}
+      relations: { items: true },
     }))!;
 
     return order;
@@ -139,7 +139,12 @@ export async function getOrders(
   logger.info("fetching user orders", { customerId, count });
   await getUser(customerId);
 
-  return OrderEntity.getOrders({ customerId }, count);
+  return OrderEntity.find({
+    where: { customerId },
+    order: { createdAt: "DESC" },
+    relations: { items: true },
+    take: count,
+  });
 }
 
 export async function getOrder(
@@ -148,7 +153,10 @@ export async function getOrder(
 ): Promise<OrderEntity> {
   await getUser(customerId);
 
-  const order = await OrderEntity.getOrder({ id: orderId, customerId });
+  const order = await OrderEntity.findOne({
+    where: { id: orderId, customerId },
+    relations: { items: true },
+  });
   if (!order) {
     throw new RouteError(errors.ORDER_NOT_FOUND, 404);
   }
@@ -336,8 +344,10 @@ export async function markOrderPreparing(
     return order;
   }
 
-  order = (await OrderEntity.updateById(orderId, {
-    status: OrderStatus.PREPARING,
+  await OrderEntity.update({ id: orderId }, { status: OrderStatus.PREPARING });
+  order = (await OrderEntity.findOne({
+    where: { id: orderId },
+    relations: { items: true },
   })) as OrderEntity;
   return order;
 }
@@ -348,40 +358,51 @@ export async function cancelOrder(
 ): Promise<OrderEntity> {
   logger.info("cook cancelling order", { cookId, orderId });
 
-  const order = await OrderEntity.getOrder({ id: orderId });
-  const delivery = await DeliveryEntity.findOneBy({ orderId });
-
-  const cancancel = canCookCancel(order, delivery, cookId);
-  if (cancancel) {
-    return order!;
-  }
-
-  const escrowWallet = await WalletEntity.getSystemWallet(
-    WalletType.ESCROW,
-    order!.currency,
+  const { acquiredRedlock, lockExists } = await acquireRedlock(
+    `order:cancel:${orderId}`,
   );
-  const payment = await PaymentEntity.getPayment({
-    orderId,
-    status: PaymentStatus.SETTLED,
-  });
-  if (!payment || !escrowWallet) {
-    throw new Error(errors.ORDER_MISSING_SETTLED_PAYMENT(orderId));
+  if (lockExists) {
+    throw new RouteError(errors.ORDER_CANCEL_IN_PROGRESS, 400);
   }
 
-  await AppDataSource.transaction(async (manager) => {
-    const deliveryCancelled = await manager
-      .getRepository(DeliveryEntity)
-      .update(
-        { orderId, status: DeliveryStatus.PENDING_DISPATCH },
-        { status: DeliveryStatus.CANCELLED },
-      );
-    if (deliveryCancelled.affected !== 1) {
-      throw new RouteError(errors.ORDER_ALREADY_IN_PROGRESS, 400);
+  try {
+    const order = await OrderEntity.findOne({
+      where: { id: orderId },
+      relations: { items: true },
+    });
+    const delivery = await DeliveryEntity.findOneBy({ orderId });
+
+    const cancancel = canCancelOrder(order, delivery, cookId);
+    if (!cancancel) {
+      return order!;
     }
 
-    const orderCancelled = await manager
-      .getRepository(OrderEntity)
-      .update(
+    const escrowWallet = await WalletEntity.getSystemWallet(
+      WalletType.ESCROW,
+      order!.currency,
+    );
+    if (!escrowWallet) {
+      throw new RouteError(errors.ORDER_MISSING_SETTLED_PAYMENT(orderId));
+    }
+
+    const payment = await PaymentEntity.getPayment({
+      orderId,
+      status: PaymentStatus.SETTLED,
+    });
+    if (!payment) {
+      throw new RouteError(errors.ORDER_MISSING_SETTLED_PAYMENT(orderId));
+    }
+
+    await AppDataSource.transaction(async (manager) => {
+      const deliveryCancelled = await manager
+        .getRepository(DeliveryEntity)
+        .update(
+          { orderId, status: DeliveryStatus.PENDING_DISPATCH },
+          { status: DeliveryStatus.CANCELLED },
+        );
+      if (deliveryCancelled.affected === 0) return;
+
+      const orderCancelled = await manager.getRepository(OrderEntity).update(
         {
           id: orderId,
           cookId,
@@ -389,31 +410,35 @@ export async function cancelOrder(
         },
         { status: OrderStatus.CANCELLED },
       );
-    if (orderCancelled.affected !== 1) {
-      throw new RouteError(errors.ORDER_NOT_CANCELLABLE_BY_USER, 400);
-    }
+      if (orderCancelled.affected === 0) return;
 
-    await refundOrderPayment(manager, {
-      order: order!,
-      payment,
-      escrowWallet,
+      await refundOrderPayment(manager, {
+        order: order!,
+        payment,
+        escrowWallet,
+      });
+
+      await releaseInventory(
+        order!.items.map((item) => ({
+          mealId: item.mealId,
+          quantity: item.quantity,
+        })),
+        manager,
+      );
     });
 
-    await releaseInventory(
-      order!.items.map((item) => ({
-        mealId: item.mealId,
-        quantity: item.quantity,
-      })),
-      manager,
-    );
-  });
+    logger.info("order cancelled and refunded", {
+      orderId,
+      paymentId: payment.id,
+    });
 
-  logger.info("order cancelled and refunded", {
-    orderId,
-    paymentId: payment.id,
-  });
-
-  return (await OrderEntity.getOrder({ id: orderId }))!;
+    return (await OrderEntity.findOne({
+      where: { id: orderId },
+      relations: { items: true },
+    }))!;
+  } finally {
+    await releaseRedlock(acquiredRedlock);
+  }
 }
 
 async function expirePendingOrder(

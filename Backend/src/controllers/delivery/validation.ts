@@ -22,7 +22,7 @@ export function validateOrderReadyForDispatch(
 
   if (order.status === OrderStatus.AWAITING_PICKUP) return;
   if (![OrderStatus.PAID, OrderStatus.PREPARING].includes(order.status)) {
-    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED, 400);
+    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("dispatch"), 400);
   }
   if (order.cookId !== cookId) {
     throw new RouteError(errors.ORDER_NOT_OWNED_BY_COOK);

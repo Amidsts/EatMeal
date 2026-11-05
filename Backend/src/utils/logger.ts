@@ -1,5 +1,70 @@
 import winston from "winston";
 
+// Field names (case-insensitive, matched as substrings) whose values must
+// never reach the logs in plain text.
+const SENSITIVE_KEYS = [
+  "password",
+  "passcode",
+  "pin",
+  "otp",
+  "secret",
+  "token",
+  "authorization",
+  "apikey",
+  "api_key",
+  "cvv",
+  "cvc",
+  "cardnumber",
+  "card_number",
+  "accountnumber",
+  "account_number",
+  "bankaccount",
+  "bvn",
+  "nin",
+  "ssn",
+  "ledgerkey",
+];
+
+const REDACTED = "[REDACTED]";
+
+function isSensitiveKey(key: string): boolean {
+  const normalized = key.toLowerCase();
+  return SENSITIVE_KEYS.some((sensitive) => normalized.includes(sensitive));
+}
+
+function sanitize(value: unknown, seen: WeakSet<object> = new WeakSet()): unknown {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+
+  if (seen.has(value as object)) {
+    return "[CIRCULAR]";
+  }
+  seen.add(value as object);
+
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitize(item, seen));
+  }
+
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: value.message,
+      stack: value.stack,
+      ...(sanitize(
+        { ...(value as unknown as Record<string, unknown>) },
+        seen,
+      ) as Record<string, unknown>),
+    };
+  }
+
+  const result: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    result[key] = isSensitiveKey(key) ? REDACTED : sanitize(val, seen);
+  }
+  return result;
+}
+
 export enum ModuleType {
   Controller = "CONTROLLER",
   Service = "SERVICE",
@@ -57,24 +122,23 @@ const createLogger = (mod: ModuleType, feature: string) => {
   return {
     error(message, error?: any) {
       logger.error(format(mod, feature, message), {
-        error,
+        error: sanitize(error),
       });
     },
     warn(message, data) {
       logger.warn(format(mod, feature, message), {
-        data,
+        data: sanitize(data),
       });
     },
     info(message, data) {
       logger.info(format(mod, feature, message), {
-        data,
+        data: sanitize(data),
       });
     },
     debug(message, data) {
-      logger.debug(format(mod, feature, message)),
-        {
-          data,
-        };
+      logger.debug(format(mod, feature, message), {
+        data: sanitize(data),
+      });
     },
   };
 };

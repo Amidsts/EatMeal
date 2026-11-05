@@ -3,7 +3,6 @@ export const errors = {
   NOT_A_COOK: (name: string) => `${name} is not a cook`,
   NOT_A_CUSTOMER: (name: string) => `${name} is not a customer`,
   ORDER_NOT_FOUND: "Order not found",
-  ONLY_PENDING_CAN_BE_CANCELLED: "Only pending orders can be cancelled",
   ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER: "Only customers can pay for an order",
   ORDER_NOT_AWAITING_PAYMENT: "Order is not awaiting payment",
   ORDER_PAYMENT_WINDOW_EXPIRED: "Order has expired",
@@ -15,12 +14,11 @@ export const errors = {
     `wallet payment lock held for wallet ${walletId}`,
   WALLET_NOT_FOUND: (walletId: string) => `Wallet not found: ${walletId}`,
   INVALID_ORDER_AMOUNT: "Order amount is invalid",
-  ORDER_NOT_PREPARABLE: "Only paid orders can be marked as preparing",
-  ORDER_STATUS_NOT_ALLOWED: "Only paid or preparing orders is allowed",
-  ORDER_NOT_CANCELLABLE_BY_USER:
-    "Only paid or preparing orders can be cancelled",
+  ORDER_STATUS_NOT_ALLOWED: (action: string) =>
+    `Order status does not allow this action: ${action}`,
   ORDER_ALREADY_IN_PROGRESS:
     "This order has already been picked-up/offered and cannot be cancelled",
+  ORDER_CANCEL_IN_PROGRESS: "This order is already being cancelled",
   DELIVERY_NOT_FOUND: "Delivery not found",
   DELIVERY_ILLEGAL_TRANSITION: (status: string) =>
     `This action is not allowed while the delivery is ${status}`,
@@ -38,9 +36,10 @@ export const errors = {
     "Please create your wallet before going online",
   EARNING_WALLET_MISSING:
     "Delivery cannot be completed right now, please contact support",
-  ORDER_NOT_OWNED_BY_COOK: "only cook is allowed to prepare order",
+  ORDER_NOT_OWNED_BY_COOK: "This order does not belong to this cook",
   UNABLE_TO_ACCEPT_OFFER: "unable to accept delivery offer",
-  UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason:string) => `delivery ${reason} not allowed`,
+  UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason: string) =>
+    `delivery ${reason} not allowed`,
   ORDER_MISSING_SETTLED_PAYMENT: (orderId: string) =>
     `order ${orderId} is PAID/PREPARING but has no SETTLED payment`,
 };

@@ -91,15 +91,20 @@ Each needs a completed profile (`POST /v1/users/complete-profile`, which also se
 - [ ] `fail` with a `note`:
   - delivery `FAILED`, order unchanged, escrow still `HELD`;
   - `critical:` log.
-- [ ] Cook cancel at `PAID`, at `AWAITING_PICKUP` with a live offer, and at `ASSIGNED`:
+- [ ] Cook cancel at `PAID` and at `PREPARING` (delivery still `PENDING_DISPATCH`):
   - order and delivery `CANCELLED`, stock restored;
-  - the pending offer is `EXPIRED` and the rider's `active_delivery_id` cleared.
-  - Cancel after `PICKED_UP` is rejected.
+  - full `order.total` refunded: customer wallet `+total`, escrow `−total`, `ESCROW_HOLD` `HELD → REVERSED`, payment `SETTLED → REFUNDED`;
+  - ledger legs sum to 0; `wallets.balance = SUM(ledger.amount)` for escrow and customer.
+- [ ] Cook cancel after "ready" (delivery `OFFERING`/`ASSIGNED`/`AT_COOK`/`PICKED_UP`/etc.) is rejected `400 ORDER_ALREADY_IN_PROGRESS`; nothing changes.
+- [ ] Re-cancel an already-`CANCELLED` order: `200`, order returned, no new ledger rows (idempotent).
+- [ ] Cancel attempted by a cook who doesn't own the order: `404`.
+- [ ] Cancel attempted by the customer: `403` (route is cook-only).
+- [ ] Ready and cancel fired concurrently: exactly one succeeds; state consistent with the winner.
 
 ## 8. Behaviour changes testers must know
 
 - **Money fields are now strings in every API response** (`"3500.000000"`, not `3500`): meal `price`, order totals and fees, cart `total`, wallet `balance`, payment/funding `amount`. There are no Web/Mobile clients yet, so nothing is broken, but test scripts must not compare these as numbers.
-- **Cook cancel of a paid order does NOT refund the customer.** Escrow stays held; refunds are v2. The "≥ 24h before delivery date" rule is not enforced yet because orders have no delivery date (`cook_availability.md` not built).
+- **Cook cancel of a paid order now refunds the customer** (`refund.md`), but only while the delivery is still `PENDING_DISPATCH` — once "ready" has been called, cancel is rejected until M2 and escrow stays held. The "≥ 24h before delivery date" rule is not enforced yet because orders have no delivery date (`cook_availability.md` not built).
 - **`FAILED` deliveries** leave the customer's money in escrow and the order in `COMMUTING`. There is currently **no API path out** (`delivery.md` §13.1), so resetting one needs direct DB work.
 - **Meal `price` must be positive** and is rounded to 2 decimal places on input.
 

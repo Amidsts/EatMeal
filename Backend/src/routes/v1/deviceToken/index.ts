@@ -1,11 +1,11 @@
 import { Router, Response, NextFunction } from "express";
 
-import { validateInput } from "middlewares/validateInput";
+import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { addDeviceTokenSchema } from "./validation.deviceToken";
 import { createDeviceToken } from "controllers/deviceToken";
 import { IRequest } from "utils/types";
-import { requireAuth, validateJwtToken } from "middlewares";
+import { requireAuth, validateJwtToken } from "routes/middlewares";
 
 const router = Router();
 

@@ -3,9 +3,9 @@ import {
   requireAuth,
   requireCompleteProfile,
   validateJwtToken,
-} from "middlewares";
-import { ensureUserIsACook } from "middlewares/ensureUserIsACook";
-import { validateInput } from "middlewares/validateInput";
+} from "routes/middlewares";
+import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
+import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import {

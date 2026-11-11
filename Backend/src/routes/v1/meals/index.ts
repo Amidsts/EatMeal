@@ -6,8 +6,8 @@ import {
   uploadMealImage,
 } from "controllers/meal";
 import { Router, Response, NextFunction } from "express";
-import { requireAuth, validateJwtToken } from "middlewares";
-import { validateInput } from "middlewares/validateInput";
+import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import {
@@ -17,9 +17,9 @@ import {
   getMealsSchema,
   imageUploadSchema,
 } from "./validations.meals";
-import { ensureUserIsACook } from "middlewares/ensureUserIsACook";
+import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
 import { RouteError } from "configs/errors";
-import upload from "middlewares/uploadFile";
+import upload from "routes/middlewares/uploadFile";
 
 const router = Router();
 

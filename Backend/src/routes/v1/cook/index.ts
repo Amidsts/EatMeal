@@ -3,8 +3,8 @@ import {
   requireAuth,
   requireCompleteProfile,
   validateJwtToken,
-} from "middlewares";
-import { ensureUserIsACook } from "middlewares/ensureUserIsACook";
+} from "routes/middlewares";
+import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
 
 const router = Router();
 

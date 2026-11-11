@@ -5,7 +5,7 @@ import {
   getUserLocation,
 } from "controllers/locations";
 import { NextFunction, Router, Request, Response } from "express";
-import { validateInput } from "middlewares/validateInput";
+import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import {
   getAllLocationsSchema,
@@ -13,7 +13,7 @@ import {
   getLocationSchema,
 } from "./validation.location";
 import { IRequest } from "utils/types";
-import { requireAuth, validateJwtToken } from "middlewares";
+import { requireAuth, validateJwtToken } from "routes/middlewares";
 
 const router = Router();
 

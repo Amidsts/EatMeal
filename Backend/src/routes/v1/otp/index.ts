@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { validateInput } from "middlewares/validateInput";
+import { validateInput } from "routes/middlewares/validateInput";
 import { resendOtpSchema, verifyOtpSchema } from "./validation.otp";
 import { resendOtp, verifyAuthOtp } from "controllers";
 import { asyncWrapper } from "utils/helpers";

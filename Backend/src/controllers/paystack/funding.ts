@@ -16,7 +16,7 @@ import {
 } from "controllers/paystack/client";
 import { Provider } from "utils/types";
 import createLogger, { ModuleType } from "utils/logger";
-import { koboToMoney, negateMoney } from "utils/money";
+import { koboToNaira, negateMoney } from "utils/money";
 
 const logger = createLogger(ModuleType.Controller, "WALLET_FUNDING");
 
@@ -128,7 +128,7 @@ async function resolveWallet(
       provider: Provider.PAYSTACK,
       providerReference: reference,
       paymentMethod: channelPaymentMethod[transaction.channel],
-      amount: koboToMoney(transaction.amount),
+      amount: koboToNaira(transaction.amount),
       currency: transaction.currency,
       status: WalletFundingStatus.PENDING,
       journalId: journal.id,
@@ -168,7 +168,7 @@ async function settleWalletFunding({
   transaction: Record<string, any>;
 }): Promise<void> {
   const LEDGER_REASON = "wallet_funding";
-  const amount = koboToMoney(transaction.amount);
+  const amount = koboToNaira(transaction.amount);
 
   const walletFunding = await WalletFundingEntity.getWalletFunding({
     providerReference: reference,

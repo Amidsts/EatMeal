@@ -1,6 +1,6 @@
 import { Router, Response, NextFunction } from "express";
-import { requireAuth, validateJwtToken } from "middlewares";
-import { validateInput } from "middlewares/validateInput";
+import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import {
@@ -8,7 +8,6 @@ import {
   countRatingSchema,
   countReviewSchema,
   deleteReviewSchema,
-  getReviewSchema,
   getReviewsSchema,
   updateReviewSchema,
 } from "./validations.reviews";
@@ -52,7 +51,7 @@ router.post(
   "/retrieve",
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     const { userId } = req;
-    const { cookId, reviewId } = req.body
+    const { cookId, reviewId } = req.body;
 
     const result = await getReview(String(cookId), String(reviewId));
     res.json(result);

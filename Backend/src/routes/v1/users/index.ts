@@ -6,8 +6,8 @@ import {
   uploadProfilePicture,
 } from "controllers/users";
 import { Router, Request, Response, NextFunction } from "express";
-import { requireAuth, validateJwtToken } from "middlewares";
-import { validateInput } from "middlewares/validateInput";
+import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import {
@@ -16,7 +16,7 @@ import {
   removeFavouriteCookSchema,
   uploadProfilePictureUploadSchema,
 } from "./validation.users";
-import upload from "middlewares/uploadFile";
+import upload from "routes/middlewares/uploadFile";
 import { RouteError } from "configs/errors";
 import { applySessionResponse } from "utils/cookies";
 

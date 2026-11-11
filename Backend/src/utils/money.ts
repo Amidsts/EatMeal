@@ -31,7 +31,7 @@ export function toMoney(value: Money | number): Money {
   return fromMicro(toMicro(value));
 }
 
-export function koboToMoney(kobo: number): Money {
+export function koboToNaira(kobo: number): Money {
   if (!Number.isInteger(kobo)) throw new Error(`invalid kobo amount: ${kobo}`);
   return fromMicro(BigInt(kobo) * (FACTOR / BigInt(100)));
 }

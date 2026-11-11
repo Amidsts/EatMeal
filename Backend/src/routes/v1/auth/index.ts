@@ -4,7 +4,7 @@ import {
   emailSignUpSchema,
   googleAuthSchema,
 } from "./validation.auth";
-import { validateInput } from "middlewares/validateInput";
+import { validateInput } from "routes/middlewares/validateInput";
 import {
   emailLogin,
   emailSignUp,
@@ -14,10 +14,7 @@ import {
 } from "controllers";
 import { asyncWrapper } from "utils/helpers";
 import { RouteError } from "configs/errors";
-import {
-  applySessionResponse,
-  clearRefreshTokenCookie,
-} from "utils/cookies";
+import { applySessionResponse, clearRefreshTokenCookie } from "utils/cookies";
 
 const router = Router();
 

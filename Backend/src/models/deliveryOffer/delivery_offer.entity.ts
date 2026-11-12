@@ -28,7 +28,7 @@ export class DeliveryOfferEntity extends BaseEntity {
   @Column({ name: "delivery_id", type: "uuid" })
   deliveryId: string;
 
-  @Column({ name: "rider_id", type: "uuid" })
+  @Column({ name: "rider_id", type: "text" })
   riderId: string;
 
   @Column({ name: "cycle", type: "int", default: 0 })

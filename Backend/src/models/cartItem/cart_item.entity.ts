@@ -27,7 +27,7 @@ export class CartItemEntity extends BaseEntity {
   @Column({ name: "meal_id", type: "uuid" })
   mealId: string;
 
-  @Column({ name: "cook_id", type: "uuid", nullable: true })
+  @Column({ name: "cook_id", type: "text", nullable: true })
   cookId: string;
 
   @Column({ name: "quantity", type: "int" })

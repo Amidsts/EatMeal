@@ -12,7 +12,7 @@ export enum JwtTokenAudience {
 }
 export enum UserRole {
   CUSTOMER = "CUSTOMER",
-  ADMIN = "ADMIN",
   COOK = "COOK",
-  RIDER = "RIDER"
+  RIDER = "RIDER",
+  SYSTEM = "SYSTEM",
 }

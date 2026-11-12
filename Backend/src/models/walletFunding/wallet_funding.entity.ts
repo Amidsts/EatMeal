@@ -21,7 +21,7 @@ export class WalletFundingEntity extends BaseEntity {
   @Column({ name: "wallet_id", type: "uuid" })
   walletId: string;
 
-  @Column({ name: "user_id", type: "uuid" })
+  @Column({ name: "user_id", type: "text" })
   userId: string;
 
   @Column({ name: "provider", type: "varchar", length: 50 })

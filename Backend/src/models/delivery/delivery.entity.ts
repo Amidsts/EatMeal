@@ -24,13 +24,13 @@ export class DeliveryEntity extends BaseEntity {
   @Column({ name: "order_id", type: "uuid" })
   orderId: string;
 
-  @Column({ name: "cook_id", type: "uuid" })
+  @Column({ name: "cook_id", type: "text" })
   cookId: string;
 
-  @Column({ name: "customer_id", type: "uuid" })
+  @Column({ name: "customer_id", type: "text" })
   customerId: string;
 
-  @Column({ name: "assigned_rider_id", type: "uuid", nullable: true })
+  @Column({ name: "assigned_rider_id", type: "text", nullable: true })
   assignedRiderId: string | null;
 
   @Column({

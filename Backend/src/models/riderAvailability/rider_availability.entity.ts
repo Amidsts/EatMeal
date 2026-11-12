@@ -19,7 +19,7 @@ export class RiderAvailabilityEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "rider_id", type: "uuid" })
+  @Column({ name: "rider_id", type: "text" })
   riderId: string;
 
   @Column({ name: "online", type: "boolean", default: false })

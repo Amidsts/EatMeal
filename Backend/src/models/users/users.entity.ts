@@ -4,19 +4,23 @@ import { MealEntity } from "models/meal/meal.entity";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
 import {
   Entity,
-  PrimaryGeneratedColumn,
+  PrimaryColumn,
+  Generated,
   Column,
   CreateDateColumn,
   UpdateDateColumn,
   BaseEntity,
   FindOptionsWhere,
   OneToMany,
+  Check,
 } from "typeorm";
 import { Country } from "utils/types";
 
 @Entity({ name: "users" })
+@Check(`"role" IN ('CUSTOMER', 'COOK', 'RIDER', 'SYSTEM')`)
 export class UserEntity extends BaseEntity {
-  @PrimaryGeneratedColumn("uuid")
+  @PrimaryColumn({ type: "text" })
+  @Generated("uuid")
   id: string;
 
   @Column({ name: "email", type: "varchar", length: 255 })
@@ -34,7 +38,7 @@ export class UserEntity extends BaseEntity {
   @Column({ name: "is_complete", type: "boolean", default: false })
   isComplete: boolean;
 
-  @Column({ name: "role", type: "varchar", length: 50, default: "USER" })
+  @Column({ name: "role", type: "varchar", length: 50, default: "CUSTOMER" })
   role: UserRole;
 
   @Column({ name: "bio", type: "text", nullable: true })

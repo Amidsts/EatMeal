@@ -16,7 +16,7 @@ export class CartEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "user_id", type: "uuid" })
+  @Column({ name: "user_id", type: "text" })
   userId: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })

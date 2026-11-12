@@ -18,10 +18,10 @@ export class OrderEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "customer_id", type: "uuid" })
+  @Column({ name: "customer_id", type: "text" })
   customerId: string;
 
-  @Column({ name: "cook_id", type: "uuid" })
+  @Column({ name: "cook_id", type: "text" })
   cookId: string;
 
   @Column({
@@ -68,7 +68,7 @@ export class OrderEntity extends BaseEntity {
   @Column({ name: "currency", type: "varchar", length: 10, default: "NGN" })
   currency: Currency;
 
-  @Column({ name: "dispatcher_id", type: "uuid", nullable: true })
+  @Column({ name: "dispatcher_id", type: "text", nullable: true })
   dispatcherId: string | null;
 
   @Column({

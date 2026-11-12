@@ -19,7 +19,7 @@ export class MealEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "cook_id", type: "uuid" })
+  @Column({ name: "cook_id", type: "text" })
   cookId: string;
 
   @Column({ name: "meal_name", type: "varchar", length: 255 })

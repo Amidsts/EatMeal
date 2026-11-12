@@ -14,10 +14,10 @@ export class ReviewEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "user_id", type: "uuid" })
+  @Column({ name: "user_id", type: "text" })
   userId: string;
 
-  @Column({ name: "cook_id", type: "uuid" })
+  @Column({ name: "cook_id", type: "text" })
   cookId: string;
 
   @Column({ name: "rating", type: "int", default: 0 })

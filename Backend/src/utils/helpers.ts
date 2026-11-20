@@ -2,13 +2,13 @@ import axios from "axios";
 import { NextFunction, Request, Response } from "express";
 import { IRequest } from "./types";
 
-export const axiosApi = async (
+export const axiosApi = async <T = any>(
   url: string,
   method: "get" | "post",
   headers?: { [key: string]: any },
   payload?: string | { [key: string]: any },
-): Promise<any> => {
-  const { data } = await axios({
+): Promise<T> => {
+  const { data } = await axios<T>({
     method,
     url,
     ...headers,

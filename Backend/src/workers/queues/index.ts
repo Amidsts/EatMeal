@@ -1,6 +1,14 @@
 export { notificationQueue, sendNewMealPushNotification } from "./notificationQueue";
-export { paystackQueue, enqueuePaystackWebhookEvent } from "./paystackQueue";
-export { orderQueue, scheduleOrderExpirySweep } from "./orderQueue";
+export {
+  paystackQueue,
+  enqueuePaystackWebhookEvent,
+  scheduleMoneySweeps,
+} from "./paystackQueue";
+export {
+  orderQueue,
+  scheduleOrderExpirySweep,
+  scheduleOrderPaymentSweep,
+} from "./orderQueue";
 export {
   deliveryQueue,
   DeliveryJob,

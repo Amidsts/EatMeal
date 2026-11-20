@@ -1,5 +1,5 @@
 import { RouteError } from "configs/errors";
-import { WalletEntity } from "models/wallet/wallet.entity";
+import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { WalletType } from "models/wallet/wallet.types";
 import { OutboxEntity } from "models/outbox/outbox.entity";
 import { OutboxEventType, OutboxStatus } from "models/outbox/outbox.types";
@@ -44,8 +44,12 @@ export async function assertEarningWalletExists(
   type: WalletType.COOK | WalletType.RIDER,
   currency?: Currency,
 ): Promise<void> {
-  const wallet = await WalletEntity.getWallet({ userId, type, currency });
-  if (!wallet) {
+  // wallet == account_balances row, created by createWallet (TEA-61 cutover)
+  const accountBalance = await AccountBalanceEntity.findOneBy({
+    userId,
+    currency: currency ?? "NGN",
+  });
+  if (!accountBalance) {
     throw new RouteError(
       type === WalletType.COOK
         ? errors.COOK_EARNING_WALLET_REQUIRED

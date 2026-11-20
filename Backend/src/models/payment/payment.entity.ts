@@ -19,8 +19,9 @@ export class PaymentEntity extends BaseEntity {
   @Column({ name: "order_id", type: "uuid" })
   orderId: string;
 
-  @Column({ name: "wallet_id", type: "uuid" })
-  walletId: string;
+  // legacy: wallets table is no longer written (TEA-61 cutover)
+  @Column({ name: "wallet_id", type: "uuid", nullable: true })
+  walletId: string | null;
 
   @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
   amount: string;

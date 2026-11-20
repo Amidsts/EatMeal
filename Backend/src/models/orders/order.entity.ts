@@ -90,6 +90,37 @@ export class OrderEntity extends BaseEntity {
   @OneToMany(() => OrderItemEntity, (orderItem) => orderItem.order)
   items: OrderItemEntity[];
 
+  /** PAYING rows a crashed payOrder left behind, for the order payment sweeper. */
+  static async getStuckPaying(
+    olderThanMinutes: number,
+    take: number = 50,
+  ): Promise<OrderEntity[]> {
+    return this.find({
+      where: {
+        status: OrderStatus.PAYING,
+        updatedAt: LessThan(new Date(Date.now() - olderThanMinutes * 60_000)),
+      },
+      take,
+    });
+  }
+
+  /** Orders in `statuses` whose escrow hold (pending_funds) is still pending. */
+  static async getWithPendingHold(
+    statuses: OrderStatus[],
+    take: number = 50,
+  ): Promise<OrderEntity[]> {
+    return this.getRepository()
+      .createQueryBuilder("o")
+      .innerJoin(
+        "pending_funds",
+        "pf",
+        "pf.reference_id = o.id AND pf.reference_type = 'order' AND pf.status = 'pending'",
+      )
+      .where("o.status IN (:...statuses)", { statuses })
+      .take(take)
+      .getMany();
+  }
+
   static async getStuckPending(take: number = 10): Promise<OrderEntity[]> {
     return this.find({
       where: { status: OrderStatus.PENDING, deadline: LessThan(new Date()) },

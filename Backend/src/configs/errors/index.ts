@@ -46,3 +46,18 @@ export class RouteError extends BaseError {
     this.statusCode = httpCode || 422;
   }
 }
+/**
+ * Integration error
+ * a call to an external provider (e.g. Paystack) failed or returned an
+ * unsuccessful response. The message is safe to show to the client.
+ */
+export class IntegrationError extends BaseError {
+  readonly statusCode: HttpCode;
+
+  constructor(message: string, httpCode?: HttpCode) {
+    super(message);
+
+    this.name = "IntegrationError";
+    this.statusCode = httpCode || 500;
+  }
+}

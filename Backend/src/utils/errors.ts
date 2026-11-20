@@ -42,4 +42,19 @@ export const errors = {
     `delivery ${reason} not allowed`,
   ORDER_MISSING_SETTLED_PAYMENT: (orderId: string) =>
     `order ${orderId} is PAID/PREPARING but has no SETTLED payment`,
+  WITHDRAWAL_BELOW_MINIMUM: (min: number) =>
+    `Withdrawal amount must be at least ${min}`,
+  WITHDRAWAL_IN_PROGRESS: "A withdrawal is already in progress",
+  WITHDRAWAL_DAILY_LIMIT_EXCEEDED: "Daily withdrawal limit exceeded",
+  IDEMPOTENCY_KEY_REUSED: "Idempotency-Key already used for another request",
+  IDEMPOTENCY_KEY_REQUIRED: "Idempotency-Key header is required",
+  PAYOUT_ACCOUNT_MISSING: "Please set up a payout bank account first",
+  WALLET_FUNDING_NOT_FOUND: "Wallet funding not found",
+  WALLET_FUNDING_NOT_AWAITING_APPROVAL:
+    "Wallet funding is not awaiting approval",
+  WALLET_FUNDING_IN_PROGRESS: "This wallet funding is already being processed",
+  WALLET_OPS_NOT_ALLOWED: "admin not allowed to manage wallet fundings",
+  ORDER_PAYMENT_IN_PROGRESS: "This order is already being paid",
+  ORDER_HOLD_MISSING: (orderId: string) =>
+    `order ${orderId} has no pending escrow hold`,
 };

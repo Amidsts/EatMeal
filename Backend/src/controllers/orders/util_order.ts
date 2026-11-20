@@ -1,5 +1,5 @@
 import { EntityManager } from "typeorm";
-import { InternalError, RouteError } from "configs/errors";
+import { RouteError } from "configs/errors";
 import { AppDataSource } from "models/datasource";
 import { errors } from "utils/errors";
 import { CartEntity } from "models/cart/cart.entity";
@@ -14,8 +14,7 @@ import {
 } from "models/orders/order.types";
 import { PaymentEntity } from "models/payment/payment.entity";
 import { PaymentStatus } from "models/payment/payment.types";
-import { WalletEntity } from "models/wallet/wallet.entity";
-import { WalletType } from "models/wallet/wallet.types";
+import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { getUser } from "controllers/auth/util_auth";
 import { UserRole } from "controllers/users/types_users";
 import createLogger, { ModuleType } from "utils/logger";
@@ -23,7 +22,6 @@ import {
   addMoney,
   compareMoney,
   multiplyMoney,
-  negateMoney,
   percentOfMoney,
   toMoney,
 } from "utils/money";
@@ -32,18 +30,12 @@ import { OrderabilityStatus } from "controllers/carts/carts_types";
 
 import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryStatus } from "models/delivery/delivery.types";
-import { JournalEntity } from "models/journal/journal.entity";
-import { EventType } from "models/journal/journal.types";
-import { LedgerEntity } from "models/ledger/ledger.entity";
-import { PendingBalanceEntity } from "models/pendingBalance/pending_balance.entity";
-import { PendingBalanceReason } from "models/pendingBalance/pending_balance.types";
 
 const logger = createLogger(ModuleType.Util, "ORDERS");
 
 const SERVICE_FEE_PERCENT = 10;
 // TODO: replace with a real fee calculation (distance/weight/provider-based) once delivery is live.
 const FIXED_DELIVERY_FEE = toMoney(500);
-const REFUND_LEDGER_REASON = "order_refund";
 
 export function resolveDeliveryFee(deliveryOption: DeliveryOption): string {
   return FIXED_DELIVERY_FEE;
@@ -211,7 +203,7 @@ export async function checkStockAvailability(items: CartItemEntity[]) {
 export async function validateOrderPayment(
   customerId: string,
   orderId: string,
-): Promise<{ order: OrderEntity; customerWallet: WalletEntity } | null> {
+): Promise<OrderEntity | null> {
   const user = await getUser(customerId);
   if (user.role !== UserRole.CUSTOMER) {
     throw new RouteError(errors.ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER, 400);
@@ -243,18 +235,19 @@ export async function validateOrderPayment(
     if (settledPayment) return null;
   }
 
-  const customerWallet = await WalletEntity.getWallet({
+  // early, friendly check only; the ledger re-checks under a row lock
+  const accountBalance = await AccountBalanceEntity.findOneBy({
     userId: customerId,
-    type: WalletType.CUSTOMER,
+    currency: order.currency,
   });
   if (
-    !customerWallet ||
-    compareMoney(customerWallet.balance, order.total) < 0
+    !accountBalance ||
+    compareMoney(accountBalance.balance, order.total) < 0
   ) {
     throw new RouteError(errors.INSUFFICIENT_WALLET_BALANCE, 400);
   }
 
-  return { order, customerWallet };
+  return order;
 }
 
 export async function verifyOrderIsPreparable(
@@ -301,92 +294,4 @@ export function canCancelOrder(
   }
 
   return true
-}
-
-export async function refundOrderPayment(
-  manager: EntityManager,
-  {
-    order,
-    payment,
-    escrowWallet,
-  }: { order: OrderEntity; payment: PaymentEntity; escrowWallet: WalletEntity },
-): Promise<void> {
-  const journal = await JournalEntity.createJournal(manager, {
-    eventType: EventType.REFUND,
-  });
-
-  const escrowDebited = await WalletEntity.debitBalance(
-    manager,
-    escrowWallet.id,
-    payment.amount,
-  );
-  if (!escrowDebited) {
-    logger.error("critical: escrow balance insufficient for refund debit", {
-      orderId: order.id,
-      paymentId: payment.id,
-      walletId: escrowWallet.id,
-    });
-    throw new InternalError(errors.WALLET_NOT_FOUND(escrowWallet.id));
-  }
-
-  const customerCredited = await WalletEntity.creditBalance(
-    manager,
-    payment.walletId,
-    payment.amount,
-  );
-  if (!customerCredited) {
-    logger.error("critical: customer wallet missing for refund credit", {
-      orderId: order.id,
-      paymentId: payment.id,
-      walletId: payment.walletId,
-    });
-    throw new InternalError(errors.WALLET_NOT_FOUND(payment.walletId));
-  }
-
-  await LedgerEntity.createLedgerEntries(manager, [
-    {
-      walletId: escrowWallet.id,
-      journalId: journal.id,
-      amount: negateMoney(payment.amount),
-      referenceId: payment.id,
-      reason: REFUND_LEDGER_REASON,
-    },
-    {
-      walletId: payment.walletId,
-      journalId: journal.id,
-      amount: payment.amount,
-      referenceId: payment.id,
-      reason: REFUND_LEDGER_REASON,
-    },
-  ]);
-
-  const paymentRefunded = await manager
-    .getRepository(PaymentEntity)
-    .update(
-      { id: payment.id, status: PaymentStatus.SETTLED },
-      { status: PaymentStatus.REFUNDED },
-    );
-  if (paymentRefunded.affected !== 1) {
-    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("cancel"), 400);
-  }
-
-  const holdReversed = await PendingBalanceEntity.reverse(manager, {
-    walletId: escrowWallet.id,
-    referenceId: order.id,
-    reason: PendingBalanceReason.ESCROW_HOLD,
-  });
-  if (!holdReversed) {
-    logger.error("critical: escrow hold missing or not HELD", {
-      orderId: order.id,
-      paymentId: payment.id,
-      walletId: escrowWallet.id,
-    });
-    throw new InternalError(errors.WALLET_NOT_FOUND(escrowWallet.id));
-  }
-
-  logger.info("order refunded", {
-    orderId: order.id,
-    paymentId: payment.id,
-    journalId: journal.id,
-  });
 }

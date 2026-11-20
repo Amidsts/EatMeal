@@ -1,14 +1,23 @@
-import { RouteError } from "configs/errors";
+import { IntegrationError } from "configs/errors";
 import appConfig from "configs";
 import { axiosApi } from "utils/helpers";
 import createLogger, { ModuleType } from "utils/logger";
 import { PaymentMethod } from "models/walletFunding/wallet_funding.types";
+import {
+  PaystackCustomer,
+  PaystackDedicatedAccount,
+  PaystackFetchedCustomer,
+  PaystackInitializedTransaction,
+  PaystackInitiatedTransfer,
+  PaystackResponse,
+  PaystackTransfer,
+} from "./types_paystack";
 
 const logger = createLogger(ModuleType.Controller, "PAYSTACK_CLIENT");
 
 const { paystackSecretKey } = appConfig;
 
-const PAYSTACK_BASE_URL = "https://api.paystack.co";
+export const PAYSTACK_BASE_URL = "https://api.paystack.co";
 
 export const channelPaymentMethod: Record<string, PaymentMethod> = {
   card: PaymentMethod.CARD,
@@ -16,7 +25,7 @@ export const channelPaymentMethod: Record<string, PaymentMethod> = {
   dedicated_nuban: PaymentMethod.BANK_TRANSFER,
 };
 
-function authHeaders() {
+export function authHeaders() {
   return {
     headers: {
       Authorization: `Bearer ${paystackSecretKey}`,
@@ -25,7 +34,7 @@ function authHeaders() {
   };
 }
 
-export async function createPaystackCustomer({
+export async function getOrCreatePaystackCustomer({
   email,
   firstName,
   lastName,
@@ -35,8 +44,17 @@ export async function createPaystackCustomer({
   firstName: string;
   lastName: string;
   phone: string;
-}): Promise<Record<string, any>> {
-  const response = await axiosApi(
+}): Promise<PaystackCustomer | PaystackFetchedCustomer> {
+  const existing = await fetchPaystackCustomer(email);
+  if (existing) {
+    logger.info("paystack customer already exists, reusing", {
+      email,
+      customerCode: existing.customer_code,
+    });
+    return existing;
+  }
+
+  const response = await axiosApi<PaystackResponse<PaystackCustomer>>(
     `${PAYSTACK_BASE_URL}/customer`,
     "post",
     authHeaders(),
@@ -50,27 +68,46 @@ export async function createPaystackCustomer({
 
   if (!response.status) {
     logger.error("paystack customer creation failed", { email, response });
-    throw new RouteError("Failed to set up wallet funding account", 500);
+    throw new IntegrationError("Failed to set up wallet funding account", 500);
   }
 
   return response.data;
 }
 
-/**
- * Creates the NUBAN (dedicated virtual account) a customer funds their wallet
- * through.
- */
+/** GET /customer/:email_or_code — null when Paystack has no such customer (404). */
+async function fetchPaystackCustomer(
+  emailOrCode: string,
+): Promise<PaystackFetchedCustomer | null> {
+  try {
+    const response = await axiosApi<PaystackResponse<PaystackFetchedCustomer>>(
+      `${PAYSTACK_BASE_URL}/customer/${encodeURIComponent(emailOrCode)}`,
+      "get",
+      authHeaders(),
+    );
+    return response?.status ? response.data : null;
+  } catch (error: any) {
+    if (error?.response?.status === 404) return null;
+
+    logger.error("paystack customer lookup failed", {
+      emailOrCode,
+      status: error?.response?.status,
+      error: error?.message,
+    });
+    throw new IntegrationError("Failed to set up wallet funding account", 500);
+  }
+}
+
 export async function createPaystackDedicatedAccount({
   customerCode,
 }: {
   customerCode: string;
-}): Promise<Record<string, any>> {
-  const response = await axiosApi(
+}): Promise<PaystackDedicatedAccount> {
+  const response = await axiosApi<PaystackResponse<PaystackDedicatedAccount>>(
     `${PAYSTACK_BASE_URL}/dedicated_account`,
     "post",
     authHeaders(),
     {
-      customer: customerCode
+      customer: customerCode,
     },
   );
 
@@ -79,7 +116,7 @@ export async function createPaystackDedicatedAccount({
       customerCode,
       response,
     });
-    throw new RouteError("Failed to set up wallet funding account", 500);
+    throw new IntegrationError("Failed to set up wallet funding account", 500);
   }
 
   return response.data;
@@ -99,18 +136,15 @@ export async function initializeTransaction({
   amount: number;
   reference: string;
   channels: string[];
-}): Promise<Record<string, any>> {
-  const response = await axiosApi(
-    `${PAYSTACK_BASE_URL}/transaction/initialize`,
-    "post",
-    authHeaders(),
-    {
-      email,
-      amount: amount * 100,
-      reference,
-      channels,
-    },
-  );
+}): Promise<PaystackInitializedTransaction> {
+  const response = await axiosApi<
+    PaystackResponse<PaystackInitializedTransaction>
+  >(`${PAYSTACK_BASE_URL}/transaction/initialize`, "post", authHeaders(), {
+    email,
+    amount: amount * 100,
+    reference,
+    channels,
+  });
 
   if (!response.status) {
     logger.error("paystack transaction initialize failed", {
@@ -118,17 +152,43 @@ export async function initializeTransaction({
       reference,
       response,
     });
-    throw new RouteError("Failed to initiate wallet funding", 500);
+    throw new IntegrationError("Failed to initiate wallet funding", 500);
   }
 
   return response.data;
 }
 
-export async function verifyPaystackTransaction(
+/**
+ * Sends money out of the Paystack balance. Throws (axios) on non-2xx or
+ * timeout — callers must treat a timeout/5xx as "unknown", never as rejected.
+ */
+export async function initiatePaystackTransfer({
+  amountKobo,
+  recipientCode,
+  reference,
+}: {
+  amountKobo: number;
+  recipientCode: string;
+  reference: string;
+}): Promise<PaystackResponse<PaystackInitiatedTransfer>> {
+  return axiosApi<PaystackResponse<PaystackInitiatedTransfer>>(
+    `${PAYSTACK_BASE_URL}/transfer`,
+    "post",
+    authHeaders(),
+    {
+      source: "balance",
+      amount: amountKobo,
+      recipient: recipientCode,
+      reference,
+    },
+  );
+}
+
+export async function verifyPaystackTransfer(
   reference: string,
-): Promise<Record<string, any>> {
-  const response = await axiosApi(
-    `${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`,
+): Promise<PaystackTransfer> {
+  const response = await axiosApi<PaystackResponse<PaystackTransfer>>(
+    `${PAYSTACK_BASE_URL}/transfer/verify/${encodeURIComponent(reference)}`,
     "get",
     authHeaders(),
   );

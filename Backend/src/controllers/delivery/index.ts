@@ -9,21 +9,15 @@ import { DeliveryOfferEntity } from "models/deliveryOffer/delivery_offer.entity"
 import { DeliveryOfferOutcome } from "models/deliveryOffer/delivery_offer.types";
 import { RiderAvailabilityEntity } from "models/riderAvailability/rider_availability.entity";
 import { OutboxEntity } from "models/outbox/outbox.entity";
-import { OutboxEventType, OutboxStatus } from "models/outbox/outbox.types";
-import { PendingBalanceEntity } from "models/pendingBalance/pending_balance.entity";
-import {
-  PendingBalanceReason,
-  PendingBalanceStatus,
-} from "models/pendingBalance/pending_balance.types";
-import { WalletEntity } from "models/wallet/wallet.entity";
 import { WalletType } from "models/wallet/wallet.types";
-import { JournalEntity } from "models/journal/journal.entity";
-import { EventType } from "models/journal/journal.types";
-import { LedgerEntity } from "models/ledger/ledger.entity";
+import { OutboxEventType, OutboxStatus } from "models/outbox/outbox.types";
+import {
+  getOrderHold,
+  resolveOrderHoldToPayees,
+} from "controllers/orders/orderHold";
 import { enqueueDispatchOffer } from "workers/queues";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
-import { negateMoney } from "utils/money";
 import { assertEarningWalletExists, publishOutboxEvent } from "./util_delivery";
 import {
   RiderDeliveryActionPayload,
@@ -33,7 +27,6 @@ import { getNumberFlag } from "controllers/featureFlag";
 import { FlagKeys } from "controllers/featureFlag/flagKeys";
 import { dispatchNextOffer } from "./dispatchCandidate";
 import {
-  validateCompletionWallets,
   validateDeliveryExists,
   validateDeliveryIsOffering,
   validateDeliveryTransition,
@@ -45,8 +38,6 @@ import {
 } from "./validation";
 
 const logger = createLogger(ModuleType.Controller, "DELIVERY");
-
-const DISBURSEMENT_LEDGER_REASON = "delivery_disbursement";
 
 export async function markOrderReady(cookId: string, orderId: string) {
   logger.info("marking order ready for delivery", { cookId, orderId });
@@ -374,108 +365,19 @@ export async function completeDelivery({
   });
   validateOrderExists(order);
 
-  const [
-    escrowWalletResult,
-    revenueWalletResult,
-    cookWalletResult,
-    riderWalletResult,
-  ] = await Promise.all([
-    WalletEntity.getSystemWallet(WalletType.ESCROW, order!.currency),
-    WalletEntity.getSystemWallet(WalletType.REVENUE, order!.currency),
-    WalletEntity.getWallet({
-      userId: delivery!!.cookId,
-      type: WalletType.COOK,
-      currency: order!.currency,
-    }),
-    WalletEntity.getWallet({
-      userId: riderId,
-      type: WalletType.RIDER,
-      currency: order!.currency,
-    }),
-  ]);
+  const pendingFund = await getOrderHold(order!.id);
+  validateEscrowHold(pendingFund, order!, deliveryId);
 
-  const wallets = {
-    escrowWallet: escrowWalletResult,
-    revenueWallet: revenueWalletResult,
-    cookWallet: cookWalletResult,
-    riderWallet: riderWalletResult,
-  };
-  validateCompletionWallets(wallets, deliveryId);
-  const { escrowWallet, revenueWallet, cookWallet, riderWallet } = wallets;
-
-  const pendingBalance = await PendingBalanceEntity.findOneBy({
-    walletId: escrowWallet!.id,
-    referenceId: order!.id,
-    reason: PendingBalanceReason.ESCROW_HOLD,
-  });
-  validateEscrowHold(pendingBalance, order!, deliveryId);
-
-  // TODO: ensure escrow wallet has sufficient balance
-
+  // Status first, then payouts: a crash in between leaves DELIVERED + a
+  // pending hold, which the order payment sweeper settles.
   const outboxEvent = await AppDataSource.transaction(async (manager) => {
-    const journal = await JournalEntity.save({
-      eventType: EventType.DISBURSEMENT,
-    });
-
-    const escrowDebited = await WalletEntity.debitBalance(
-      manager,
-      escrowWallet!.id,
-      order!.total,
-    );
-    if (!escrowDebited) {
-      throw new InternalError(`escrow debit failed for delivery ${deliveryId}`);
-    }
-
-    const legs = [
-      { walletId: escrowWallet!.id, amount: negateMoney(order!.total) },
-      { walletId: cookWallet!.id, amount: order!.subTotal },
-      { walletId: riderWallet!.id, amount: order!.deliveryFee },
-      { walletId: revenueWallet!.id, amount: order!.serviceFee },
-    ];
-    await LedgerEntity.createLedgerEntries(
-      manager,
-      legs.map((leg) => ({
-        ...leg,
-        journalId: journal.id,
-        referenceId: delivery!.id,
-        reason: DISBURSEMENT_LEDGER_REASON,
-      })),
-    );
-
-    for (const leg of legs.slice(1)) {
-      const credited = await WalletEntity.creditBalance(
-        manager,
-        leg.walletId,
-        leg.amount,
-      );
-      if (!credited)
-        throw new Error(`credit failed for wallet ${leg.walletId}`);
-    }
-
-    await PendingBalanceEntity.insertData(manager, {
-      walletId: cookWallet!.id,
-      referenceId: delivery!.id,
-      reason: PendingBalanceReason.COOK_EARNING_PENDING,
-      amount: order!.subTotal,
-      status: PendingBalanceStatus.HELD,
-    });
-
-    const escrowReleased = await PendingBalanceEntity.release(manager, {
-      walletId: escrowWallet!.id,
-      referenceId: order!.id,
-      reason: PendingBalanceReason.ESCROW_HOLD,
-    });
-    if (!escrowReleased) {
-      throw new Error(`escrow hold release failed for order ${order!.id}`);
-    }
-
     const updatedDelivery = await manager
       .getRepository(DeliveryEntity)
       .update(
         { id: deliveryId, status: DeliveryStatus.PICKED_UP },
         { status: DeliveryStatus.COMPLETED, completedAt: new Date() },
       );
-    if (!updatedDelivery) {
+    if (updatedDelivery.affected !== 1) {
       throw new Error(`delivery ${deliveryId} changed under row lock`);
     }
 
@@ -500,6 +402,18 @@ export async function completeDelivery({
       payload: { deliveryId, orderId: order!.id },
     });
   });
+
+  try {
+    // Dr base_ngn · Cr cook (subTotal), Dr base_ngn · Cr rider (deliveryFee);
+    // service fee stays in base_ngn
+    await resolveOrderHoldToPayees(order!, riderId);
+  } catch (error: any) {
+    logger.error("critical: delivery completed but payouts not posted", {
+      deliveryId,
+      orderId: order!.id,
+      error: error?.message,
+    });
+  }
 
   if (outboxEvent) {
     await publishOutboxEvent(outboxEvent);

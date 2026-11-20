@@ -18,11 +18,8 @@ export class WalletFundingEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "wallet_id", type: "uuid" })
-  walletId: string;
-
-  @Column({ name: "user_id", type: "text" })
-  userId: string;
+  @Column({ name: "user_id", type: "text", nullable: true })
+  userId: string
 
   @Column({ name: "provider", type: "varchar", length: 50 })
   provider: Provider;
@@ -47,11 +44,11 @@ export class WalletFundingEntity extends BaseEntity {
   })
   status: WalletFundingStatus;
 
-  @Column({ name: "journal_id", type: "uuid", nullable: true })
-  journalId: string | null;
+  // @Column({ name: "journal_id", type: "uuid", nullable: true })
+  // journalId: string | null;
 
   @Column({ name: "provider_metadata", type: "jsonb", nullable: true })
-  providerMetadata: Record<string, unknown> | null;
+  providerMetadata: {};
 
   @Column({ name: "error_message", type: "varchar", nullable: true })
   errorMessage: string | null;
@@ -70,7 +67,7 @@ export class WalletFundingEntity extends BaseEntity {
 
   static async insertData(
     data: Partial<WalletFundingEntity>,
-  ): Promise<WalletFundingEntity> {
+  ): Promise<WalletFundingEntity | null> {
     await this.getRepository()
       .createQueryBuilder()
       .insert()
@@ -84,11 +81,28 @@ export class WalletFundingEntity extends BaseEntity {
     });
   }
 
+  /** Rows a crashed/failed funding flow left behind, for the sweeper. */
+  static async getStuck(
+    olderThanMinutes: number,
+    take: number = 50,
+  ): Promise<WalletFundingEntity[]> {
+    return this.find({
+      where: [
+        {
+          status: WalletFundingStatus.PROCESSING,
+          updatedAt: LessThan(new Date(Date.now() - olderThanMinutes * 60_000)),
+        },
+        { status: WalletFundingStatus.POSTED },
+      ],
+      take,
+    });
+  }
+
   static async updateWalletFunding(
     criteria: FindOptionsWhere<WalletFundingEntity>,
     data: Partial<WalletFundingEntity>,
-  ): Promise<WalletFundingEntity | null> {
-    await this.getRepository().update(criteria, data);
-    return this.getWalletFunding(criteria);
+  ): Promise<boolean> {
+    const result = await this.getRepository().update(criteria, data);
+    return result.affected === 1;
   }
 }

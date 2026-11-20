@@ -58,7 +58,7 @@ export class UserEntity extends BaseEntity {
   phoneNumberCountryCode: string;
 
   @Column({ name: "country", type: "varchar", length: 100, nullable: true })
-  country: Country | null;
+  country: Country
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

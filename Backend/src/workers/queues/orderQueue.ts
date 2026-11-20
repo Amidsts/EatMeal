@@ -16,3 +16,17 @@ export async function scheduleOrderExpirySweep() {
     },
   );
 }
+
+/** Repeatable job, finishes/releases PAYING orders and settles pending holds of CANCELLED/DELIVERED orders. */
+export async function scheduleOrderPaymentSweep() {
+  await orderQueue.add(
+    "sweepOrderPayments",
+    {},
+    {
+      jobId: "sweepOrderPayments",
+      repeat: { every: 5 * 60 * 1000 },
+      removeOnComplete: true,
+      removeOnFail: 1000,
+    },
+  );
+}

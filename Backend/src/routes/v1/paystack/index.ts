@@ -1,4 +1,5 @@
 import express, { Router, Request, Response, NextFunction } from "express";
+import { RouteError } from "configs/errors";
 import { asyncWrapper } from "utils/helpers";
 import { queueWebhookEvent, verifyPaystackSignature } from "controllers/paystack";
 import createLogger, { ModuleType } from "utils/logger";
@@ -23,6 +24,10 @@ router.post(
       res: Response,
       _next: NextFunction,
     ) => {
+      if (!req.rawBody) {
+        throw new RouteError("Invalid webhook event", 401);
+      }
+
       const signature = req.headers["x-paystack-signature"];
       verifyPaystackSignature(req.rawBody, signature);
 

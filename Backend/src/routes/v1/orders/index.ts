@@ -5,6 +5,7 @@ import {
   validateJwtToken,
 } from "routes/middlewares";
 import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
+import { ensureUserIsACustomer } from "routes/middlewares/ensureUserIsACustomer";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
@@ -29,6 +30,7 @@ router.use(validateJwtToken, requireAuth, requireCompleteProfile);
 
 router.post(
   "/",
+  ensureUserIsACustomer,
   validateInput(createOrderSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
@@ -46,6 +48,7 @@ router.post(
 
 router.get(
   "/",
+  ensureUserIsACustomer,
   validateInput(getOrdersSchema, "query"),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
@@ -60,6 +63,7 @@ router.get(
 
 router.get(
   "/:orderId",
+  ensureUserIsACustomer,
   validateInput(orderIdSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
@@ -71,6 +75,7 @@ router.get(
 
 router.post(
   "/payment",
+  ensureUserIsACustomer,
   validateInput(orderIdSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;

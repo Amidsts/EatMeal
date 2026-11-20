@@ -9,7 +9,7 @@ import reviewsRoutes from "./reviews";
 import mealsRoutes from "./meals";
 import ordersRoutes from "./orders";
 import paystackRoutes from "./paystack";
-import walletRoutes from "./wallet";
+import walletRoutes from "./wallet_funding";
 import featureFlagRoutes from "./featureFlag";
 import cookRoutes from "./cook";
 import riderRoutes from "./rider";

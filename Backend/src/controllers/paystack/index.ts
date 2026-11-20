@@ -4,6 +4,12 @@ import { enqueuePaystackWebhookEvent } from "workers/queues";
 import { RouteError } from "configs/errors";
 import appConfig from "configs";
 import { processChargeEvent } from "./funding";
+import {
+  PaystackChargeWebhookEvent,
+  PaystackTransferWebhookEvent,
+  PaystackWebhookEvent,
+} from "./types_paystack";
+import { processTransferEvent } from "controllers/disbursement/processTransferEvent";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "PAYSTACK_WEBHOOK");
@@ -27,12 +33,12 @@ export function verifyPaystackSignature(
  * Webhook handler, ack fast and return.
  * Durably persist the event, then enqueue it for out-of-band processing.
  */
-export async function queueWebhookEvent(payload: {
-  event: string;
-  data: { [key: string]: unknown };
-}): Promise<void> {
+export async function queueWebhookEvent(
+  payload: PaystackWebhookEvent & { data: { id: number } },
+): Promise<void> {
   const webhookEvent = await WebhookEventEntity.insertData({
-    eventId: payload.data.id as string,
+    // Paystack's data.id is numeric; webhook_events.event_id is varchar
+    eventId: String(payload.data.id),
     eventType: payload.event,
     payload,
   });
@@ -84,12 +90,15 @@ export async function processWebhookEvent(data: {
     return;
   }
 
-  const type = (webhookEvent.payload?.type as string).split(".")[0];
-  switch (type) {
+  const payload = webhookEvent.payload as unknown as PaystackWebhookEvent;
+  const eventType = (payload?.event ?? "").split(".")[0];
+  switch (eventType) {
     case "charge":
-      await processChargeEvent(
-        webhookEvent.payload as { event: string; data: Record<string, any> },
-      );
+      await processChargeEvent(payload as PaystackChargeWebhookEvent);
+      break;
+
+    case "transfer":
+      await processTransferEvent(payload as PaystackTransferWebhookEvent);
       break;
 
     default:

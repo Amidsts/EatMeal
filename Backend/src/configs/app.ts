@@ -6,7 +6,7 @@ import helmet from "helmet";
 import { handleResponse } from "../utils/response";
 import { v1Routes } from "../routes";
 import appConfig from ".";
-import { RouteError } from "./errors";
+import { IntegrationError, RouteError } from "./errors";
 import createLogger, { ModuleType } from "utils/logger";
 
 const app = express();
@@ -36,7 +36,7 @@ app
     // Global error handler
     let error;
 
-    if (err instanceof RouteError) {
+    if (err instanceof RouteError || err instanceof IntegrationError) {
       error = { message: err.message, statusCode: err.statusCode };
     } else if (err instanceof SyntaxError) {
       error = { message: "Invalid JSON payload", statusCode: 400 };

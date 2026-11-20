@@ -1,7 +1,13 @@
 import { Worker } from "bullmq";
 import { redisClient as connection } from "configs/redis";
-import { releaseExpiredOrderInventory } from "controllers/orders";
-import { scheduleOrderExpirySweep } from "./queues/orderQueue";
+import {
+  releaseExpiredOrderInventory,
+  sweepStuckOrderPayments,
+} from "controllers/orders";
+import {
+  scheduleOrderExpirySweep,
+  scheduleOrderPaymentSweep,
+} from "./queues/orderQueue";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Job, "ORDER_EXPIRY");
@@ -12,6 +18,10 @@ new Worker(
     switch (job.name) {
       case "expireOrders":
         await releaseExpiredOrderInventory();
+        break;
+
+      case "sweepOrderPayments":
+        await sweepStuckOrderPayments();
         break;
 
       default:
@@ -27,3 +37,4 @@ new Worker(
 });
 
 scheduleOrderExpirySweep();
+scheduleOrderPaymentSweep();

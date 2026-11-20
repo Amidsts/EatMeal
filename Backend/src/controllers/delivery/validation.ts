@@ -5,9 +5,8 @@ import { DeliveryOfferEntity } from "models/deliveryOffer/delivery_offer.entity"
 import { DeliveryOfferOutcome } from "models/deliveryOffer/delivery_offer.types";
 import { OrderEntity } from "models/orders/order.entity";
 import { OrderStatus } from "models/orders/order.types";
-import { PendingBalanceEntity } from "models/pendingBalance/pending_balance.entity";
-import { PendingBalanceStatus } from "models/pendingBalance/pending_balance.types";
-import { WalletEntity } from "models/wallet/wallet.entity";
+import { PendingFundEntity } from "models/pendingFund/pending_fund.entity";
+import { PendingFundStatus } from "models/pendingFund/pending_fund.types";
 import createLogger, { ModuleType } from "utils/logger";
 import { addMoney, compareMoney } from "utils/money";
 import { errors } from "utils/errors";
@@ -85,52 +84,15 @@ export function validateOrderExists(
   if (!order) throw new RouteError(errors.ORDER_NOT_FOUND);
 }
 
-type CompletionWalletSet = {
-  escrowWallet: WalletEntity | null;
-  revenueWallet: WalletEntity | null;
-  cookWallet: WalletEntity | null;
-  riderWallet: WalletEntity | null;
-};
-
-type AvailableCompletionWalletSet = {
-  escrowWallet: WalletEntity;
-  revenueWallet: WalletEntity;
-  cookWallet: WalletEntity;
-  riderWallet: WalletEntity;
-};
-
-export function validateCompletionWallets(
-  wallets: CompletionWalletSet,
-  deliveryId: string,
-) {
-  if (
-    wallets.escrowWallet &&
-    wallets.revenueWallet &&
-    wallets.cookWallet &&
-    wallets.riderWallet
-  ) {
-    return;
-  }
-
-  logger.error("critical: wallet missing at delivery completion", {
-    deliveryId,
-    escrow: !!wallets.escrowWallet,
-    revenue: !!wallets.revenueWallet,
-    cook: !!wallets.cookWallet,
-    rider: !!wallets.riderWallet,
-  });
-  throw new RouteError(errors.EARNING_WALLET_MISSING, 400);
-}
-
 export function validateEscrowHold(
-  pendingBalance: PendingBalanceEntity | null,
+  pendingFund: PendingFundEntity | null,
   order: OrderEntity,
   deliveryId: string,
 ) {
   if (
-    pendingBalance &&
-    pendingBalance.status === PendingBalanceStatus.HELD &&
-    compareMoney(pendingBalance.amount, order.total) === 0 &&
+    pendingFund &&
+    pendingFund.status === PendingFundStatus.PENDING &&
+    compareMoney(pendingFund.amount, order.total) === 0 &&
     compareMoney(
       addMoney(order.subTotal, order.deliveryFee, order.serviceFee),
       order.total,
@@ -142,7 +104,7 @@ export function validateEscrowHold(
   logger.error("critical: escrow mismatch at delivery completion", {
     deliveryId,
     orderId: order.id,
-    pendingBalanceStatus: pendingBalance?.status,
+    pendingFundStatus: pendingFund?.status,
   });
   throw new RouteError(errors.DELIVERY_ESCROW_MISMATCH, 400);
 }

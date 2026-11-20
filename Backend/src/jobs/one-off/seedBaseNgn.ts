@@ -3,10 +3,10 @@ import { AccountBalanceEntity } from "models/accountBalance/account_balance.enti
 import { AppDataSource } from "models/datasource";
 import { UserRole } from "controllers/users/types_users";
 import createLogger, { ModuleType } from "utils/logger";
+import { BASE_NGN_USER_ID } from "models/ledgerEntries/type";
 
 const logger = createLogger(ModuleType.Job, "SeedBaseNgn");
 
-const BASE_NGN_USER_ID = "base_ngn";
 
 // Idempotent: safe to re-run, and safe when several instances boot at once.
 // ON CONFLICT DO NOTHING on both rows, so an existing user (seeded before the

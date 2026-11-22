@@ -10,10 +10,8 @@ import { ActivityEntity } from "models/activity/activity.entity";
 import { getUser } from "controllers/auth/util_auth";
 import { getArrayFlag } from "controllers/featureFlag";
 import { FlagKeys } from "controllers/featureFlag/flagKeys";
-import {
-  creditWalletFunding,
-  resolveParkedPendingFund,
-} from "controllers/paystack/funding";
+import { creditWalletFunding } from "controllers/paystack/funding";
+import { resolveParkedPendingFund } from "controllers/walletFunding";
 import { submitDisbursement } from "controllers/disbursement/requestWithdrawal";
 import { WALLET_FUNDING_REFUND_KIND } from "controllers/disbursement/applyDisbursementEvent";
 import createLogger, { ModuleType } from "utils/logger";

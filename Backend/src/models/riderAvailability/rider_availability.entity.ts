@@ -5,12 +5,10 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   BaseEntity,
-  FindOptionsWhere,
   Index,
   EntityManager,
   UpdateResult,
 } from "typeorm";
-import { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 
 @Index(["riderId"], { unique: true })
 @Index(["online", "activeDeliveryId"])

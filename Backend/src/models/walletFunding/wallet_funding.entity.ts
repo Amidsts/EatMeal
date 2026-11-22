@@ -7,7 +7,6 @@ import {
   BaseEntity,
   FindOptionsWhere,
   Index,
-  LessThan,
 } from "typeorm";
 import { Currency, Provider } from "utils/types";
 import { WalletFundingStatus, PaymentMethod } from "./wallet_funding.types";
@@ -51,7 +50,7 @@ export class WalletFundingEntity extends BaseEntity {
   providerMetadata: {};
 
   @Column({ name: "error_message", type: "varchar", nullable: true })
-  errorMessage: string | null;
+  errorMessage: string
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -78,23 +77,6 @@ export class WalletFundingEntity extends BaseEntity {
 
     return this.getRepository().findOne({
       where: { providerReference: data.providerReference },
-    });
-  }
-
-  /** Rows a crashed/failed funding flow left behind, for the sweeper. */
-  static async getStuck(
-    olderThanMinutes: number,
-    take: number = 50,
-  ): Promise<WalletFundingEntity[]> {
-    return this.find({
-      where: [
-        {
-          status: WalletFundingStatus.PROCESSING,
-          updatedAt: LessThan(new Date(Date.now() - olderThanMinutes * 60_000)),
-        },
-        { status: WalletFundingStatus.POSTED },
-      ],
-      take,
     });
   }
 

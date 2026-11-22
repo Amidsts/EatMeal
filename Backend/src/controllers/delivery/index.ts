@@ -10,7 +10,7 @@ import { DeliveryOfferOutcome } from "models/deliveryOffer/delivery_offer.types"
 import { RiderAvailabilityEntity } from "models/riderAvailability/rider_availability.entity";
 import { OutboxEntity } from "models/outbox/outbox.entity";
 import { WalletType } from "models/wallet/wallet.types";
-import { OutboxEventType, OutboxStatus } from "models/outbox/outbox.types";
+import { OutboxEventType } from "models/outbox/outbox.types";
 import {
   getOrderHold,
   resolveOrderHoldToPayees,
@@ -23,8 +23,6 @@ import {
   RiderDeliveryActionPayload,
   UpdateRiderAvailabilityPayload,
 } from "./types_delivery";
-import { getNumberFlag } from "controllers/featureFlag";
-import { FlagKeys } from "controllers/featureFlag/flagKeys";
 import { dispatchNextOffer } from "./dispatchCandidate";
 import {
   validateDeliveryExists,
@@ -421,56 +419,6 @@ export async function completeDelivery({
   }
 
   return DeliveryEntity.findOneBy({ id: deliveryId });
-}
-
-export async function relayOutboxEvents(): Promise<void> {
-  const events = await OutboxEntity.findBy({ status: OutboxStatus.PENDING });
-  for (const event of events) {
-    await publishOutboxEvent(event);
-  }
-}
-
-export async function sweepStalledDispatches(): Promise<void> {
-  const staleOfferGraceSeconds = await getNumberFlag(
-    FlagKeys.STALE_OFFER_GRACE_SECONDS,
-    30,
-  );
-  const staleOffers = await DeliveryOfferEntity.getStalePendingOffers(
-    staleOfferGraceSeconds,
-  );
-  for (const offer of staleOffers) {
-    logger.warn("expiring stale offer from sweep", {
-      offerId: offer.id,
-      deliveryId: offer.deliveryId,
-    });
-    await expireOffer(offer.id).catch((error) =>
-      logger.error("sweep failed to expire offer", {
-        offerId: offer.id,
-        error: error.message,
-      }),
-    );
-  }
-
-  const dispatchBackoffMs = await getNumberFlag(
-    FlagKeys.DISPATCH_BACKOFF_MS,
-    60 * 1000,
-  );
-  const stalled = await DeliveryEntity.getStalledOfferingDeliveries(
-    dispatchBackoffMs / 1000 + 30,
-  );
-  for (const delivery of stalled) {
-    logger.warn("re-dispatching stalled delivery from sweep", {
-      deliveryId: delivery.id,
-      dispatchCycle: delivery.dispatchCycle,
-    });
-    await dispatchNextOffer(delivery.id, delivery.dispatchCycle).catch(
-      (error) =>
-        logger.error("sweep failed to re-dispatch delivery", {
-          deliveryId: delivery.id,
-          error: error.message,
-        }),
-    );
-  }
 }
 
 // export async function dispatchAfterDeclinedOffer(

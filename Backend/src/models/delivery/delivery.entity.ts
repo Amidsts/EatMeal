@@ -5,12 +5,8 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   BaseEntity,
-  FindOptionsWhere,
   Index,
-  EntityManager,
-  UpdateResult,
 } from "typeorm";
-import { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 import { DeliveryStatus } from "./delivery.types";
 import { DeliveryOfferOutcome } from "../deliveryOffer/delivery_offer.types";
 
@@ -31,7 +27,7 @@ export class DeliveryEntity extends BaseEntity {
   customerId: string;
 
   @Column({ name: "assigned_rider_id", type: "text", nullable: true })
-  assignedRiderId: string | null;
+  assignedRiderId: string
 
   @Column({
     name: "status",
@@ -48,7 +44,7 @@ export class DeliveryEntity extends BaseEntity {
     scale: 6,
     nullable: true,
   })
-  pickupLat: string | null;
+  pickupLat: string
 
   @Column({
     name: "pickup_lng",
@@ -57,7 +53,7 @@ export class DeliveryEntity extends BaseEntity {
     scale: 6,
     nullable: true,
   })
-  pickupLng: string | null;
+  pickupLng: string
 
   @Column({
     name: "dropoff_lat",
@@ -66,7 +62,7 @@ export class DeliveryEntity extends BaseEntity {
     scale: 6,
     nullable: true,
   })
-  dropoffLat: string | null;
+  dropoffLat: string
 
   @Column({
     name: "dropoff_lng",
@@ -75,7 +71,7 @@ export class DeliveryEntity extends BaseEntity {
     scale: 6,
     nullable: true,
   })
-  dropoffLng: string | null;
+  dropoffLng: string
 
   @Column({ name: "delivery_fee", type: "numeric", precision: 100, scale: 6 })
   deliveryFee: string;
@@ -84,21 +80,21 @@ export class DeliveryEntity extends BaseEntity {
   dispatchCycle: number;
 
   @Column({ name: "note", type: "varchar", length: 500, nullable: true })
-  note: string | null;
+  note: string
 
   @Column({
     name: "completed_at",
     type: "timestamp with time zone",
     nullable: true,
   })
-  completedAt: Date | null;
+  completedAt: Date
 
   @Column({
     name: "failed_at",
     type: "timestamp with time zone",
     nullable: true,
   })
-  failedAt: Date | null;
+  failedAt: Date
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

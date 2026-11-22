@@ -10,6 +10,7 @@ import {
   PaystackInitializedTransaction,
   PaystackInitiatedTransfer,
   PaystackResponse,
+  PaystackTransactionResponse,
   PaystackTransfer,
 } from "./types_paystack";
 
@@ -17,7 +18,7 @@ const logger = createLogger(ModuleType.Controller, "PAYSTACK_CLIENT");
 
 const { paystackSecretKey } = appConfig;
 
-export const PAYSTACK_BASE_URL = "https://api.paystack.co";
+const PAYSTACK_BASE_URL = "https://api.paystack.co";
 
 export const channelPaymentMethod: Record<string, PaymentMethod> = {
   card: PaymentMethod.CARD,
@@ -25,7 +26,7 @@ export const channelPaymentMethod: Record<string, PaymentMethod> = {
   dedicated_nuban: PaymentMethod.BANK_TRANSFER,
 };
 
-export function authHeaders() {
+function authHeaders() {
   return {
     headers: {
       Authorization: `Bearer ${paystackSecretKey}`,
@@ -45,13 +46,13 @@ export async function getOrCreatePaystackCustomer({
   lastName: string;
   phone: string;
 }): Promise<PaystackCustomer | PaystackFetchedCustomer> {
-  const existing = await fetchPaystackCustomer(email);
-  if (existing) {
-    logger.info("paystack customer already exists, reusing", {
+  const customer = await fetchPaystackCustomer(email);
+  if (customer) {
+    logger.info("paystack customer already exists", {
       email,
-      customerCode: existing.customer_code,
+      customerCode: customer.customer_code,
     });
-    return existing;
+    return customer;
   }
 
   const response = await axiosApi<PaystackResponse<PaystackCustomer>>(
@@ -74,7 +75,6 @@ export async function getOrCreatePaystackCustomer({
   return response.data;
 }
 
-/** GET /customer/:email_or_code — null when Paystack has no such customer (404). */
 async function fetchPaystackCustomer(
   emailOrCode: string,
 ): Promise<PaystackFetchedCustomer | null> {
@@ -129,12 +129,10 @@ export async function createPaystackDedicatedAccount({
 export async function initializeTransaction({
   email,
   amount,
-  reference,
   channels,
 }: {
   email: string;
   amount: number;
-  reference: string;
   channels: string[];
 }): Promise<PaystackInitializedTransaction> {
   const response = await axiosApi<
@@ -142,18 +140,28 @@ export async function initializeTransaction({
   >(`${PAYSTACK_BASE_URL}/transaction/initialize`, "post", authHeaders(), {
     email,
     amount: amount * 100,
-    reference,
     channels,
   });
 
   if (!response.status) {
     logger.error("paystack transaction initialize failed", {
       email,
-      reference,
       response,
     });
     throw new IntegrationError("Failed to initiate wallet funding", 500);
   }
+
+  return response.data;
+}
+
+export async function fetchPaystackTransaction(
+  reference: string,
+): Promise<PaystackTransactionResponse> {
+  const response = await axiosApi<PaystackResponse<PaystackTransactionResponse>>(
+    `${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`,
+    "get",
+    authHeaders(),
+  );
 
   return response.data;
 }

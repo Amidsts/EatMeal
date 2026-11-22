@@ -51,7 +51,7 @@ erDiagram
   journals ||--|{ ledger : groups
   wallets ||--o{ wallet_funding : "funded by"
   wallets ||--o{ pending_balances : earmarks
-  users ||--o{ bank_accounts : has
+  users ||--o{ nubans : has
   users ||--o{ reviews : writes
   users ||--o{ favourites : saves
 ```
@@ -107,7 +107,7 @@ erDiagram
 | `payments` | order_id, wallet_id, amount, currency, status, journal_id, error_message | — | **Proposed:** partial UNIQUE(order_id) WHERE status <> 'FAILED' (`order_payment.md`) |
 | `wallet_funding` | wallet_id, user_id, provider, provider_reference, payment_method, amount, currency, status, journal_id, provider_metadata, error_message | UNIQUE(provider_reference) | |
 | `pending_balances` | wallet_id, reference_id, reason, amount, status, released_at | UNIQUE(wallet_id, reference_id, reason) | |
-| `bank_accounts` | user_id, account_number, account_name, bank_name, bank_code, customer_code, type, provider, provider_account_reference, currency, status, details | — | **Proposed:** INDEX(customer_code, provider) — webhook lookup |
+| `nubans` | user_id, account_number, account_name, bank_name, bank_code, customer_code, type, provider, provider_account_reference, currency, status, details | — | **Proposed:** INDEX(customer_code, provider) — webhook lookup |
 | `webhook_events` | event_id, event_type, payload, processed_at | UNIQUE(event_id) | |
 
 **Platform**

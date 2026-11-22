@@ -29,7 +29,7 @@ export class WebhookEventEntity extends BaseEntity {
     type: "timestamp with time zone",
     nullable: true,
   })
-  processedAt: Date | null;
+  processedAt: Date
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

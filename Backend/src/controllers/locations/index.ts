@@ -1,5 +1,4 @@
 import { LocationEntity } from "models/location/location.entity";
-import geolib from "geolib";
 import { formatLocationFromCoords } from "configs/locationLibray/openStreetMap";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
 import { InternalError, RouteError } from "configs/errors";

@@ -9,9 +9,9 @@ import {
   PaystackTransferStatus,
 } from "controllers/paystack/types_paystack";
 import createLogger, { ModuleType } from "utils/logger";
-import { applyDisbursementEvent } from "./applyDisbursementEvent";
+import { applyDisbursementEvent } from "controllers/disbursement/applyDisbursementEvent";
 
-const logger = createLogger(ModuleType.Controller, "DISBURSEMENT_SWEEPER");
+const logger = createLogger(ModuleType.Job, "SWEEP_DISBURSEMENTS");
 
 const STUCK_DISBURSEMENT_MINUTES = 10;
 
@@ -31,7 +31,7 @@ const paystackTransferEvent: Partial<
  * Verify-by-reference sweeper for disbursements stuck in PENDING,
  * SENT_FOR_PAYOUT or FAILED. Every change goes through applyDisbursementEvent.
  */
-export async function sweepStuckDisbursements(): Promise<void> {
+export async function sweepDisbursements(): Promise<void> {
   const stuck = await DisbursementEntity.getStuck(STUCK_DISBURSEMENT_MINUTES);
   if (!stuck.length) return;
 

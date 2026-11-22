@@ -1,10 +1,9 @@
-import { RouteError } from "configs/errors";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
-import { BankAccountEntity } from "models/bankAccount/bank_account.entity";
+import { Nubans } from "models/nuban/nuban.entity";
 import {
-  BankAccountStatus,
-  BankAccountType,
-} from "models/bankAccount/bank_account.types";
+  NubanStatus,
+  NubanType,
+} from "models/nuban/nuban.types";
 import { UserEntity } from "models/users/users.entity";
 import { WalletFundingEntity } from "models/walletFunding/wallet_funding.entity";
 import { WalletFundingStatus } from "models/walletFunding/wallet_funding.types";
@@ -12,21 +11,17 @@ import {
   InitializeTransactionParams,
   InitializeTransactionResult,
   TransactionProviderHandler,
-  WalletView,
 } from "controllers/providers/types_providers";
 import { paymentChannel } from "controllers/walletFunding/utils_walletfunding";
 import {
-  PAYSTACK_BASE_URL,
-  authHeaders,
   getOrCreatePaystackCustomer,
   createPaystackDedicatedAccount,
   initializeTransaction,
+  fetchPaystackTransaction,
 } from "./client";
-import { axiosApi } from "utils/helpers";
 import {
   PaystackInitializedTransaction,
-  PaystackResponse,
-  PaystackTransaction,
+  PaystackTransactionResponse,
 } from "./types_paystack";
 import createLogger, { ModuleType } from "utils/logger";
 import { toMoney } from "utils/money";
@@ -34,58 +29,55 @@ import { CurrencyForCountry, Provider } from "utils/types";
 
 const logger = createLogger(ModuleType.Controller, "PAYSTACK_HANDLER");
 
-export const handlePaystackTransaction: TransactionProviderHandler<PaystackTransaction> =
+export const handlePaystack: TransactionProviderHandler<PaystackTransactionResponse> =
   {
-    async createWallet(user: UserEntity): Promise<WalletView> {
+    async createNuban(user: UserEntity): Promise<Nubans> {
       const userId = user.id;
       const currency = CurrencyForCountry[user.country];
 
-      let bankAccount = await BankAccountEntity.getBankAccount({
-        userId,
-        type: BankAccountType.NUBAN,
+      const customer = await getOrCreatePaystackCustomer({
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phone: user.phoneNumber,
       });
-      if (!bankAccount) {
-        const customer = await getOrCreatePaystackCustomer({
-          email: user.email,
-          firstName: user.firstName,
-          lastName: user.lastName,
-          phone: user.phoneNumber,
-        });
-        const customerCode = customer.customer_code;
+      const customerCode = customer.customer_code;
 
-        const dedicatedAccount = await createPaystackDedicatedAccount({
-          customerCode,
-        });
-
-        bankAccount = await BankAccountEntity.createBankAccount({
+      const existingNuban =
+        "dedicated_account" in customer &&
+        customer.dedicated_account?.active
+          ? customer.dedicated_account
+          : null;
+      if (existingNuban) {
+        logger.info("paystack nuban already exists, reusing", {
           userId,
-          accountNumber: dedicatedAccount.account_number,
-          accountName: dedicatedAccount.account_name,
-          bankName: dedicatedAccount.bank?.name,
-          bankCode: String(dedicatedAccount.bank?.id ?? ""),
           customerCode,
-          type: BankAccountType.NUBAN,
-          provider: Provider.PAYSTACK,
-          status: dedicatedAccount.assigned
-            ? BankAccountStatus.ACTIVE
-            : BankAccountStatus.INACTIVE,
-          // raw provider responses, stored as-is for audit/debugging
-          details: { customer, dedicatedAccount },
         });
       }
 
-      await AccountBalanceEntity.createQueryBuilder()
-        .insert()
-        .into(AccountBalanceEntity)
-        .values({ userId, currency })
-        .orIgnore()
-        .execute();
+      const dedicatedAccount =
+        existingNuban ??
+        (await createPaystackDedicatedAccount({ customerCode }));
 
-      logger.info("paystack wallet ensured", { userId });
-      return {
-        balance: (await AccountBalanceEntity.findOneBy({ userId, currency }))!,
-        bankAccount,
-      };
+      const nuban = await Nubans.createOrIgnore({
+        userId,
+        accountNumber: dedicatedAccount.account_number,
+        accountName: dedicatedAccount.account_name,
+        bankName: dedicatedAccount.bank?.name,
+        bankCode: String(dedicatedAccount.bank?.id ?? ""),
+        customerCode,
+        type: NubanType.NUBAN,
+        provider: Provider.PAYSTACK,
+        status: dedicatedAccount.assigned
+          ? NubanStatus.ACTIVE
+          : NubanStatus.INACTIVE,
+        details: { customer, dedicatedAccount },
+      });
+
+      await AccountBalanceEntity.createUserAccountBalance({ userId, currency });
+
+      logger.info("paystack nuban ensured", { userId });
+      return nuban 
     },
 
     async initializeTransaction({
@@ -94,35 +86,9 @@ export const handlePaystackTransaction: TransactionProviderHandler<PaystackTrans
       amount,
       currency,
       paymentMethod,
-      reference,
     }: InitializeTransactionParams): Promise<InitializeTransactionResult> {
-      let walletFunding = await WalletFundingEntity.getWalletFunding({
-        providerReference: reference,
-      });
-      if (walletFunding) {
-        if (
-          walletFunding.status === WalletFundingStatus.PENDING ||
-          walletFunding.status === WalletFundingStatus.SETTLED
-        ) {
-          logger.info("duplicate wallet funding initiate, returning existing", {
-            userId,
-            reference,
-          });
-          return {
-            reference: walletFunding.providerReference,
-            authorizationUrl: "",
-          };
-        }
-
-        throw new RouteError(
-          "This funding attempt already failed. Please retry with a new request.",
-          400,
-        );
-      }
-
-      walletFunding = await WalletFundingEntity.insertData({
+      const walletFunding = await WalletFundingEntity.insertData({
         userId,
-        providerReference: reference,
         provider: Provider.PAYSTACK,
         paymentMethod,
         amount: toMoney(amount),
@@ -135,7 +101,6 @@ export const handlePaystackTransaction: TransactionProviderHandler<PaystackTrans
         transaction = await initializeTransaction({
           email,
           amount,
-          reference,
           channels: [paymentChannel[paymentMethod]],
         });
       } catch (error: any) {
@@ -159,18 +124,9 @@ export const handlePaystackTransaction: TransactionProviderHandler<PaystackTrans
       );
 
       return {
-        reference,
         authorizationUrl: transaction?.authorization_url ?? "",
       };
     },
 
-    async verifyTransaction(reference: string): Promise<PaystackTransaction> {
-      const response = await axiosApi<PaystackResponse<PaystackTransaction>>(
-        `${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`,
-        "get",
-        authHeaders(),
-      );
-
-      return response.data;
-    },
+    fetchPaystackTransaction,
   };

@@ -3,14 +3,8 @@ import { redisClient as connection } from "configs/redis";
 import {
   expireOffer,
   dispatchAfterDeclinedOffer,
-  relayOutboxEvents,
-  sweepStalledDispatches,
 } from "controllers/delivery";
-import {
-  DeliveryJob,
-  scheduleDispatchSweep,
-  scheduleOutboxRelay,
-} from "./queues";
+import { DeliveryJob } from "./queues";
 import createLogger, { ModuleType } from "utils/logger";
 import { dispatchNextOffer } from "controllers/delivery/dispatchCandidate";
 
@@ -39,14 +33,6 @@ new Worker(
          logger.info("delivery completed event received", { deliveryId: job.data.deliveryId });
         break;
 
-      case DeliveryJob.RELAY_OUTBOX:
-        await relayOutboxEvents();
-        break;
-
-      case DeliveryJob.SWEEP_DISPATCH:
-        await sweepStalledDispatches();
-        break;
-
       default:
         break;
     }
@@ -60,9 +46,3 @@ new Worker(
     error: error.message,
   });
 });
-
-Promise.all([scheduleOutboxRelay(), scheduleDispatchSweep()]).catch((error) =>
-  logger.error("critical: failed to schedule delivery repeatable jobs", {
-    error: error.message,
-  }),
-);

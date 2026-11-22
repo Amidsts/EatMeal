@@ -8,7 +8,6 @@ import {
   FindOptionsWhere,
   Index,
   EntityManager,
-  MoreThan,
   UpdateResult,
 } from "typeorm";
 import { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";

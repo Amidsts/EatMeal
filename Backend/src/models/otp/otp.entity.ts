@@ -6,7 +6,6 @@ import {
   UpdateDateColumn,
   BaseEntity,
   Index,
-  FindOptionsWhere,
 } from "typeorm";
 
 @Index("email_idx", ["email"])

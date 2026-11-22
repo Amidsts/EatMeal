@@ -4,5 +4,4 @@ export interface InitiateWalletFundingPayload {
   userId: string;
   amount: number;
   paymentMethod: PaymentMethod;
-  idempotencyKey?: string;
 }

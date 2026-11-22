@@ -25,7 +25,7 @@ const router = Router();
 router.use(validateJwtToken, requireAuth, requireCompleteProfile);
 
 router.post(
-  "/fund",
+  "/initiate",
   ensureUserIsACustomer,
   validateInput(fundWalletSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
@@ -37,7 +37,6 @@ router.post(
       userId,
       amount,
       paymentMethod,
-      idempotencyKey,
     });
     res.status(201).json(result);
   }),

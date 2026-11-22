@@ -1,8 +1,8 @@
-export enum BankAccountType {
+export enum NubanType {
   NUBAN = "NUBAN",
 }
 
-export enum BankAccountStatus {
+export enum NubanStatus {
   ACTIVE = "ACTIVE",
   INACTIVE = "INACTIVE",
 }

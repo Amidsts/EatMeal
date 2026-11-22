@@ -44,10 +44,10 @@ export class DisbursementEntity extends BaseEntity {
     scale: 6,
     nullable: true,
   })
-  fee: string | null;
+  fee: string
 
   @Column({ name: "recipient_code", type: "varchar", nullable: true })
-  recipientCode: string | null;
+  recipientCode: string
 
   @Column({
     name: "status",
@@ -58,10 +58,10 @@ export class DisbursementEntity extends BaseEntity {
   status: DisbursementStatus;
 
   @Column({ name: "provider_transfer_code", type: "varchar", nullable: true })
-  providerTransferCode: string | null;
+  providerTransferCode: string
 
   @Column({ name: "failure_reason", type: "varchar", nullable: true })
-  failureReason: string | null;
+  failureReason: string
 
   @Column({ name: "metadata", type: "jsonb", default: {} })
   metadata: Record<string, unknown>;

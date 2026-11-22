@@ -6,7 +6,6 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   BaseEntity,
-  FindOptionsWhere,
 } from "typeorm";
 
 @Entity({ name: "device_tokens" })

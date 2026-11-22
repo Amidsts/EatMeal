@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Built with critical defects (§2) — **no funding can currently settle** |
 | PRD | `product-requirement-documents/06-wallet-and-funding.md` (WAL-FR-1…15, 19) |
-| Code | `controllers/wallet` (`createWallet`, `getWallet`, `initiateWalletFunding`), `controllers/wallet/bankAccountProvider.ts`, `controllers/paystack/{client,funding,index}.ts`, `controllers/providers`, `routes/v1/wallet`, `models/{wallet,walletFunding,bankAccount}` |
+| Code | `controllers/wallet` (`createWallet`, `getWallet`, `initiateWalletFunding`), `controllers/wallet/bankAccountProvider.ts`, `controllers/paystack/{client,funding,index}.ts`, `controllers/providers`, `routes/v1/wallet`, `models/{wallet,walletFunding,nuban}` |
 | Rules | `payment.md` (ledger, BASE semantics); `webhook.md` (ingestion) |
 
 ### 1. Summary
@@ -27,7 +27,7 @@ Each user gets one wallet typed by role, and customers get a Paystack dedicated 
 ### 2. Background
 
 **What exists today**
-- `POST /v1/wallet` → `createWallet`: redlock `wallet:create:<userId>` (400 if held) → existing wallet returned → else create Paystack customer + dedicated account → `bank_accounts` row (`NUBAN`) → `wallets` row (`WalletType[user.role]`, currency from country).
+- `POST /v1/wallet` → `createWallet`: redlock `wallet:create:<userId>` (400 if held) → existing wallet returned → else create Paystack customer + dedicated account → `nubans` row (`NUBAN`) → `wallets` row (`WalletType[user.role]`, currency from country).
 - `GET /v1/wallet/retrieve` → caller's wallet.
 - `POST /v1/wallet/fund {amount: int naira > 0, paymentMethod: CARD|USSD}` + optional `Idempotency-Key` header → `initiateWalletFunding`: customer only; `createWallet` (idempotent); reference = key or `fund_<uuid>`; existing row for that reference → return it (PENDING/SETTLED) or 400 (failed); insert `wallet_funding` (PENDING) → Paystack initialize (amount × 100 kobo, single channel) → row updated to `PROCESSING` with `provider_reference` and metadata → return `{reference, authorizationUrl}`.
 - Webhook path in `webhook.md`; worker → `processChargeEvent` → `charge.success` / `charge.failed`.
@@ -82,7 +82,7 @@ flowchart LR
 | `createWallet` | Idempotent per user; provisions NUBAN for customers (proposed: earning wallets don't need a NUBAN — see §7) |
 | `initiateWalletFunding` | Idempotent intent creation + Paystack initialize |
 | Funding processor (`controllers/paystack/funding.ts`) | Verify, resolve wallet, settle or hold, fail |
-| Provider registry (`controllers/providers`) | `ACTIVE_PROVIDER` → handler interface (`initializeTransaction`, `verifyTransaction`, `createBankAccount`) |
+| Provider registry (`controllers/providers`) | `ACTIVE_PROVIDER` → handler interface (`initializeTransaction`, `verifyTransaction`, `createNuban`) |
 
 #### 5.2 Data model
 
@@ -93,7 +93,7 @@ wallet_funding
   status PENDING | PROCESSING | SETTLED | FAILED | CANCELLED | AWAITING_APPROVAL,
   journal_id NULL until SETTLED (created inside the settle transaction), provider_metadata jsonb, error_message
 
-bank_accounts   type NUBAN; customer_code used to match passive transfers
+nubans   type NUBAN; customer_code used to match passive transfers
                 PROPOSED: INDEX (customer_code, provider)
 ```
 
@@ -120,7 +120,7 @@ Router chain: `validateJwtToken, requireAuth, requireCompleteProfile`.
 | Method + path | Request | Success | Errors |
 | --- | --- | --- | --- |
 | `POST /v1/wallet` | — | 200/201 wallet (+ NUBAN details for customers) | 400 profile incomplete; 409 creation in progress (proposed; 400 today); 502 provider error |
-| `GET /v1/wallet/retrieve` | — | 200 `{wallet, bankAccount}` (proposed include account) | 404 no wallet |
+| `GET /v1/wallet/retrieve` | — | 200 `{wallet, nuban}` (proposed include account) | 404 no wallet |
 | `POST /v1/wallet/fund` | `{amount: int ≥ 100 (proposed min), paymentMethod: CARD\|USSD}`; header `Idempotency-Key` (optional) | 201 `{reference, authorizationUrl \| ussdCode}` | 400 not a customer / bank transfer / failed key; 502 provider |
 | `GET /v1/wallet/funding/:reference` (proposed) | — | 200 `{status, amount}` for client polling after redirect | 404 |
 
@@ -142,7 +142,7 @@ sequenceDiagram
   end
   F->>DB: find wallet_funding by reference
   alt not found (passive transfer)
-    F->>DB: bank_accounts by (customer_code, provider)
+    F->>DB: nubans by (customer_code, provider)
     alt no match
       F->>DB: INSERT wallet_funding AWAITING_APPROVAL (wallet_id NULL); critical log; done
     end

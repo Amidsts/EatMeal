@@ -44,7 +44,7 @@ export async function assertEarningWalletExists(
   type: WalletType.COOK | WalletType.RIDER,
   currency?: Currency,
 ): Promise<void> {
-  // wallet == account_balances row, created by createWallet (TEA-61 cutover)
+  // wallet == account_balances row, created by createNuban (TEA-61 cutover)
   const accountBalance = await AccountBalanceEntity.findOneBy({
     userId,
     currency: currency ?? "NGN",

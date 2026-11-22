@@ -38,4 +38,23 @@ export class AccountBalanceEntity extends BaseEntity {
   @ManyToOne(() => UserEntity)
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
+
+  /** Insert; if the (userId, currency) row exists keep it. Returns the stored row. */
+  static async createUserAccountBalance({
+    userId,
+    currency,
+  }: {
+    userId: string;
+    currency: string;
+  }): Promise<AccountBalanceEntity> {
+    await this.getRepository()
+      .createQueryBuilder()
+      .insert()
+      .into(AccountBalanceEntity)
+      .values({ userId, currency })
+      .orIgnore()
+      .execute();
+
+    return (await this.getRepository().findOneBy({ userId, currency }))!;
+  }
 }

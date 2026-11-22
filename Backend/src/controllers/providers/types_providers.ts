@@ -1,13 +1,7 @@
-import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
-import { BankAccountEntity } from "models/bankAccount/bank_account.entity";
+import { Nubans } from "models/nuban/nuban.entity";
 import { UserEntity } from "models/users/users.entity";
 import { PaymentMethod } from "models/walletFunding/wallet_funding.types";
 import { Currency } from "utils/types";
-
-export type WalletView = {
-  balance: AccountBalanceEntity;
-  bankAccount: BankAccountEntity | null;
-};
 
 export interface InitializeTransactionParams {
   userId: string;
@@ -15,11 +9,9 @@ export interface InitializeTransactionParams {
   amount: number;
   currency: Currency;
   paymentMethod: PaymentMethod;
-  reference: string;
 }
 
 export interface InitializeTransactionResult {
-  reference: string;
   authorizationUrl: string;
 }
 
@@ -28,9 +20,9 @@ export interface InitializeTransactionResult {
  * The handler registry stores handlers as TransactionProviderHandler<unknown>.
  */
 export interface TransactionProviderHandler<TVerified = unknown> {
-  createWallet: (user: UserEntity) => Promise<WalletView>;
+  createNuban: (user: UserEntity) => Promise<Nubans>;
   initializeTransaction: (
     params: InitializeTransactionParams,
   ) => Promise<InitializeTransactionResult>;
-  verifyTransaction: (reference: string) => Promise<TVerified>;
+  fetchPaystackTransaction: (reference: string) => Promise<TVerified>;
 }

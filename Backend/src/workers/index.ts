@@ -8,11 +8,10 @@ const logger = createLogger(ModuleType.Job, "WORKERS");
 
   // await import("./notification");
   await import("./paystack");
-  await import("./orders");
   await import("./delivery");
 
   logger.info("workers started", {
-    workers: ["Notifications", "PaystackWebhookEvents", "OrderExpiry", "Delivery"],
+    workers: ["Notifications", "PaystackWebhookEvents", "Delivery"],
   });
 })().catch((error) => {
   logger.error("worker process failed to start", { error: error.message });

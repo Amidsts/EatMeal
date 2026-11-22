@@ -54,53 +54,44 @@ export class LedgerEntriesEntity extends BaseEntity {
   ])
   accountBalance: AccountBalanceEntity;
 
-  /**
-   * Pre-check used by every posting path to make replays safe: has this
-   * user already been credited (or debited) for this reference?
-   */
   // TODO(Hameedat): revisit pre-check key — interim key is
   // (reference_type, reference_id, user_id, sign(amount)).
-  static async hasEntry({
-    referenceType,
-    referenceId,
-    userId,
-    direction,
-  }: {
-    referenceType: ReferenceType;
-    referenceId: string;
-    userId?: string;
-    direction: "credit" | "debit";
-  }): Promise<boolean> {
-    return !!(await this.findEntry({
-      referenceType,
-      referenceId,
-      userId,
-      direction,
-    }));
-  }
+  // static async hasEntry({
+  //   referenceType,
+  //   referenceId,
+  //   userId,
+  //   direction,
+  // }: {
+  //   referenceType: ReferenceType;
+  //   referenceId: string;
+  //   userId?: string;
+  //   direction: "credit" | "debit";
+  // }): Promise<boolean> {
+  //   const entry = await this.findEntry({
+  //     referenceType,
+  //     referenceId,
+  //     userId,
+  //   })
+  // }
 
-  /** Same key as hasEntry; userId omitted = any user (single-pair references). */
-  static async findEntry({
+  static async hasEntries({
     referenceType,
     referenceId,
     userId,
-    direction,
   }: {
     referenceType: ReferenceType;
     referenceId: string;
-    userId?: string;
-    direction: "credit" | "debit";
-  }): Promise<LedgerEntriesEntity | null> {
-    const query = this.getRepository()
+    userId: string;
+  }): Promise<Boolean> {
+    const entries = await this.getRepository()
       .createQueryBuilder("entry")
       .where("entry.reference_type = :referenceType", { referenceType })
       .andWhere("entry.reference_id = :referenceId", { referenceId })
-      .andWhere(
-        direction === "credit" ? "entry.amount > 0" : "entry.amount < 0",
-      );
-    if (userId) query.andWhere("entry.user_id = :userId", { userId });
+      .andWhere("entry.user_id = :userId", { userId })
+      .getMany()
 
-    return query.getOne();
+      if (entries.length && entries.length === 2) return true
+      return false
   }
 
   /**

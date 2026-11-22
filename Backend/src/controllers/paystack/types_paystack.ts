@@ -74,9 +74,15 @@ export interface PaystackFetchedCustomer extends PaystackCustomer {
   updated_at: string;
   total_transactions: number;
   total_transaction_value: unknown[];
-  dedicated_account: unknown | null;
-  dedicated_accounts: unknown[] | null;
+  dedicated_account: PaystackCustomerDedicatedAccount | null;
+  dedicated_accounts: PaystackCustomerDedicatedAccount[] | null;
 }
+
+/** Dedicated account as embedded in GET /customer — no customer/assignment. */
+export type PaystackCustomerDedicatedAccount = Omit<
+  PaystackDedicatedAccount,
+  "customer" | "assignment"
+>;
 
 /** POST /dedicated_account */
 export interface PaystackDedicatedAccount {
@@ -131,7 +137,7 @@ export interface PaystackAuthorization {
  * GET /transaction/verify/:reference. Also the `data` of charge.* webhooks.
  * amount/requested_amount/fees are in kobo.
  */
-export interface PaystackTransaction {
+export interface PaystackTransactionResponse {
   id: number;
   domain: string;
   status: PaystackTransactionStatus;
@@ -242,7 +248,7 @@ export interface PaystackTransfer extends PaystackTransferBase {
 // (Record<string, unknown>).
 export type PaystackChargeWebhookEvent = {
   event: `charge.${string}`;
-  data: PaystackTransaction;
+  data: PaystackTransactionResponse;
 };
 
 export type PaystackTransferWebhookEvent = {

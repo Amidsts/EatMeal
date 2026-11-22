@@ -1,6 +1,5 @@
 import axios from "axios";
 import { NextFunction, Request, Response } from "express";
-import { IRequest } from "./types";
 
 export const axiosApi = async <T = any>(
   url: string,

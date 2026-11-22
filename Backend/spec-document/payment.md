@@ -5,7 +5,7 @@
 | Status | Design of record for all money movement; current-state drift listed in §2 |
 | PRDs | `06-wallet-and-funding.md`, `07-payment-escrow-settlement.md` |
 | Used by | `wallet_funding.md`, `order_payment.md`, `delivery.md` (completion), `refund.md` and `disbursement.md` (not yet written) |
-| Code | `models/{wallet,ledger,journal,pendingBalance,payment,walletFunding,bankAccount}`, `utils/money.ts` |
+| Code | `models/{wallet,ledger,journal,pendingBalance,payment,walletFunding,nuban}`, `utils/money.ts` |
 
 ### 1. Summary
 
@@ -116,7 +116,7 @@ pending_balances         -- earmarks inside a wallet's balance, not money moveme
   amount, status HELD | RELEASED | REVERSED, released_at
   UNIQUE (wallet_id, reference_id, reason)
 
-bank_accounts            -- NUBAN (dedicated funding account) or REGULAR (payout destination)
+nubans            -- NUBAN (dedicated funding account)
   user_id, account_number, account_name, bank_name, bank_code, customer_code,
   type NUBAN | REGULAR, provider, provider_account_reference, currency, status ACTIVE | INACTIVE, details jsonb
 ```

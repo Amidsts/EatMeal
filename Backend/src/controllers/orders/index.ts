@@ -35,7 +35,6 @@ import {
   getOrderHold,
   isHoldPosted,
   refundOrderHold,
-  resolveOrderHoldToPayees,
 } from "./orderHold";
 import { UserRole } from "controllers/users/types_users";
 
@@ -160,25 +159,6 @@ export async function getOrder(
   return order;
 }
 
-export async function releaseExpiredOrderInventory(): Promise<void> {
-  let orders = await OrderEntity.getStuckPending();
-  logger.info("expiring stuck orders", { count: orders.length });
-
-  while (orders.length) {
-    for (const order of orders) {
-      const expired = await expirePendingOrder(order, OrderStatus.EXPIRED);
-      if (!expired) {
-        logger.info("order left PENDING before expiry, skipped", {
-          orderId: order.id,
-        });
-      }
-    }
-
-    orders = await OrderEntity.getStuckPending();
-  }
-}
-
-const STUCK_ORDER_PAYMENT_MINUTES = 10;
 
 /**
  * Pays an order from the customer's balance:
@@ -247,7 +227,7 @@ async function settlePayment(order: OrderEntity): Promise<void> {
   }
 }
 
-async function getOrCreatePendingPayment(
+export async function getOrCreatePendingPayment(
   order: OrderEntity,
 ): Promise<PaymentEntity> {
   const existing = await PaymentEntity.getPayment({
@@ -267,7 +247,7 @@ async function getOrCreatePendingPayment(
 }
 
 /** Post-hold status writes: payment SETTLED, order PAID, delivery created. */
-async function finishOrderPayment(
+export async function finishOrderPayment(
   order: OrderEntity,
   payment: PaymentEntity,
 ): Promise<void> {
@@ -311,7 +291,7 @@ async function finishOrderPayment(
 }
 
 /** No money moved: payment FAILED, order back to PENDING for retry/expiry. */
-async function releaseOrderPayment(
+export async function releaseOrderPayment(
   orderId: string,
   paymentId: string,
   errorMessage?: string,
@@ -325,63 +305,6 @@ async function releaseOrderPayment(
     { status: OrderStatus.PENDING },
   );
 }
-
-/**
- * Recovers order money flows a crash left half-done:
- * - PAYING (stale): hold posted -> finish payment; else release to PENDING
- * - CANCELLED with a pending hold -> refund the customer
- * - DELIVERED with a pending hold -> pay cook and rider
- */
-export async function sweepStuckOrderPayments(): Promise<void> {
-  const paying = await OrderEntity.getStuckPaying(STUCK_ORDER_PAYMENT_MINUTES);
-  for (const order of paying) {
-    try {
-      const hold = await getOrderHold(order.id);
-      const payment = await getOrCreatePendingPayment(order);
-      if (hold && (await isHoldPosted(order, hold))) {
-        await finishOrderPayment(order, payment);
-        logger.info("sweeper finished stuck order payment", {
-          orderId: order.id,
-        });
-      } else {
-        await releaseOrderPayment(order.id, payment.id, "sweeper: no hold");
-        logger.info("sweeper released stuck order payment", {
-          orderId: order.id,
-        });
-      }
-    } catch (error: any) {
-      logger.error("failed to recover stuck order payment", {
-        orderId: order.id,
-        error: error?.message,
-      });
-    }
-  }
-
-  const unsettled = await OrderEntity.getWithPendingHold([
-    OrderStatus.CANCELLED,
-    OrderStatus.DELIVERED,
-  ]);
-  for (const order of unsettled) {
-    try {
-      if (order.status === OrderStatus.CANCELLED) {
-        await refundOrderHold(order);
-      } else {
-        const delivery = await DeliveryEntity.findOneBy({ orderId: order.id });
-        await resolveOrderHoldToPayees(order, delivery!.assignedRiderId!);
-      }
-      logger.info("sweeper settled order hold", {
-        orderId: order.id,
-        status: order.status,
-      });
-    } catch (error: any) {
-      logger.error("failed to settle order hold", {
-        orderId: order.id,
-        error: error?.message,
-      });
-    }
-  }
-}
-
 
 export async function markOrderPreparing(
   cookId: string,
@@ -509,7 +432,7 @@ export async function cancelOrder(
   }
 }
 
-async function expirePendingOrder(
+export async function expirePendingOrder(
   order: OrderEntity,
   status: OrderStatus.CANCELLED | OrderStatus.EXPIRED,
 ): Promise<boolean> {

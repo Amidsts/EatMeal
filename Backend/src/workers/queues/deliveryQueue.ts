@@ -14,8 +14,6 @@ export const DeliveryJob = {
   DISPATCH_OFFER: "dispatchOffer",
   OFFER_EXPIRED: "offerExpired",
   DELIVERY_COMPLETED: "deliveryCompleted",
-  RELAY_OUTBOX: "relayOutbox",
-  SWEEP_DISPATCH: "sweepDispatch",
 } as const;
 
 
@@ -66,31 +64,5 @@ export async function enqueueDeliveryCompleted({
     DeliveryJob.DELIVERY_COMPLETED,
     { deliveryId },
     { ...retryOptions, jobId },
-  );
-}
-
-export async function scheduleOutboxRelay() {
-  await deliveryQueue.add(
-    DeliveryJob.RELAY_OUTBOX,
-    {},
-    {
-      jobId: DeliveryJob.RELAY_OUTBOX,
-      repeat: { every: 10_000 },
-      removeOnComplete: true,
-      removeOnFail: 1000,
-    },
-  );
-}
-
-export async function scheduleDispatchSweep() {
-  await deliveryQueue.add(
-    DeliveryJob.SWEEP_DISPATCH,
-    {},
-    {
-      jobId: DeliveryJob.SWEEP_DISPATCH,
-      repeat: { every: 30 * 1000 },
-      removeOnComplete: true,
-      removeOnFail: 1000,
-    },
   );
 }

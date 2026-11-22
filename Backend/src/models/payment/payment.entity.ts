@@ -6,7 +6,6 @@ import {
   UpdateDateColumn,
   BaseEntity,
   FindOptionsWhere,
-  Index,
 } from "typeorm";
 import { Currency } from "utils/types";
 import { PaymentStatus } from "./payment.types";
@@ -19,9 +18,8 @@ export class PaymentEntity extends BaseEntity {
   @Column({ name: "order_id", type: "uuid" })
   orderId: string;
 
-  // legacy: wallets table is no longer written (TEA-61 cutover)
   @Column({ name: "wallet_id", type: "uuid", nullable: true })
-  walletId: string | null;
+  walletId: string
 
   @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
   amount: string;
@@ -38,10 +36,10 @@ export class PaymentEntity extends BaseEntity {
   status: PaymentStatus;
 
   @Column({ name: "journal_id", type: "uuid", nullable: true })
-  journalId: string | null;
+  journalId: string
 
   @Column({ name: "error_message", type: "varchar", nullable: true })
-  errorMessage: string | null;
+  errorMessage: string
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

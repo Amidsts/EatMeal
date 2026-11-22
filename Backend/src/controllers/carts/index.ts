@@ -6,7 +6,6 @@ import { getUser } from "controllers/auth/util_auth";
 import {
   getCustomerCartItem,
   getCustomerCartItems,
-  positiveValue,
   verifyMealIsOrderable,
 } from "./util_cart";
 import createLogger, { ModuleType } from "utils/logger";

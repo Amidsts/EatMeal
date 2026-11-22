@@ -1,5 +1,4 @@
 import Joi from "joi";
-import { LoginOption } from "models/auth/auth.entity";
 
 export const getLocationSchema = Joi.object({
   lat: Joi.number().required().min(-90).max(90).messages({

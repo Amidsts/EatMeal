@@ -54,6 +54,8 @@ export const errors = {
     "Wallet funding is not awaiting approval",
   WALLET_FUNDING_IN_PROGRESS: "This wallet funding is already being processed",
   WALLET_OPS_NOT_ALLOWED: "admin not allowed to manage wallet fundings",
+  NUBAN_NOT_FOUND: "Please claim your NUBAN before funding your wallet",
+  NUBAN_CLAIM_IN_PROGRESS: "Your NUBAN is already being created",
   ORDER_PAYMENT_IN_PROGRESS: "This order is already being paid",
   ORDER_HOLD_MISSING: (orderId: string) =>
     `order ${orderId} has no pending escrow hold`,

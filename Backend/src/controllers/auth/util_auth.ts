@@ -5,8 +5,6 @@ import {
   JwtTokenPayload,
 } from "controllers/users/types_users";
 import appConfig from "configs";
-import fs from "fs";
-import { v4 as uuidv4 } from "uuid";
 import { IToken } from "utils/types";
 import createLogger, { ModuleType } from "utils/logger";
 import { InternalError } from "configs/errors";

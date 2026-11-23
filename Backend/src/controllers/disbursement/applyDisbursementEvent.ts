@@ -4,7 +4,7 @@ import {
   DisbursementStatus,
 } from "models/disbursement/disbursement.types";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
-import { BASE_NGN_USER_ID, ReferenceType } from "models/ledgerEntries/type";
+import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
 import { OutboxEntity } from "models/outbox/outbox.entity";
 import { OutboxEventType } from "models/outbox/outbox.types";
 import { ActivityEntity } from "models/activity/activity.entity";
@@ -138,7 +138,7 @@ async function undoHold(disbursement: DisbursementEntity): Promise<void> {
   await LedgerEntriesEntity.writeDoubleLedgerEntries({
     referenceType: ReferenceType.DISBURSEMENT,
     referenceId: disbursement.id,
-    senderId: BASE_NGN_USER_ID,
+    senderId: getBaseUserId(disbursement.currency),
     recipientId: disbursement.userId,
     currency: disbursement.currency,
     amount: disbursement.amount,
@@ -151,10 +151,12 @@ async function recordDisbursementActivity(
   fromStatus: DisbursementStatus,
   detail: DisbursementEventDetail,
 ): Promise<void> {
-  await ActivityEntity.recordActivity({
+  ActivityEntity.recordActivity({
     referenceType: ReferenceType.DISBURSEMENT,
     referenceId: disbursementId,
     status,
     metadata: { fromStatus, ...detail },
+  }).catch((e) => {
+    logger.error(e.message);
   });
 }

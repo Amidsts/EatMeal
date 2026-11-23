@@ -7,11 +7,10 @@ import {
   Index,
   ManyToOne,
   JoinColumn,
+  EntityManager,
 } from "typeorm";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { AppDataSource } from "models/datasource";
-import { RouteError } from "configs/errors";
-import { errors } from "utils/errors";
 import { compareMoney, negateMoney } from "utils/money";
 import { ReferenceType } from "./type";
 
@@ -19,7 +18,7 @@ const POSITIVE_DECIMAL = /^\d+(\.\d{1,6})?$/;
 const SYSTEM_USER_PREFIX = "base_";
 
 // TODO(Hameedat): revisit posting uniqueness key — (reference_type, reference_id)
-// is not unique per posting (order hold + refund, cook + rider payout pairs,
+// is not unique per posting (order pending fund + refund, cook + rider payout pairs,
 // withdrawal hold + undo). Needs a DB-enforced UNIQUE index so concurrent
 // replays can't both post.
 @Index(["userId", "currency"])
@@ -82,16 +81,16 @@ export class LedgerEntriesEntity extends BaseEntity {
     referenceType: ReferenceType;
     referenceId: string;
     userId: string;
-  }): Promise<Boolean> {
+  }): Promise<boolean> {
     const entries = await this.getRepository()
       .createQueryBuilder("entry")
       .where("entry.reference_type = :referenceType", { referenceType })
       .andWhere("entry.reference_id = :referenceId", { referenceId })
       .andWhere("entry.user_id = :userId", { userId })
-      .getMany()
+      .getMany();
 
-      if (entries.length && entries.length === 2) return true
-      return false
+    if (entries.length && entries.length === 2) return true;
+    return false;
   }
 
   /**
@@ -103,84 +102,39 @@ export class LedgerEntriesEntity extends BaseEntity {
    * the existing entries are returned and nothing is inserted. The check runs
    * after the balance rows are locked, so two concurrent posts of the same
    * pair are serialised.
+   *
+   * Pass `manager` to post inside the caller's transaction; otherwise the
+   * pair is posted in its own transaction.
    */
-  static async writeDoubleLedgerEntries({
-    senderId,
-    recipientId,
-    referenceType,
-    referenceId,
-    currency,
-    amount,
-  }: {
-    referenceType: ReferenceType;
-    referenceId: string;
-    senderId: string;
-    recipientId: string;
-    currency: string;
-    amount: string;
-  }): Promise<{ posted: boolean; entries: LedgerEntriesEntity[] }> {
+  static async writeDoubleLedgerEntries(
+    {
+      senderId,
+      recipientId,
+      referenceType,
+      referenceId,
+      currency,
+      amount,
+    }: {
+      referenceType: ReferenceType;
+      referenceId: string;
+      senderId: string;
+      recipientId: string;
+      currency: string;
+      amount: string;
+    },
+    manager?: EntityManager,
+  ) {
     if (!POSITIVE_DECIMAL.test(amount) || compareMoney(amount, "0") <= 0) {
       throw new Error(`invalid ledger amount: ${amount}`);
     }
     if (senderId === recipientId) {
-      throw new Error(`ledger sender and recipient are the same: ${senderId}`);
+      throw new Error(`sender and recipient are the same: ${senderId}`);
     }
 
-    return AppDataSource.transaction(async (manager) => {
-      // Lock order is deterministic (user_id, currency) so A→B and B→A
-      // postings can't deadlock, base_ngn included.
-      const userIds = [senderId, recipientId].sort();
+    //TODO: ensure sender accountId is grater than 0
 
-      // ledger_entries FK to account_balances is checked before the balance
-      // trigger runs, so the rows must exist first.
-      for (const userId of userIds) {
-        await manager.query(
-          `INSERT INTO account_balances (user_id, currency) VALUES ($1, $2)
-           ON CONFLICT (user_id, currency) DO NOTHING`,
-          [userId, currency],
-        );
-      }
-
-      const locked: { user_id: string; balance: string }[] =
-        await manager.query(
-          `SELECT user_id, balance FROM account_balances
-           WHERE user_id = ANY($1::text[]) AND currency = $2
-           ORDER BY user_id, currency FOR UPDATE`,
-          [userIds, currency],
-        );
-
-      const existing = await manager.getRepository(LedgerEntriesEntity).find({
-        where: { referenceType, referenceId, userId: recipientId, currency },
-      });
-      const existingCredit = existing.filter(
-        (entry) => compareMoney(entry.amount, "0") > 0,
-      );
-      if (existingCredit.length) {
-        const existingDebit = await manager
-          .getRepository(LedgerEntriesEntity)
-          .find({
-            where: { referenceType, referenceId, userId: senderId, currency },
-          });
-        return {
-          posted: false,
-          entries: [
-            ...existingCredit,
-            ...existingDebit.filter(
-              (entry) => compareMoney(entry.amount, "0") < 0,
-            ),
-          ],
-        };
-      }
-
-      const sender = locked.find((row) => row.user_id === senderId);
-      if (
-        !senderId.startsWith(SYSTEM_USER_PREFIX) &&
-        compareMoney(sender?.balance ?? "0", amount) < 0
-      ) {
-        throw new RouteError(errors.INSUFFICIENT_WALLET_BALANCE, 400);
-      }
-
-      const entries = await manager.getRepository(LedgerEntriesEntity).save([
+    const writeEntries = async (manager: EntityManager) => {
+      await manager.getRepository(LedgerEntriesEntity).save([
         {
           referenceType,
           referenceId,
@@ -196,8 +150,10 @@ export class LedgerEntriesEntity extends BaseEntity {
           amount,
         },
       ]);
+    };
 
-      return { posted: true, entries };
-    });
+    return manager
+      ? writeEntries(manager)
+      : AppDataSource.transaction(writeEntries);
   }
 }

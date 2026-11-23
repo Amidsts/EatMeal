@@ -3,7 +3,7 @@ import { AccountBalanceEntity } from "models/accountBalance/account_balance.enti
 import { AppDataSource } from "models/datasource";
 import { UserRole } from "controllers/users/types_users";
 import createLogger, { ModuleType } from "utils/logger";
-import { BASE_NGN_USER_ID } from "models/ledgerEntries/type";
+import { getBaseUserId } from "models/ledgerEntries/type";
 
 const logger = createLogger(ModuleType.Job, "SeedBaseNgn");
 
@@ -18,7 +18,7 @@ export async function seedBaseNgn() {
       .insert()
       .into(UserEntity)
       .values({
-        id: BASE_NGN_USER_ID,
+        id: getBaseUserId("NGN"),
         role: UserRole.SYSTEM,
         email: "base_ngn@internal.eatmeal",
         firstName: "Base",
@@ -32,7 +32,7 @@ export async function seedBaseNgn() {
       .createQueryBuilder()
       .insert()
       .into(AccountBalanceEntity)
-      .values({ userId: BASE_NGN_USER_ID, currency: "NGN", balance: "0" })
+      .values({ userId: getBaseUserId("NGN"), currency: "NGN", balance: "0" })
       .orIgnore()
       .execute();
   });

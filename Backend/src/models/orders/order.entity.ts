@@ -104,8 +104,8 @@ export class OrderEntity extends BaseEntity {
     });
   }
 
-  /** Orders in `statuses` whose escrow hold (pending_funds) is still pending. */
-  static async getWithPendingHold(
+  /** Orders in `statuses` whose pending fund is still pending. */
+  static async getWithPendingFund(
     statuses: OrderStatus[],
     take: number = 50,
   ): Promise<OrderEntity[]> {

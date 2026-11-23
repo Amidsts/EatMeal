@@ -11,8 +11,6 @@ import {
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
-import { PaymentEntity } from "models/payment/payment.entity";
-import { PaymentStatus } from "models/payment/payment.types";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
 import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryStatus } from "models/delivery/delivery.types";
@@ -30,13 +28,19 @@ import {
   canCancelOrder,
   verifyOrderIsPreparable,
 } from "./util_order";
-import {
-  createOrderHold,
-  getOrderHold,
-  isHoldPosted,
-  refundOrderHold,
-} from "./orderHold";
 import { UserRole } from "controllers/users/types_users";
+import { PendingFundEntity } from "models/pendingFund/pending_fund.entity";
+import {
+  PendingFundReferenceType,
+  PendingFundStatus,
+} from "models/pendingFund/pending_fund.types";
+import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
+import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
+import {
+  getOrderPendingFund,
+  hasLedgerEnteries,
+  refundOrderPendingFund,
+} from "./orderPendingFund";
 
 const logger = createLogger(ModuleType.Controller, "ORDERS");
 
@@ -69,62 +73,72 @@ export async function createOrder({
     throw new RouteError(errors.NOT_A_CUSTOMER(user.fullName), 400);
   }
 
-  const items = await getCheckoutItems(customerId, cartId, cookId);
-  await checkStockAvailability(items);
+  const { acquiredRedlock, lockExists } = await acquireRedlock(
+    `cart:update:${customerId}`,
+  );
+  if (lockExists) {
+    throw new RouteError(errors.ORDER_CREATE_IN_PROGRESS, 409);
+  }
 
-  const {
-    deliveryOption: delivery_option,
-    deliveryAddress: delivery_address,
-    deliveryFee,
-    subTotal,
-    serviceFee,
-    total,
-  } = await prepareOrderDetails({
-    customerId,
-    cartItems: items,
-    deliveryOption,
-    deliveryAddress,
-  });
+  try {
+    const items = await getCheckoutItems(customerId, cartId, cookId);
+    await checkStockAvailability(items);
 
-  return AppDataSource.transaction(async (manager) => {
-    await reserveInventory(manager, items);
-
-    let order: OrderEntity = await manager.getRepository(OrderEntity).save({
-      customerId,
-      cookId,
-      status: OrderStatus.PENDING,
+    const {
       deliveryOption: delivery_option,
-      deliveryFee,
-      serviceFee,
       deliveryAddress: delivery_address,
+      deliveryFee,
       subTotal,
+      serviceFee,
       total,
-      deadline: moment().add(15, "minutes").toDate(),
+    } = await prepareOrderDetails({
+      customerId,
+      cartItems: items,
+      deliveryOption,
+      deliveryAddress,
     });
 
-    await manager.getRepository(OrderItemEntity).save(
-      items.map((item) => ({
-        orderId: order.id,
-        mealId: item.mealId,
-        productName: item.meal.mealName,
-        unitPrice: item.meal.price,
-        quantity: item.quantity,
-        subTotal: multiplyMoney(item.meal.price, item.quantity),
-      })),
-    );
+    return AppDataSource.transaction(async (manager) => {
+      await reserveInventory(manager, items);
 
-    await manager
-      .getRepository(CartItemEntity)
-      .delete(items.map((item) => item.id));
+      let order: OrderEntity = await manager.getRepository(OrderEntity).save({
+        customerId,
+        cookId,
+        deliveryOption: delivery_option,
+        deliveryFee,
+        serviceFee,
+        deliveryAddress: delivery_address,
+        subTotal,
+        total,
+        deadline: moment().add(15, "minutes").toDate(),
+      });
 
-    logger.info("order created", { customerId, orderId: order.id });
-    order = (await manager.getRepository(OrderEntity).findOne({
-      where: { id: order.id },
-      relations: { items: true },
-    }))!;
+      await manager.getRepository(OrderItemEntity).save(
+        items.map((item) => ({
+          orderId: order.id,
+          mealId: item.mealId,
+          productName: item.meal.mealName,
+          unitPrice: item.meal.price,
+          quantity: item.quantity,
+          subTotal: multiplyMoney(item.meal.price, item.quantity),
+        })),
+      );
 
-    return order;
-  });
+      await manager
+        .getRepository(CartItemEntity)
+        .delete(items.map((item) => item.id));
+
+      logger.info("order created", { customerId, orderId: order.id });
+      order = (await manager.getRepository(OrderEntity).findOne({
+        where: { id: order.id },
+        relations: { items: true },
+      }))!;
+
+      return order;
+    });
+  } finally {
+    await releaseRedlock(acquiredRedlock);
+  }
 }
 
 export async function getOrders(
@@ -159,14 +173,6 @@ export async function getOrder(
   return order;
 }
 
-
-/**
- * Pays an order from the customer's balance:
- * claim PENDING -> PAYING, post the escrow hold (Dr customer · Cr base_ngn),
- * then mark PAID and create the delivery. Entries and status updates are
- * sequential; PAYING keeps the expiry job away while the hold is in flight
- * and the sweeper finishes or releases rows a crash leaves behind.
- */
 export async function payOrder(
   customerId: string,
   orderId: string,
@@ -199,111 +205,82 @@ export async function payOrder(
 }
 
 async function settlePayment(order: OrderEntity): Promise<void> {
-  const payment = await getOrCreatePendingPayment(order);
-
   try {
-    await createOrderHold(order);
-    await finishOrderPayment(order, payment);
-    logger.info("order paid", { orderId: order.id, paymentId: payment.id });
+    const [cookLocation, customerLocation] = await Promise.all([
+      UserLocationEntity.getLocationByUserId(order.cookId),
+      UserLocationEntity.getLocationByUserId(order.customerId),
+    ]);
+
+    await AppDataSource.transaction(async (manager) => {
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(PendingFundEntity)
+        .values({
+          amount: order.total,
+          currency: order.currency,
+          referenceType: PendingFundReferenceType.ORDER,
+          referenceId: order.id,
+        })
+        .orIgnore()
+        .execute();
+
+      const pendingFund = await manager.findOneByOrFail(PendingFundEntity, {
+        referenceType: PendingFundReferenceType.ORDER,
+        referenceId: order.id,
+      });
+
+      const ledgerEntriesExists = await hasLedgerEnteries(order, pendingFund);
+      if (!ledgerEntriesExists) {
+        await LedgerEntriesEntity.writeDoubleLedgerEntries(
+          {
+            referenceType: ReferenceType.PENDING_FUND,
+            referenceId: pendingFund.id,
+            senderId: order.customerId,
+            recipientId: getBaseUserId(order.currency),
+            currency: order.currency,
+            amount: order.total,
+          },
+          manager,
+        );
+      }
+
+      const orderPaid = await manager
+        .getRepository(OrderEntity)
+        .update(
+          { id: order.id, status: OrderStatus.PAYING },
+          { status: OrderStatus.PAID },
+        );
+      if (orderPaid.affected !== 1)
+        throw new RouteError(errors.ORDER_NOT_AWAITING_PAYMENT, 400);
+
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(DeliveryEntity)
+        .values({
+          orderId: order.id,
+          cookId: order.cookId,
+          customerId: order.customerId,
+          status: DeliveryStatus.PENDING_DISPATCH,
+          pickupLat: cookLocation?.latitude ?? null,
+          pickupLng: cookLocation?.longitude ?? null,
+          dropoffLat: customerLocation?.latitude ?? null,
+          dropoffLng: customerLocation?.longitude ?? null,
+          deliveryFee: order.deliveryFee,
+        })
+        .orIgnore()
+        .execute();
+    });
+    logger.info("order paid", { orderId: order.id });
   } catch (error: any) {
     logger.error("order payment failed", {
       orderId: order.id,
-      paymentId: payment.id,
       error: error.message,
     });
 
-    const hold = await getOrderHold(order.id);
-    if (hold && (await isHoldPosted(order, hold))) {
-      // customer already debited: stay PAYING, the sweeper finishes it
-      logger.error("order hold posted but payment not finished", {
-        orderId: order.id,
-        paymentId: payment.id,
-      });
-      return;
-    }
-
-    await releaseOrderPayment(order.id, payment.id, error?.message);
     throw error;
   }
-}
-
-export async function getOrCreatePendingPayment(
-  order: OrderEntity,
-): Promise<PaymentEntity> {
-  const existing = await PaymentEntity.getPayment({
-    orderId: order.id,
-    status: PaymentStatus.PENDING,
-  });
-  if (existing) return existing;
-
-  return PaymentEntity.createPayment({
-    orderId: order.id,
-    walletId: null,
-    amount: order.total,
-    currency: order.currency,
-    status: PaymentStatus.PENDING,
-    journalId: null,
-  });
-}
-
-/** Post-hold status writes: payment SETTLED, order PAID, delivery created. */
-export async function finishOrderPayment(
-  order: OrderEntity,
-  payment: PaymentEntity,
-): Promise<void> {
-  const [cookLocation, customerLocation] = await Promise.all([
-    UserLocationEntity.getLocationByUserId(order.cookId),
-    UserLocationEntity.getLocationByUserId(order.customerId),
-  ]);
-
-  await AppDataSource.transaction(async (manager) => {
-    const orderPaid = await manager
-      .getRepository(OrderEntity)
-      .update(
-        { id: order.id, status: OrderStatus.PAYING },
-        { status: OrderStatus.PAID },
-      );
-    if (orderPaid.affected !== 1)
-      throw new RouteError(errors.ORDER_NOT_AWAITING_PAYMENT, 400);
-
-    await manager
-      .getRepository(PaymentEntity)
-      .update({ id: payment.id }, { status: PaymentStatus.SETTLED });
-
-    await manager
-      .createQueryBuilder()
-      .insert()
-      .into(DeliveryEntity)
-      .values({
-        orderId: order.id,
-        cookId: order.cookId,
-        customerId: order.customerId,
-        status: DeliveryStatus.PENDING_DISPATCH,
-        pickupLat: cookLocation?.latitude ?? null,
-        pickupLng: cookLocation?.longitude ?? null,
-        dropoffLat: customerLocation?.latitude ?? null,
-        dropoffLng: customerLocation?.longitude ?? null,
-        deliveryFee: order.deliveryFee,
-      })
-      .orIgnore()
-      .execute();
-  });
-}
-
-/** No money moved: payment FAILED, order back to PENDING for retry/expiry. */
-export async function releaseOrderPayment(
-  orderId: string,
-  paymentId: string,
-  errorMessage?: string,
-): Promise<void> {
-  await PaymentEntity.updatePayment(
-    { id: paymentId, status: PaymentStatus.PENDING },
-    { status: PaymentStatus.FAILED, errorMessage },
-  );
-  await OrderEntity.update(
-    { id: orderId, status: OrderStatus.PAYING },
-    { status: OrderStatus.PENDING },
-  );
 }
 
 export async function markOrderPreparing(
@@ -324,11 +301,9 @@ export async function markOrderPreparing(
   return order;
 }
 
-
 /**
- * Cook cancels a paid order. Status changes commit first (so a rider can't
- * pick it up mid-refund), then the refund is posted (Dr base_ngn · Cr
- * customer). A crash in between leaves CANCELLED + pending hold for the sweeper.
+ * Cook cancels a paid order, so a rider can't
+ * pick it up mid-refund
  */
 export async function cancelOrder(
   cookId: string,
@@ -353,20 +328,13 @@ export async function cancelOrder(
     const cancancel = canCancelOrder(order, delivery, cookId);
     if (!cancancel) {
       // already CANCELLED: make sure the refund went through
-      await refundOrderHold(order!);
+      await refundOrderPendingFund(order!);
       return order!;
     }
 
-    const payment = await PaymentEntity.getPayment({
-      orderId,
-      status: PaymentStatus.SETTLED,
-    });
-    if (!payment) {
-      throw new RouteError(errors.ORDER_MISSING_SETTLED_PAYMENT(orderId));
-    }
-    const hold = await getOrderHold(orderId);
-    if (!hold) {
-      throw new InternalError(errors.ORDER_HOLD_MISSING(orderId));
+    const pendingFund = await getOrderPendingFund(orderId);
+    if (!pendingFund || pendingFund.status !== PendingFundStatus.PENDING) {
+      throw new InternalError(errors.ORDER_PENDING_FUND_MISSING(orderId));
     }
 
     const cancelled = await AppDataSource.transaction(async (manager) => {
@@ -390,13 +358,6 @@ export async function cancelOrder(
         throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("cancel"), 400);
       }
 
-      await manager
-        .getRepository(PaymentEntity)
-        .update(
-          { id: payment.id, status: PaymentStatus.SETTLED },
-          { status: PaymentStatus.REFUNDED },
-        );
-
       await releaseInventory(
         order!.items.map((item) => ({
           mealId: item.mealId,
@@ -409,7 +370,7 @@ export async function cancelOrder(
 
     if (cancelled) {
       try {
-        await refundOrderHold(order!);
+        await refundOrderPendingFund(order!);
       } catch (error: any) {
         logger.error("critical: order cancelled but refund not posted", {
           orderId,
@@ -419,7 +380,6 @@ export async function cancelOrder(
       }
       logger.info("order cancelled and refunded", {
         orderId,
-        paymentId: payment.id,
       });
     }
 

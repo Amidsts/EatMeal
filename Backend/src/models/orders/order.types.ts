@@ -1,6 +1,6 @@
 export enum OrderStatus {
   PENDING = "PENDING", // default status when the order is created, before a payment attempt is made
-  PAYING = "PAYING", // claimed by payOrder; customer hold being posted. Expiry skips it.
+  PAYING = "PAYING", // claimed by payOrder; customer pending fund being posted. Expiry skips it.
   PAID = "PAID", // payment confirmed, set by the payment webhook handler
   PREPARING = "PREPARING", // the cook is preparing the order/meal
   AWAITING_PICKUP = "AWAITING_PICKUP", // order is marked ready

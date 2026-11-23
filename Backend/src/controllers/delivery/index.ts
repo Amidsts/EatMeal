@@ -12,9 +12,9 @@ import { OutboxEntity } from "models/outbox/outbox.entity";
 import { WalletType } from "models/wallet/wallet.types";
 import { OutboxEventType } from "models/outbox/outbox.types";
 import {
-  getOrderHold,
-  resolveOrderHoldToPayees,
-} from "controllers/orders/orderHold";
+  getOrderPendingFund,
+  resolveOrderPendingFundToPayees,
+} from "controllers/orders/orderPendingFund";
 import { enqueueDispatchOffer } from "workers/queues";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
@@ -28,7 +28,7 @@ import {
   validateDeliveryExists,
   validateDeliveryIsOffering,
   validateDeliveryTransition,
-  validateEscrowHold,
+  validateOrderPendingFund,
   validateOfferBelongsToRider,
   validateOfferCanBeAccepted,
   validateOrderExists,
@@ -363,11 +363,11 @@ export async function completeDelivery({
   });
   validateOrderExists(order);
 
-  const pendingFund = await getOrderHold(order!.id);
-  validateEscrowHold(pendingFund, order!, deliveryId);
+  const pendingFund = await getOrderPendingFund(order!.id);
+  validateOrderPendingFund(pendingFund, order!, deliveryId);
 
   // Status first, then payouts: a crash in between leaves DELIVERED + a
-  // pending hold, which the order payment sweeper settles.
+  // pending fund, which the order payment sweeper settles.
   const outboxEvent = await AppDataSource.transaction(async (manager) => {
     const updatedDelivery = await manager
       .getRepository(DeliveryEntity)
@@ -404,7 +404,7 @@ export async function completeDelivery({
   try {
     // Dr base_ngn · Cr cook (subTotal), Dr base_ngn · Cr rider (deliveryFee);
     // service fee stays in base_ngn
-    await resolveOrderHoldToPayees(order!, riderId);
+    await resolveOrderPendingFundToPayees(order!, riderId);
   } catch (error: any) {
     logger.error("critical: delivery completed but payouts not posted", {
       deliveryId,

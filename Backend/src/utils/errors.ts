@@ -19,6 +19,7 @@ export const errors = {
   ORDER_ALREADY_IN_PROGRESS:
     "This order has already been picked-up/offered and cannot be cancelled",
   ORDER_CANCEL_IN_PROGRESS: "This order is already being cancelled",
+  ORDER_CREATE_IN_PROGRESS: "Your order is already being placed",
   DELIVERY_NOT_FOUND: "Delivery not found",
   DELIVERY_ILLEGAL_TRANSITION: (status: string) =>
     `This action is not allowed while the delivery is ${status}`,
@@ -40,8 +41,6 @@ export const errors = {
   UNABLE_TO_ACCEPT_OFFER: "unable to accept delivery offer",
   UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason: string) =>
     `delivery ${reason} not allowed`,
-  ORDER_MISSING_SETTLED_PAYMENT: (orderId: string) =>
-    `order ${orderId} is PAID/PREPARING but has no SETTLED payment`,
   WITHDRAWAL_BELOW_MINIMUM: (min: number) =>
     `Withdrawal amount must be at least ${min}`,
   WITHDRAWAL_IN_PROGRESS: "A withdrawal is already in progress",
@@ -57,6 +56,10 @@ export const errors = {
   NUBAN_NOT_FOUND: "Please claim your NUBAN before funding your wallet",
   NUBAN_CLAIM_IN_PROGRESS: "Your NUBAN is already being created",
   ORDER_PAYMENT_IN_PROGRESS: "This order is already being paid",
-  ORDER_HOLD_MISSING: (orderId: string) =>
-    `order ${orderId} has no pending escrow hold`,
+  ORDER_PENDING_FUND_MISSING: (orderId: string) =>
+    `order ${orderId} has no pending fund`,
+  FEATURE_FLAG_NOT_ALLOWED: "admin not allowed to manage feature flags",
+  FEATURE_FLAG_NOT_FOUND: (key: string) => `Feature flag "${key}" not found`,
+  FEATURE_FLAG_PROTECTED: (key: string) =>
+    `Feature flag "${key}" cannot be deleted`,
 };

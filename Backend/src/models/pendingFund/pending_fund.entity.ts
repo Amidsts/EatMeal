@@ -13,9 +13,7 @@ import {
   PendingFundStatus,
 } from "./pending_fund.types";
 
-// Money held inside the platform that isn't (yet) in a real balance: an order
-// hold (escrow) or an unmatched wallet funding parked for ops.
-// reference_id is polymorphic (order or wallet_funding) so it has no FK.
+// Money held inside the platform that isn't (yet) in a real balance
 @Index(["referenceType", "referenceId"], { unique: true })
 @Index(["referenceType", "status", "createdAt"], {
   where: `"status" = 'pending'`,
@@ -45,8 +43,8 @@ export class PendingFundEntity extends BaseEntity {
   @Column({ name: "reference_id", type: "uuid" })
   referenceId: string;
 
-  @Column({ name: "metadata", type: "jsonb", default: {} })
-  metadata: Record<string, unknown>;
+  @Column({ name: "metadata", type: "jsonb" })
+  metadata: {};
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -60,7 +58,6 @@ export class PendingFundEntity extends BaseEntity {
     return this.getRepository().findOne({ where: criteria });
   }
 
-  /** Idempotent on (reference_type, reference_id): returns the existing row on replay. */
   static async insertData(
     data: Partial<PendingFundEntity>,
   ): Promise<PendingFundEntity> {
@@ -80,7 +77,6 @@ export class PendingFundEntity extends BaseEntity {
     }))!;
   }
 
-  /** Conditional transition; returns false if the row was not in `from`. */
   static async transition(
     id: string,
     from: PendingFundStatus,

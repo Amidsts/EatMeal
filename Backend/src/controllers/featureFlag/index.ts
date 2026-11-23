@@ -3,6 +3,7 @@ import { FeatureFlagEntity } from "models/featureFlag/feature_flag.entity";
 import { FeatureFlagKeyType } from "models/featureFlag/feature_flag.types";
 import { FlagKeys } from "./flagKeys";
 import createLogger, { ModuleType } from "utils/logger";
+import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Controller, "FEATURE_FLAG");
 
@@ -17,18 +18,11 @@ export async function createFeatureFlag({
   value: any;
   adminId: string;
 }): Promise<FeatureFlagEntity> {
-  const whitelistedAdmins = await getArrayFlag<string>(
-    FlagKeys.CREATE_FEATURE_FLAG_WHITELISTED_ADMINS,
-    [],
-  );
-  if (!whitelistedAdmins.includes(adminId)) {
-    logger.info("admin not whitelisted to create feature flag", {
-      adminId,
-    });
-    throw new RouteError("admin not allowed to create feature flags", 403);
-  }
+  await assertFeatureFlagAdmin(adminId);
 
-  const existing = await FeatureFlagEntity.getFeatureFlag({ key, keyType });
+  // key is unique across types: look up by key alone, else a same-key
+  // different-type create hits the unique index and 500s
+  const existing = await FeatureFlagEntity.getFeatureFlag({ key });
   if (existing) {
     logger.info("flag already exists", { existing });
     return existing;
@@ -48,20 +42,51 @@ export async function createFeatureFlag({
 export async function updateFeatureFlag({
   key,
   value,
+  adminId,
 }: {
   key: string;
   value: any;
+  adminId: string;
 }): Promise<FeatureFlagEntity> {
+  await assertFeatureFlagAdmin(adminId);
+
   const existing = await FeatureFlagEntity.getFeatureFlag({ key });
   if (!existing) {
-    throw new RouteError(`Feature flag "${key}" not found`, 404);
+    throw new RouteError(errors.FEATURE_FLAG_NOT_FOUND(key), 404);
   }
 
   const data = resolveValue(existing.keyType, value);
   const updated = await FeatureFlagEntity.updateFeatureFlag({ key }, data);
 
-  logger.info("feature flag updated", { key });
+  logger.info("feature flag updated", { key, adminId });
   return updated as FeatureFlagEntity;
+}
+
+export async function getFeatureFlagByKey({
+  key,
+  adminId,
+}: {
+  key: string;
+  adminId: string;
+}): Promise<FeatureFlagEntity> {
+  await assertFeatureFlagAdmin(adminId);
+
+  const flag = await FeatureFlagEntity.getFeatureFlag({ key });
+  if (!flag) {
+    throw new RouteError(errors.FEATURE_FLAG_NOT_FOUND(key), 404);
+  }
+  return flag;
+}
+
+async function assertFeatureFlagAdmin(adminId: string): Promise<void> {
+  const whitelistedAdmins = await getArrayFlag<string>(
+    FlagKeys.CREATE_FEATURE_FLAG_WHITELISTED_ADMINS,
+    [],
+  );
+  if (!whitelistedAdmins.includes(adminId)) {
+    logger.info("admin not whitelisted for feature flags", { adminId });
+    throw new RouteError(errors.FEATURE_FLAG_NOT_ALLOWED, 403);
+  }
 }
 
 export async function getBooleanFlag(

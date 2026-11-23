@@ -1,15 +1,16 @@
 export enum PendingFundStatus {
-  PENDING = "pending",
-  RESOLVED = "resolved",
-  VOIDED = "voided",
+  PENDING = "PENDING",
+  RESOLVED = "RESOLVED",
+  VOIDED = "VOIDED",
+  REVERSED = "REVERSED"
 }
 
 export enum PendingFundReferenceType {
-  ORDER = "order",
-  WALLET_FUNDING = "wallet_funding",
+  ORDER = "ORDER",
+  WALLET_FUNDING = "WALLET_FUNDING",
 }
 
 export enum PendingFundParkReason {
-  NO_MATCH = "no_match",
-  MAX_BALANCE = "max_balance",
+  NO_MATCH = "NO_MATCH",
+  MAX_BALANCE = "MAX_BALANCE",
 }

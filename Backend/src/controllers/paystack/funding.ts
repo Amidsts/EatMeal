@@ -7,7 +7,7 @@ import {
   WalletFundingStatus,
 } from "models/walletFunding/wallet_funding.types";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
-import { BASE_NGN_USER_ID, ReferenceType } from "models/ledgerEntries/type";
+import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
 import { PendingFundParkReason } from "models/pendingFund/pending_fund.types";
 import { ActivityEntity } from "models/activity/activity.entity";
 import { parkWalletFunding } from "controllers/walletFunding";
@@ -300,7 +300,7 @@ export async function creditWalletFunding({
     await LedgerEntriesEntity.writeDoubleLedgerEntries({
       referenceType: ReferenceType.WALLET_FUNDING,
       referenceId: walletFunding.id,
-      senderId: BASE_NGN_USER_ID,
+      senderId: getBaseUserId(currency),
       recipientId: userId,
       currency,
       amount,
@@ -373,10 +373,12 @@ export async function recordFundingActivity(
   status: WalletFundingStatus,
   metadata: Record<string, unknown> = {},
 ): Promise<void> {
-  await ActivityEntity.recordActivity({
+  ActivityEntity.recordActivity({
     referenceType: ReferenceType.WALLET_FUNDING,
     referenceId: walletFundingId,
     status,
     metadata,
+  }).catch((e) => {
+    logger.error(e.message);
   });
 }

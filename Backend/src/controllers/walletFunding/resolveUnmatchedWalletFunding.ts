@@ -3,7 +3,7 @@ import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { WalletFundingEntity } from "models/walletFunding/wallet_funding.entity";
 import { WalletFundingStatus } from "models/walletFunding/wallet_funding.types";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
-import { BASE_NGN_USER_ID, ReferenceType } from "models/ledgerEntries/type";
+import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
 import { DisbursementEntity } from "models/disbursement/disbursement.entity";
 import { DisbursementStatus } from "models/disbursement/disbursement.types";
 import { ActivityEntity } from "models/activity/activity.entity";
@@ -72,11 +72,13 @@ export async function resolveUnmatchedWalletFunding({
     }
 
     await resolveParkedPendingFund(walletFundingId);
-    await ActivityEntity.recordActivity({
+    ActivityEntity.recordActivity({
       referenceType: ReferenceType.WALLET_FUNDING,
       referenceId: walletFundingId,
       status: "OPS_RESOLVED",
       metadata: { adminId, userId },
+    }).catch((e) => {
+      logger.error(e.message);
     });
   });
 }
@@ -104,7 +106,7 @@ export async function refundUnmatchedWalletFunding({
       ({ disbursement: refund } = await DisbursementEntity.insertData({
         reference: `wallet_funding_refund_${walletFundingId}`,
         // the unmatched sender has no users row; base_ngn owns the refund
-        userId: BASE_NGN_USER_ID,
+        userId: getBaseUserId(walletFunding.currency),
         amount: walletFunding.amount,
         currency: walletFunding.currency,
         recipientCode,
@@ -124,11 +126,13 @@ export async function refundUnmatchedWalletFunding({
       }
 
       await resolveParkedPendingFund(walletFundingId);
-      await ActivityEntity.recordActivity({
+      ActivityEntity.recordActivity({
         referenceType: ReferenceType.WALLET_FUNDING,
         referenceId: walletFundingId,
         status: WalletFundingStatus.REFUNDED,
         metadata: { adminId, disbursementId: refund.id },
+      }).catch((e) => {
+        logger.error(e.message);
       });
     },
   );

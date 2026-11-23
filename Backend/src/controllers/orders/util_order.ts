@@ -12,8 +12,6 @@ import {
   CANCELLABLE_ORDER_STATUSES,
   OrderStatus,
 } from "models/orders/order.types";
-import { PaymentEntity } from "models/payment/payment.entity";
-import { PaymentStatus } from "models/payment/payment.types";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { getUser } from "controllers/auth/util_auth";
 import { UserRole } from "controllers/users/types_users";
@@ -227,22 +225,13 @@ export async function validateOrderPayment(
     throw new RouteError(errors.INVALID_ORDER_AMOUNT, 400);
   }
 
-  const payments = await PaymentEntity.getPayments({ orderId });
-  if (payments.length) {
-    const settledPayment = payments.find(
-      (payment) => payment.status === PaymentStatus.SETTLED,
-    );
-    if (settledPayment) return null;
-  }
-
-  // early, friendly check only; the ledger re-checks under a row lock
-  const accountBalance = await AccountBalanceEntity.findOneBy({
+  const userAccountBalance = await AccountBalanceEntity.findOneBy({
     userId: customerId,
     currency: order.currency,
   });
   if (
-    !accountBalance ||
-    compareMoney(accountBalance.balance, order.total) < 0
+    !userAccountBalance ||
+    compareMoney(userAccountBalance.balance, order.total) < 0
   ) {
     throw new RouteError(errors.INSUFFICIENT_WALLET_BALANCE, 400);
   }

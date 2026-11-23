@@ -84,7 +84,7 @@ export function validateOrderExists(
   if (!order) throw new RouteError(errors.ORDER_NOT_FOUND);
 }
 
-export function validateEscrowHold(
+export function validateOrderPendingFund(
   pendingFund: PendingFundEntity | null,
   order: OrderEntity,
   deliveryId: string,

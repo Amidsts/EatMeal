@@ -6,7 +6,7 @@ import {
   DisbursementStatus,
 } from "models/disbursement/disbursement.types";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
-import { BASE_NGN_USER_ID, ReferenceType } from "models/ledgerEntries/type";
+import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
 import { ActivityEntity } from "models/activity/activity.entity";
 import { initiatePaystackTransfer } from "controllers/paystack/client";
 import { getNumberFlag } from "controllers/featureFlag";
@@ -85,10 +85,12 @@ export async function requestWithdrawal({
       recipientCode,
       status: DisbursementStatus.PENDING,
     }));
-    await ActivityEntity.recordActivity({
+    ActivityEntity.recordActivity({
       referenceType: ReferenceType.DISBURSEMENT,
       referenceId: disbursement.id,
       status: DisbursementStatus.PENDING,
+    }).catch((e) => {
+      logger.error(e.message);
     });
 
     try {
@@ -96,7 +98,7 @@ export async function requestWithdrawal({
         referenceType: ReferenceType.DISBURSEMENT,
         referenceId: disbursement.id,
         senderId: userId,
-        recipientId: BASE_NGN_USER_ID,
+        recipientId: getBaseUserId(NGN),
         currency: NGN,
         amount: withdrawalAmount,
       });

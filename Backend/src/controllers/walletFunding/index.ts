@@ -88,11 +88,13 @@ export async function resolveParkedPendingFund(
     PendingFundStatus.RESOLVED,
   );
   if (resolved) {
-    await ActivityEntity.recordActivity({
+    ActivityEntity.recordActivity({
       referenceType: ReferenceType.PENDING_FUND,
       referenceId: pendingFund.id,
       status: PendingFundStatus.RESOLVED,
       metadata: { fromStatus: PendingFundStatus.PENDING, walletFundingId },
+    }).catch((e) => {
+      logger.error(e.message);
     });
   }
 }

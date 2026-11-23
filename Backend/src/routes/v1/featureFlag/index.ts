@@ -3,7 +3,13 @@ import { requireAuth, validateJwtToken } from "routes/middlewares";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
-import { createFeatureFlag, updateFeatureFlag } from "controllers/featureFlag";
+import {
+  createFeatureFlag,
+  deleteFeatureFlag,
+  getFeatureFlagByKey,
+  getFeatureFlags,
+  updateFeatureFlag,
+} from "controllers/featureFlag";
 import {
   createFeatureFlagSchema,
   featureFlagKeyParamSchema,
@@ -32,7 +38,39 @@ router.patch(
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { key } = req.params;
     const { value } = req.body;
-    const result = await updateFeatureFlag({ key, value });
+    const { userId: adminId } = req;
+    const result = await updateFeatureFlag({ key, value, adminId });
+    res.json(result);
+  }),
+);
+
+router.get(
+  "/",
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { userId: adminId } = req;
+    const result = await getFeatureFlags(adminId);
+    res.json(result);
+  }),
+);
+
+router.get(
+  "/:key",
+  validateInput(featureFlagKeyParamSchema, "params"),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { key } = req.params;
+    const { userId: adminId } = req;
+    const result = await getFeatureFlagByKey({ key, adminId });
+    res.json(result);
+  }),
+);
+
+router.delete(
+  "/:key",
+  validateInput(featureFlagKeyParamSchema, "params"),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { key } = req.params;
+    const { userId: adminId } = req;
+    const result = await deleteFeatureFlag({ key, adminId });
     res.json(result);
   }),
 );

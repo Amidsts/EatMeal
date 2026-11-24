@@ -114,11 +114,10 @@ export async function applyDisbursementEvent(
 async function undoHold(disbursement: DisbursementEntity): Promise<void> {
   if (disbursement.metadata?.kind === WALLET_FUNDING_REFUND_KIND) return;
 
-  const held = await LedgerEntriesEntity.hasEntry({
+  const held = await LedgerEntriesEntity.hasEntries({
     referenceType: ReferenceType.DISBURSEMENT,
     referenceId: disbursement.id,
     userId: disbursement.userId,
-    direction: "debit",
   });
   if (!held) {
     logger.info("no hold posted for disbursement, nothing to undo", {
@@ -127,11 +126,10 @@ async function undoHold(disbursement: DisbursementEntity): Promise<void> {
     return;
   }
 
-  const undone = await LedgerEntriesEntity.hasEntry({
+  const undone = await LedgerEntriesEntity.hasEntries({
     referenceType: ReferenceType.DISBURSEMENT,
     referenceId: disbursement.id,
     userId: disbursement.userId,
-    direction: "credit",
   });
   if (undone) return;
 

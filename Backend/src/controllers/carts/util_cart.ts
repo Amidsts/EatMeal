@@ -1,5 +1,4 @@
 import { In } from "typeorm";
-import { InternalError, RouteError } from "configs/errors";
 import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { MealEntity } from "models/meal/meal.entity";
@@ -11,41 +10,29 @@ const logger = createLogger(ModuleType.Controller, "CARTS");
 export async function verifyMealIsOrderable(
   items: { mealId: string; quantity: number; meal?: MealEntity }[],
 ): Promise<VerifyOrderableResponse[]> {
+  const results: VerifyOrderableResponse[] = [];
   if (!items.length) {
     return [];
   }
 
   const meals = items.map((item) => item?.meal).filter(Boolean) as MealEntity[];
-  const missingMealIds = [
-    ...new Set(
-      items
-        .filter((item) => !item?.meal)
-        .map((item) => item?.mealId),
-    ),
-  ]
+  const mealIds = [
+    ...new Set(items.filter((item) => !item?.meal).map((item) => item?.mealId)),
+  ];
 
-  if (missingMealIds.length) {
+  if (mealIds.length) {
     const fetchedMeals =
-      (await MealEntity.getMeals(
-        { id: In(missingMealIds) },
-        missingMealIds.length,
-      )) ?? [];
+      (await MealEntity.getMeals({ id: In(mealIds) }, mealIds.length)) ?? [];
 
-    const notFoundMealIds = missingMealIds.filter(
+    const notFoundMealIds = mealIds.filter(
       (mealId) => !fetchedMeals.some((meal) => meal.id === mealId),
     );
     if (notFoundMealIds.length) {
-      logger.info("meal not found", { mealIds: notFoundMealIds });
-      throw new InternalError(
-        `Meal(s) not found: ${notFoundMealIds.join(", ")}`
-      );
+      logger.info("meals not found", { mealIds: notFoundMealIds });
     }
 
     meals.push(...fetchedMeals);
   }
-
-  const errors: string[] = [];
-  const results: VerifyOrderableResponse[] = [];
 
   // TODO:verify the meal cook's next availability
 
@@ -54,9 +41,8 @@ export async function verifyMealIsOrderable(
       (item) => item.mealId === meal.id,
     )!.quantity;
     if (!positiveValue(requestedQuantity)) {
-      errors.push(
-        `Invalid quantity for ${meal.mealName}: ${requestedQuantity}`,
-      );
+      logger.info("Invalid cart item quantity: ", { requestedQuantity });
+
       continue;
     }
 
@@ -67,7 +53,7 @@ export async function verifyMealIsOrderable(
         status: OrderabilityStatus.REJECTED,
         reason: `${meal.mealName} is out of stock`,
         requestedQuantity,
-        acceptedQuantity: 0,
+        availableQuantity: 0,
       });
       continue;
     }
@@ -83,7 +69,7 @@ export async function verifyMealIsOrderable(
         status: OrderabilityStatus.PARTIAL,
         reason: `Only ${meal.remainingOrders} of ${meal.mealName} left`,
         requestedQuantity,
-        acceptedQuantity: meal.remainingOrders,
+        availableQuantity: meal.remainingOrders,
       });
       continue;
     }
@@ -92,15 +78,45 @@ export async function verifyMealIsOrderable(
       meal,
       status: OrderabilityStatus.ACCEPTED,
       requestedQuantity,
-      acceptedQuantity: requestedQuantity,
+      availableQuantity: requestedQuantity,
     });
   }
 
-  if (errors.length) {
-    throw new RouteError(errors.join("\n"), 400);
+  return results;
+}
+
+export async function prepareCartItems(
+  items: { mealId: string; quantity: number }[],
+): Promise<{ mealId: string; quantity: number; meal: MealEntity }[]> {
+  const quantityByMealId = new Map<string, number>();
+  for (const { mealId, quantity } of items) {
+    if (quantity < 0) {
+      logger.info("invalid cart item quantity", { mealId, quantity });
+      continue;
+    }
+    quantityByMealId.set(mealId, quantity);
   }
 
-  return results;
+  const mealIds = [...quantityByMealId.keys()];
+  if (!mealIds.length) {
+    return [];
+  }
+
+  const meals =
+    (await MealEntity.getMeals({ id: In(mealIds) }, mealIds.length)) ?? [];
+
+  const notFoundMealIds = mealIds.filter(
+    (mealId) => !meals.some((meal) => meal.id === mealId),
+  );
+  if (notFoundMealIds.length) {
+    logger.info("meal not found", { mealIds: notFoundMealIds });
+  }
+
+  return meals.map((meal) => ({
+    mealId: meal.id,
+    quantity: quantityByMealId.get(meal.id)!,
+    meal,
+  }));
 }
 
 export async function getCustomerCartItems(

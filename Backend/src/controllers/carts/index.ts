@@ -1,12 +1,13 @@
+import { In } from "typeorm";
 import { RouteError } from "configs/errors";
 import { MealEntity } from "models/meal/meal.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
-import { CartItem, OrderabilityStatus } from "./carts_types";
+import { CartItem } from "./carts_types";
 import { getUser } from "controllers/auth/util_auth";
 import {
+  prepareCartItems,
   getCustomerCartItem,
   getCustomerCartItems,
-  verifyMealIsOrderable,
 } from "./util_cart";
 import createLogger, { ModuleType } from "utils/logger";
 import { addMoney, multiplyMoney } from "utils/money";
@@ -32,106 +33,102 @@ export async function updateCartItems({
     throw new RouteError(errors.NOT_A_CUSTOMER(user.fullName), 400);
   }
 
-  const results = await verifyMealIsOrderable(items);
+  const CART_UPDATE_LOCK_TTL_MS = 60_000;
 
-  //serialise cart updates per customer so concurrent requests don't race on create
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `cart:update:${customerId}`,
+    CART_UPDATE_LOCK_TTL_MS,
   );
   if (lockExists) {
     throw new RouteError(errors.CART_UPDATE_IN_PROGRESS, 409);
   }
 
   try {
-    const { cart, cartItems } = await getCustomerCartItems(customerId);
+    const cartItems = await prepareCartItems(items);
+    const { cart, cartItems: existingCartItems } =
+      await getCustomerCartItems(customerId);
     const reasons: string[] = [];
 
-    await Promise.all(
-      results.map(
-        async ({
-          meal,
-          status,
-          requestedQuantity,
-          acceptedQuantity,
-          reason,
-        }) => {
-          if (meal.cookId === customerId) {
-            logger.info("customer cannot add own meal to cart", {
-              customerId,
-              mealId: meal.id,
-            });
-            reasons.push(errors.CANNOT_ORDER_OWN_MEAL(meal.mealName));
-            return;
-          }
+    const mealIds = new Set(cartItems.map((item) => item.mealId));
 
-          if (status === OrderabilityStatus.REJECTED) {
-            logger.info("Skipping unorderable meal", {
-              customerId,
-              mealId: meal.id,
-              reason,
-            });
-            reasons.push(reason!);
-            return;
-          }
+    // report each requested meal that prepareCartItems dropped (meal not found or
+    // negative quantity); Set dedupes so a repeated mealId is reported once
+    for (const mealId of new Set(items.map((item) => item.mealId))) {
+      if (!mealIds.has(mealId)) {
+        reasons.push(errors.CANNOT_ADD_MEAL_TO_CART(mealId));
+      }
+    }
 
-          if (requestedQuantity > acceptedQuantity) {
-            reasons.push(reason!);
-          }
-          const quantity = acceptedQuantity;
-          const cartItem = cartItems.find((ci) => ci.mealId === meal.id);
-          try {
-            if (!cartItem) {
-              if (quantity === 0) {
-                logger.info("Meal not in cart", {
-                  customerId,
-                  mealId: meal.id,
-                  quantity,
-                  availableQuantity: meal.remainingOrders,
-                });
-                return;
-              }
-
-              const newCartItem = await CartItemEntity.upsertCartItem({
-                cartId: cart.id,
-                mealId: meal.id,
-                cookId: meal.cookId,
-                quantity,
-              });
-
-              logger.info(`Added meal to cart`, {
-                mealId: meal.id,
-                quantity,
-                cartItemId: newCartItem?.id,
-              });
-              return;
-            }
-
-            if (quantity === 0) {
-              await CartItemEntity.deleteCartItem({ id: cartItem.id });
-              logger.info(`Removed meal from cart`, { mealId: meal.id });
-              return;
-            }
-
-            await CartItemEntity.updateCartItem(
-              { id: cartItem.id },
-              { quantity },
-            );
-            logger.info(`Updated quantity for meal in cart`, {
-              mealId: meal.id,
-              quantity,
-            });
-            return;
-          } catch (error) {
-            const errorMessage =
-              error instanceof Error ? error.message : String(error);
-            logger.error(
-              `error updating cart item mealId:${meal.id}, errorMessage:${errorMessage}`,
-              error,
-            );
-          }
-        },
-      ),
+    const existingCartItemByMealId = new Map(
+      existingCartItems.map((cartItem) => [cartItem.mealId, cartItem]),
     );
+
+    const newCartItems: {
+      cartId: string;
+      mealId: string;
+      cookId: string;
+      quantity: number;
+    }[] = [];
+    const updatedCartItems: { id: string; quantity: number }[] = [];
+    const removedCartItemIds: string[] = [];
+
+    for (const { meal, quantity } of cartItems) {
+      if (meal.cookId === customerId) {
+        logger.info("customer cannot add own meal to cart", {
+          customerId,
+          mealId: meal.id,
+        });
+        reasons.push(errors.CANNOT_ORDER_OWN_MEAL(meal.mealName));
+        continue;
+      }
+
+      const cartItem = existingCartItemByMealId.get(meal.id);
+      if (!cartItem) {
+        if (quantity > 0) {
+          newCartItems.push({
+            cartId: cart.id,
+            mealId: meal.id,
+            cookId: meal.cookId,
+            quantity,
+          });
+        }
+        continue;
+      }
+
+      if (quantity === 0) {
+        removedCartItemIds.push(cartItem.id);
+        continue;
+      }
+      updatedCartItems.push({ id: cartItem.id, quantity });
+    }
+
+    // allSettled (not all) so every write has finished before `finally`
+    // releases the lock, even when one of them fails
+    const settled = await Promise.allSettled([
+      CartItemEntity.insertCartItems(newCartItems),
+      CartItemEntity.updateCartItemQuantities(updatedCartItems),
+      removedCartItemIds.length &&
+        CartItemEntity.deleteCartItem({ id: In(removedCartItemIds) }),
+    ]);
+    const failed = settled.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (failed) {
+      logger.error("cart update partially failed", {
+        customerId,
+        cartId: cart.id,
+        error: failed.reason,
+      });
+      throw failed.reason;
+    }
+
+    logger.info("cart updated", {
+      customerId,
+      cartId: cart.id,
+      added: newCartItems.length,
+      updated: updatedCartItems.length,
+      removed: removedCartItemIds.length,
+    });
 
     return reasons;
   } finally {

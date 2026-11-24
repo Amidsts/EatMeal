@@ -9,6 +9,7 @@ import {
   JoinColumn,
   Index,
   FindOptionsWhere,
+  EntityManager,
 } from "typeorm";
 import { CartEntity } from "models/cart/cart.entity";
 import { MealEntity } from "models/meal/meal.entity";
@@ -33,10 +34,10 @@ export class CartItemEntity extends BaseEntity {
   @Column({ name: "quantity", type: "int" })
   quantity: number;
 
-  @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
+  @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt: Date;
 
-  @UpdateDateColumn({ name: "updated_at", type: "timestamp with time zone" })
+  @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt: Date;
 
   @ManyToOne(() => CartEntity, (cart) => cart.items, { onDelete: "CASCADE" })
@@ -78,8 +79,57 @@ export class CartItemEntity extends BaseEntity {
     return this.findOne({ where: criteria });
   }
 
-  static async deleteCartItem(criteria: FindOptionsWhere<CartItemEntity>): Promise<void> {
-    await this.getRepository().delete(criteria);
+  static async insertCartItems(
+    data: {
+      cartId: string;
+      mealId: string;
+      cookId: string;
+      quantity: number;
+    }[],
+    manager?: EntityManager,
+  ): Promise<void> {
+    if (!data.length) return;
+    const repository = manager
+      ? manager.getRepository(CartItemEntity)
+      : this.getRepository();
+    await repository.insert(data);
+  }
+
+  /** Set a different quantity on each cart item in a single UPDATE. */
+  static async updateCartItemQuantities(
+    data: { id: string; quantity: number }[],
+    manager?: EntityManager,
+  ): Promise<void> {
+    if (!data.length) return;
+    const repository = manager
+      ? manager.getRepository(CartItemEntity)
+      : this.getRepository();
+
+    const params: (string | number)[] = [];
+    const values = data
+      .map(({ id, quantity }, i) => {
+        params.push(id, quantity);
+        return `($${i * 2 + 1}::uuid, $${i * 2 + 2}::int)`;
+      })
+      .join(", ");
+
+    await repository.query(
+      `UPDATE cart_items AS ci
+       SET quantity = v.quantity, updated_at = now()
+       FROM (VALUES ${values}) AS v(id, quantity)
+       WHERE ci.id = v.id`,
+      params,
+    );
+  }
+
+  static async deleteCartItem(
+    criteria: FindOptionsWhere<CartItemEntity>,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const repository = manager
+      ? manager.getRepository(CartItemEntity)
+      : this.getRepository();
+    await repository.delete(criteria);
   }
 
   static async getItemByParams(

@@ -17,5 +17,5 @@ export interface VerifyOrderableResponse {
   status: OrderabilityStatus;
   reason?: string;
   requestedQuantity: number;
-  acceptedQuantity: number;
+  availableQuantity: number;
 }

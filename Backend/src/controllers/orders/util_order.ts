@@ -184,7 +184,7 @@ export async function prepareOrderDetails({
 }
 
 export async function checkStockAvailability(items: CartItemEntity[]) {
-  const results = await verifyMealIsOrderable(items);
+  // const results = await verifyMealIsOrderable(items);
 
   const reasons: string[] = [];
   for (const result of results) {

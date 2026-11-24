@@ -93,19 +93,6 @@ export class LedgerEntriesEntity extends BaseEntity {
     return false;
   }
 
-  /**
-   * Posts one balanced pair: debits `senderId`, credits `recipientId` by
-   * `amount` (positive decimal string). account_balances is updated by the
-   * ledger_entries_update_account_balance DB trigger, never here.
-   *
-   * Idempotent per (reference, recipient credit): if the pair already exists
-   * the existing entries are returned and nothing is inserted. The check runs
-   * after the balance rows are locked, so two concurrent posts of the same
-   * pair are serialised.
-   *
-   * Pass `manager` to post inside the caller's transaction; otherwise the
-   * pair is posted in its own transaction.
-   */
   static async writeDoubleLedgerEntries(
     {
       senderId,

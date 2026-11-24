@@ -4,6 +4,8 @@ class BaseError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "BaseError";
+
+    Error.captureStackTrace(this, this.constructor);
   }
 
   toString() {

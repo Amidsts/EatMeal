@@ -2,83 +2,61 @@ import { RouteError } from "configs/errors";
 import createLogger, { ModuleType } from "utils/logger";
 import { UserEntity } from "models/users/users.entity";
 import { createOtp } from "controllers/otp";
-import { verifyGoogleToken } from "configs/googleAuthLibrary";
-import { AuthEntity, LoginOption } from "models/auth/auth.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { SessionEntity } from "models/session/session.entity";
+import { UserRole } from "controllers/users/types_users";
 import {
   generateAccessToken,
   generateRefreshToken,
   hashToken,
-  prepareLoginToken,
+  revokeAllSessions,
   revokeSession,
   revokeSessionForRefreshToken,
 } from "./util_auth";
 import { errors } from "utils/errors";
-// import { sendOtpEmail } from "configs/mailgun/emailTemplates";
 
 const logger = createLogger(ModuleType.Controller, "AUTH");
 
-export async function emailSignUp(email: string) {
+export async function emailSignUp({
+  firstName,
+  lastName,
+  email,
+  phone,
+}: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+}) {
   logger.info("email signup request", { email });
 
-  let user = await UserEntity.findOneBy({ email });
-  if (!user) {
-    logger.info("creating new user...", { email });
-
-    try {
-      user = await UserEntity.createUser({ email });
-      await AuthEntity.createAuth({
-        userId: user.id,
-      });
-    } catch (error) {
-      logger.error("error creating a user account", error);
-      throw error;
-    }
+  const existing = await UserEntity.findOneBy({ email });
+  if (existing) {
+    logger.info("signup rejected, account exists", { email });
+    throw new RouteError(errors.ACCOUNT_EXISTS, 409);
   }
 
-  const otp = await createOtp(email);
-  // await sendOtpEmail(email, otp.code);
+  await UserEntity.createUser({
+    firstName,
+    lastName,
+    email,
+    phone,
+    role: UserRole.CUSTOMER,
+  });
 
-  logger.info("otp sent to email", { email, otp });
-  return;
+  await createOtp(email);
 }
 
 export async function emailLogin(email: string) {
   logger.info("email login request", { email });
+
   const user = await UserEntity.findOneBy({ email });
-
   if (!user) {
-    const error = new RouteError("Account does not exist");
-    logger.info("Account does not exist", { email, error });
-
-    throw error;
+    logger.info("Account does not exist", { email });
+    throw new RouteError(errors.ACCOUNT_NOT_FOUND, 404);
   }
 
-  const otp = await createOtp(email);
-  // await sendOtpEmail(email, otp.code);
-
-  logger.info("otp sent to email", { email, otp });
-}
-
-export async function googleAuth(googleToken: string) {
-  logger.info("google auth request", { googleToken });
-  const { email } = await verifyGoogleToken(googleToken);
-
-  logger.info("email signup request", { email });
-
-  let user = await UserEntity.findOneBy({ email });
-  if (!user) {
-    logger.info("creating new user...", { email });
-    user = await UserEntity.createUser({ email });
-    await AuthEntity.createAuth({ userId: user.id });
-  }
-
-  if (!user.isComplete) {
-    return { user };
-  }
-
-  return completedUserLoginResponse(user, LoginOption.GOOGLE);
+  await createOtp(email);
 }
 
 export async function refreshToken(refreshTokenValue: string) {
@@ -135,54 +113,7 @@ export async function logout(refreshToken: string) {
   logger.info("session revoked on logout", {});
 }
 
-export async function completedUserLoginResponse(
-  user: UserEntity,
-  lastLoginOption?: LoginOption,
-) {
-  logger.info("generating login response for completed user", {
-    userId: user.id,
-  });
-
-  const { accessToken, refreshToken } =
-    await prepareLoginToken(user);
-
-  await AuthEntity.updateAuth({ userId: user.id }, { lastLoginOption });
-
-  return {
-    accessToken,
-    refreshToken,
-    user,
-    lastLoginOption,
-  };
+export async function logoutAllSessions(userId: string) {
+  await revokeAllSessions(userId);
+  logger.info("all sessions revoked", { userId });
 }
-
-// export async function appleAuth({
-//   appleIdToken,
-//   code,
-// }: {
-//   appleIdToken: string;
-//   code: string;
-// }) {
-//   const clientSecret = generateAppleClientSecret();
-
-//   const tokenResponse = await axiosApi(
-//     "https://appleid.apple.com/auth/token",
-//     "post",
-//     { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
-//     {
-//       grant_type: "authorization_code",
-//       code,
-//       redirect_uri: REDIRECT_URI, //route after successful sign-in
-//       client_id: CLIENT_ID,
-//       client_secret: clientSecret,
-//     },
-//   );
-
-//   const { access_token, id_token, refresh_token } = tokenResponse.data;
-
-//   // id_token is a JWT containing user's Apple ID info
-//   // You can verify it using jsonwebtoken library
-//   // Example:
-//   const decoded = jwt.decode(id_token);
-//   console.log(decoded); // contains sub (user id), email, etc.
-// }

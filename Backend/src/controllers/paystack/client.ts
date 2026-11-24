@@ -9,9 +9,11 @@ import {
   PaystackFetchedCustomer,
   PaystackInitializedTransaction,
   PaystackInitiatedTransfer,
+  PaystackResolvedAccount,
   PaystackResponse,
   PaystackTransactionResponse,
   PaystackTransfer,
+  PaystackTransferRecipient,
 } from "./types_paystack";
 
 const logger = createLogger(ModuleType.Controller, "PAYSTACK_CLIENT");
@@ -200,6 +202,69 @@ export async function verifyPaystackTransfer(
     "get",
     authHeaders(),
   );
+
+  return response.data;
+}
+
+export async function resolveBankAccount({
+  accountNumber,
+  bankCode,
+}: {
+  accountNumber: string;
+  bankCode: string;
+}): Promise<PaystackResolvedAccount | null> {
+  try {
+    const response = await axiosApi<PaystackResponse<PaystackResolvedAccount>>(
+      `${PAYSTACK_BASE_URL}/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+      "get",
+      authHeaders(),
+    );
+    return response?.status ? response.data : null;
+  } catch (error: any) {
+    if (error?.response?.status === 422 || error?.response?.status === 400) {
+      return null;
+    }
+
+    logger.error("paystack bank account resolve failed", {
+      bankCode,
+      status: error?.response?.status,
+      error: error?.message,
+    });
+    throw new IntegrationError("Failed to verify bank account", 500);
+  }
+}
+
+export async function createTransferRecipient({
+  name,
+  accountNumber,
+  bankCode,
+  currency,
+}: {
+  name: string;
+  accountNumber: string;
+  bankCode: string;
+  currency: string;
+}): Promise<PaystackTransferRecipient> {
+  const response = await axiosApi<PaystackResponse<PaystackTransferRecipient>>(
+    `${PAYSTACK_BASE_URL}/transferrecipient`,
+    "post",
+    authHeaders(),
+    {
+      type: "nuban",
+      name,
+      account_number: accountNumber,
+      bank_code: bankCode,
+      currency,
+    },
+  );
+
+  if (!response.status) {
+    logger.error("paystack transfer recipient creation failed", {
+      bankCode,
+      response,
+    });
+    throw new IntegrationError("Failed to set up payout bank account", 500);
+  }
 
   return response.data;
 }

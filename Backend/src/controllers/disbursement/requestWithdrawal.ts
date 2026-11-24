@@ -8,6 +8,7 @@ import {
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
 import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
 import { ActivityEntity } from "models/activity/activity.entity";
+import { BankAccountEntity } from "models/bankAccounts/bank_accounts.entity";
 import { initiatePaystackTransfer } from "controllers/paystack/client";
 import { getNumberFlag } from "controllers/featureFlag";
 import { FlagKeys } from "controllers/featureFlag/flagKeys";
@@ -184,8 +185,10 @@ async function checkDailyLimit(userId: string, amount: string): Promise<void> {
 }
 
 async function getPayoutRecipientCode(userId: string): Promise<string | null> {
-  // TODO(Hameedat): source rider recipientCode — no payout-account onboarding
-  // (Paystack /transferrecipient) exists yet, so withdrawals can't be sent.
-  logger.info("no payout recipient configured for user", { userId });
-  return null;
+  const bankAccount = await BankAccountEntity.getActiveBankAccount(userId);
+  if (!bankAccount) {
+    logger.info("no payout recipient configured for user", { userId });
+    return null;
+  }
+  return bankAccount.recipientCode;
 }

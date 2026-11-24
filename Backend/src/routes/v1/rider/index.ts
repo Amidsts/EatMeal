@@ -1,7 +1,6 @@
 import { Router, Response } from "express";
 import {
   requireAuth,
-  requireCompleteProfile,
   validateJwtToken,
 } from "routes/middlewares";
 import { ensureUserIsARider } from "routes/middlewares/ensureUserIsARider";
@@ -32,7 +31,6 @@ const router = Router();
 router.use(
   validateJwtToken,
   requireAuth,
-  requireCompleteProfile,
   ensureUserIsARider,
 );
 

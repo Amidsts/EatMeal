@@ -19,10 +19,25 @@ export interface InitializeTransactionResult {
  * TVerified: the provider's verified-transaction shape (e.g. PaystackTransaction).
  * The handler registry stores handlers as TransactionProviderHandler<unknown>.
  */
+export interface CreatePayoutRecipientParams {
+  accountNumber: string;
+  bankCode: string;
+  currency: Currency;
+}
+
+export type CreatePayoutRecipientResult = {
+  accountName: string;
+  bankName: string;
+  recipientCode: string;
+} | null;
+
 export interface TransactionProviderHandler<TVerified = unknown> {
   createNuban: (user: UserEntity) => Promise<Nubans>;
   initializeTransaction: (
     params: InitializeTransactionParams,
   ) => Promise<InitializeTransactionResult>;
   fetchPaystackTransaction: (reference: string) => Promise<TVerified>;
+  createPayoutRecipient: (
+    params: CreatePayoutRecipientParams,
+  ) => Promise<CreatePayoutRecipientResult>;
 }

@@ -14,5 +14,6 @@ export enum UserRole {
   CUSTOMER = "CUSTOMER",
   COOK = "COOK",
   RIDER = "RIDER",
+  ADMIN = "ADMIN",
   SYSTEM = "SYSTEM",
 }

@@ -265,3 +265,9 @@ export type PaystackWebhookEvent =
   | PaystackChargeWebhookEvent
   | PaystackTransferWebhookEvent
   | PaystackOtherWebhookEvent;
+
+export interface PaystackResolvedAccount {
+  account_number: string;
+  account_name: string;
+  bank_id: number;
+}

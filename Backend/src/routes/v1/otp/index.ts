@@ -4,11 +4,13 @@ import { resendOtpSchema, verifyOtpSchema } from "./validation.otp";
 import { resendOtp, verifyAuthOtp } from "controllers";
 import { asyncWrapper } from "utils/helpers";
 import { applySessionResponse } from "utils/cookies";
+import { rateLimitByIp } from "routes/middlewares/rateLimitByIp";
 
 const router = Router();
 
 router.post(
   "/resend",
+  rateLimitByIp("otp:resend", 20, 60 * 60),
   validateInput(resendOtpSchema),
   asyncWrapper(async (req: Request, res: Response) => {
     const { email } = req.body;
@@ -18,7 +20,8 @@ router.post(
 );
 
 router.post(
-  "/auth/verify",
+  "/verify",
+  rateLimitByIp("otp:verify", 30, 60 * 60),
   validateInput(verifyOtpSchema),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const { email, code } = req.body;

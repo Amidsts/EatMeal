@@ -12,6 +12,7 @@ import { UserEntity } from "models/users/users.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { SessionEntity } from "models/session/session.entity";
 import { AppDataSource } from "models/datasource";
+import { In } from "typeorm";
 
 const logger = createLogger(ModuleType.Util, "AUTH");
 
@@ -130,4 +131,20 @@ export async function revokeSession(
     (await SessionEntity.findOneBy({ id: sessionId }))?.refreshTokenId;
 
   await RefreshTokenEntity.update({ id }, { revoked: true });
+}
+
+export async function revokeAllSessions(userId: string) {
+  await AppDataSource.transaction(async (manager) => {
+    const sessions = await manager
+      .getRepository(SessionEntity)
+      .find({ where: { userId, isActive: true } });
+    if (!sessions.length) return;
+
+    await manager
+      .getRepository(SessionEntity)
+      .update({ userId, isActive: true }, { isActive: false });
+    await manager
+      .getRepository(RefreshTokenEntity)
+      .update({ id: In(sessions.map((s) => s.refreshTokenId)) }, { revoked: true });
+  });
 }

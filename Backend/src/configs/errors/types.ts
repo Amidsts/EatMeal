@@ -1,1 +1,1 @@
-export type HttpCode = 400 | 401 | 403 | 404 | 409 | 422 | 500;
+export type HttpCode = 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500;

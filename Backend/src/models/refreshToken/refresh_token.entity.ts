@@ -24,7 +24,7 @@ export class RefreshTokenEntity extends BaseEntity {
     nullable: true,
     unique: true,
   })
-  previousToken: string | null;
+  previousToken: string;
 
   @Column({ name: "revoked", type: "boolean", default: false })
   revoked: boolean;

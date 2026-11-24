@@ -33,7 +33,7 @@ export class RiderAvailabilityEntity extends BaseEntity {
   longitude: string;
 
   @Column({ name: "active_delivery_id", type: "uuid", nullable: true })
-  activeDeliveryId: string | null;
+  activeDeliveryId: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

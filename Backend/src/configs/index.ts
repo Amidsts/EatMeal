@@ -18,17 +18,12 @@ const appConfig = {
   appEmail: env.MAILGUN_APP_FROM_EMAIL,
   mailgunBaseUrl: env.MAILGUN_BASE_URL,
 
-  cloudinaryCloudName: env.CLOUDINARY_CLOUD_NAME,
-  cloudinaryApiKey: env.CLOUDINARY_API_KEY,
-  cloudinaryApiSecret: env.CLOUDINARY_API_SECRET,
   redisUrl: env.REDIS_URL || "redis://localhost:6379",
-  otpTtlSeconds: Number(env.OTP_TTL_SECONDS) || 3600,
+  otpTtlSeconds: Number(env.OTP_TTL_SECONDS) || 300,
+  adminSeedEmail: env.ADMIN_SEED_EMAIL || "",
 
   paystackSecretKey: env.PAYSTACK_SECRET_KEY || "",
   paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK || "test-bank",
-
-  //these hasn't been added to .env file yet
-  googleOAuthClientId: env.GOOGLE_OAUTH_CLIENT_ID || "",
 };
 
 export default appConfig;

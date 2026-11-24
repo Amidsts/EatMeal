@@ -1,5 +1,5 @@
 import Joi from "joi";
-import { LoginOption } from "models/auth/auth.entity";
+import { OnboardingIntent } from "models/onboardingSteps/onboarding_steps.entity";
 
 export const addFavouriteCookSchema = Joi.object({
   cookId: Joi.string().required(),
@@ -9,17 +9,17 @@ export const removeFavouriteCookSchema = Joi.object({
   cookId: Joi.string().required(),
 });
 
-export const completeUserSchema = Joi.object({
-  lat: Joi.number().required(),
-  lng: Joi.number().required(),
-  firstName: Joi.string().required(),
-  lastName: Joi.string().required(),
-  userId: Joi.string().required(),
-  loginOption: Joi.string().valid(...Object.values(LoginOption)).required(),
-  phoneNumber: Joi.string().required(),
-  countryCode: Joi.string().required(),
-});
+export const updateUserProfileSchema = Joi.object({
+  firstName: Joi.string().trim().max(255),
+  lastName: Joi.string().trim().max(255),
+  phone: Joi.string()
+    .trim()
+    .pattern(/^\+?[0-9]{7,15}$/),
+  profileImageUrl: Joi.string().uri({ scheme: ["https"] }).max(2048),
+}).min(1);
 
-export const uploadProfilePictureUploadSchema = Joi.object({
-  publicId: Joi.string().optional(),
+export const setIntentSchema = Joi.object({
+  intent: Joi.string()
+    .valid(...Object.values(OnboardingIntent))
+    .required(),
 });

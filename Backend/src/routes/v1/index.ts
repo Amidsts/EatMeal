@@ -14,6 +14,8 @@ import featureFlagRoutes from "./featureFlag";
 import cookRoutes from "./cook";
 import riderRoutes from "./rider";
 import nubanRoutes from "./nuban";
+import bankAccountRoutes from "./bankAccounts";
+import adminRoutes from "./admin";
 
 const router = Router();
 
@@ -32,5 +34,7 @@ router.use("/feature-flags", featureFlagRoutes);
 router.use("/cook", cookRoutes);
 router.use("/rider", riderRoutes);
 router.use("/nuban", nubanRoutes);
+router.use("/bank-accounts", bankAccountRoutes);
+router.use("/admin", adminRoutes);
 
 export { router as v1Routes };

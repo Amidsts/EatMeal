@@ -1,7 +1,6 @@
 import { Router, Response } from "express";
 import {
   requireAuth,
-  requireCompleteProfile,
   validateJwtToken,
   ensureUserIsACustomer,
 } from "routes/middlewares";
@@ -11,7 +10,7 @@ import { claimNuban } from "controllers/nuban";
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth, requireCompleteProfile);
+router.use(validateJwtToken, requireAuth);
 
 router.post(
   "/claim",

@@ -64,4 +64,13 @@ export const errors = {
   FEATURE_FLAG_NOT_FOUND: (key: string) => `Feature flag "${key}" not found`,
   FEATURE_FLAG_PROTECTED: (key: string) =>
     `Feature flag "${key}" cannot be deleted`,
+  TOO_MANY_REQUESTS: "Too many requests, please try again later",
+  ACCOUNT_EXISTS: "An account with this email already exists, please sign in",
+  ACCOUNT_NOT_FOUND: "Account does not exist",
+  OTP_INVALID: "Invalid OTP",
+  OTP_ALREADY_SENT: (seconds: number) =>
+    `A code has already been sent, please wait ${seconds} seconds before requesting a new one`,
+  INTENT_NOT_ALLOWED: "Only customers can choose an onboarding intent",
+  BANK_ACCOUNT_NOT_RESOLVED: "Bank account could not be verified",
+  BANK_ACCOUNT_NOT_FOUND: "No payout bank account found",
 };

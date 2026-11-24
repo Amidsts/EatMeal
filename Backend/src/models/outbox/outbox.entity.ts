@@ -35,7 +35,7 @@ export class OutboxEntity extends BaseEntity {
     type: "timestamp with time zone",
     nullable: true,
   })
-  publishedAt: Date | null;
+  publishedAt: Date;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

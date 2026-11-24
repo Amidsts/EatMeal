@@ -18,11 +18,10 @@ export const requireAuth = async (
     }
 
     const user = await UserEntity.findOneBy({ id: (req as IRequest).userId });
-    if (!user || !user.isComplete) {
-      logger.info(
-        "user not found or profile incomplete, authorization failed",
-        { userId: (req as IRequest).userId },
-      );
+    if (!user) {
+      logger.info("user not found, authorization failed", {
+        userId: (req as IRequest).userId,
+      });
       throw new RouteError("authorization failed");
     }
 

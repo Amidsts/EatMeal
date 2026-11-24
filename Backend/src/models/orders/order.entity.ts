@@ -69,14 +69,14 @@ export class OrderEntity extends BaseEntity {
   currency: Currency;
 
   @Column({ name: "dispatcher_id", type: "text", nullable: true })
-  dispatcherId: string | null;
+  dispatcherId: string;
 
   @Column({
     name: "delivered_at",
     type: "timestamp with time zone",
     nullable: true,
   })
-  deliveredAt: Date | null;
+  deliveredAt: Date;
 
   @Column({ name: "deadline", type: "timestamp with time zone" })
   deadline: Date;

@@ -8,6 +8,8 @@ import { UserEntity } from "models/users/users.entity";
 import { WalletFundingEntity } from "models/walletFunding/wallet_funding.entity";
 import { WalletFundingStatus } from "models/walletFunding/wallet_funding.types";
 import {
+  CreatePayoutRecipientParams,
+  CreatePayoutRecipientResult,
   InitializeTransactionParams,
   InitializeTransactionResult,
   TransactionProviderHandler,
@@ -18,6 +20,8 @@ import {
   createPaystackDedicatedAccount,
   initializeTransaction,
   fetchPaystackTransaction,
+  resolveBankAccount,
+  createTransferRecipient,
 } from "./client";
 import {
   PaystackInitializedTransaction,
@@ -129,4 +133,26 @@ export const handlePaystack: TransactionProviderHandler<PaystackTransactionRespo
     },
 
     fetchPaystackTransaction,
+
+    async createPayoutRecipient({
+      accountNumber,
+      bankCode,
+      currency,
+    }: CreatePayoutRecipientParams): Promise<CreatePayoutRecipientResult> {
+      const resolved = await resolveBankAccount({ accountNumber, bankCode });
+      if (!resolved) return null;
+
+      const recipient = await createTransferRecipient({
+        name: resolved.account_name,
+        accountNumber,
+        bankCode,
+        currency,
+      });
+
+      return {
+        accountName: resolved.account_name,
+        bankName: recipient.details.bank_name,
+        recipientCode: recipient.recipient_code,
+      };
+    },
   };

@@ -23,7 +23,7 @@ export async function seedBaseNgn() {
         email: "base_ngn@internal.eatmeal",
         firstName: "Base",
         lastName: "NGN",
-        isComplete: true,
+        emailVerified: true,
       })
       .orIgnore()
       .execute();

@@ -45,7 +45,7 @@ export class PendingBalanceEntity extends BaseEntity {
     type: "timestamp with time zone",
     nullable: true,
   })
-  transitionedAt: Date | null;
+  transitionedAt: Date;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;

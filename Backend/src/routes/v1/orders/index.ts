@@ -1,7 +1,6 @@
 import { Router, Response } from "express";
 import {
   requireAuth,
-  requireCompleteProfile,
   validateJwtToken,
 } from "routes/middlewares";
 import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
@@ -26,7 +25,7 @@ import {
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth, requireCompleteProfile);
+router.use(validateJwtToken, requireAuth);
 
 router.post(
   "/",

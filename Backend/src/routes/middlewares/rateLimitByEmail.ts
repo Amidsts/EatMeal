@@ -7,18 +7,21 @@ import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Middleware, "RATE_LIMIT");
 
-export const rateLimitByIp =
-  (scope: string, maxRequests: number, windowSeconds: number) =>
+/** Must run after validateInput so req.body.email is normalised. */
+export const rateLimitByEmail =
+  (scope: string, maxRequests: number, windowSeconds: number = 60 * 30) =>
   async (req: Request, _res: Response, next: NextFunction) => {
     try {
-      const ip = req.ip || "unknown";
-      const key = redisKeys.ipRateLimitKey(ip, scope);
+      const email = req.body?.email as string | undefined;
+      if (!email) throw new RouteError(errors.INVALID_CREDENTIAL, 400);
+
+      const key = redisKeys.emailRateLimitKey(email, scope);
 
       const count = await redisClient.incr(key);
       if (count === 1) await redisClient.expire(key, windowSeconds);
 
       if (count > maxRequests) {
-        logger.info("ip rate limit exceeded", { scope, ip, count });
+        logger.info("email rate limit exceeded", { scope, email, count });
         throw new RouteError(errors.TOO_MANY_REQUESTS, 429);
       }
 

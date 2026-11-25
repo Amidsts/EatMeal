@@ -1,8 +1,5 @@
 import { Router, Response } from "express";
-import {
-  requireAuth,
-  validateJwtToken,
-} from "routes/middlewares";
+import { validateJwtToken } from "routes/middlewares";
 import { ensureUserIsARider } from "routes/middlewares/ensureUserIsARider";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
@@ -30,7 +27,7 @@ const router = Router();
 
 router.use(
   validateJwtToken,
-  requireAuth,
+
   ensureUserIsARider,
 );
 

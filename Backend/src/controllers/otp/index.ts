@@ -1,5 +1,5 @@
-import { RouteError } from "configs/errors";
-import { getItemByKey, redisClient } from "configs/redis";
+import { InternalError, RouteError } from "configs/errors";
+import { deleteItem, getItemByKey, redisClient } from "configs/redis";
 import { redisKeys } from "configs/redis/keys";
 import { generateOtp } from "./util_otp";
 import createLogger, { ModuleType } from "utils/logger";
@@ -8,8 +8,8 @@ import appConfig from "configs";
 import { UserEntity } from "models/users/users.entity";
 import { prepareLoginToken } from "controllers/auth/util_auth";
 import {
-  getNextStepForUser,
-  getOrCreateOnboardingSteps,
+  getPendingOnboardingSteps,
+  OnboardingStep,
 } from "controllers/onboarding";
 import { errors } from "utils/errors";
 // import { sendOtpEmail } from "configs/mailgun/emailTemplates";
@@ -44,7 +44,8 @@ async function consumeOtp(email: string, code: string): Promise<void> {
     throw new RouteError(errors.OTP_INVALID);
   }
 
-  return
+  //delete token here
+  await deleteItem(key);
 }
 
 export async function verifyAuthOtp(
@@ -53,25 +54,33 @@ export async function verifyAuthOtp(
 ): Promise<VerifyOtpResponse> {
   logger.info("otp verification request", { email });
 
-  const user = await UserEntity.findOneBy({ email });
+  let user = await UserEntity.findOneBy({ email });
   if (!user) {
     logger.info("Account does not exist", { email });
-    throw new RouteError(errors.ACCOUNT_NOT_FOUND, 404);
+    throw new InternalError(errors.ACCOUNT_NOT_FOUND);
   }
 
   await consumeOtp(email, code);
   logger.info("otp verified and consumed", { email });
 
   if (!user.emailVerified) {
-    user.emailVerified = true;
-    await UserEntity.update({ id: user.id }, { emailVerified: true });
+    user = await UserEntity.updateUser({ id: user.id }, { emailVerified: true });
   }
 
-  const onboardingStep = await getOrCreateOnboardingSteps(user.id);
-  const { accessToken, refreshToken } = await prepareLoginToken(user);
-  const nextStep = await getNextStepForUser(user, onboardingStep);
+  let onboardingSteps: OnboardingStep[] = [];
+  if (!user.role) {
+    onboardingSteps = getPendingOnboardingSteps(user);
+  }
 
-  return { user, nextStep, accessToken, refreshToken };
+  const { accessToken, refreshToken, refreshTokenExpiresAt } =
+    await prepareLoginToken(user);
+  return {
+    user,
+    onboardingSteps,
+    accessToken,
+    refreshToken,
+    refreshTokenExpiresAt,
+  };
 }
 
 export async function resendOtp(email: string): Promise<{ message: string }> {
@@ -80,9 +89,9 @@ export async function resendOtp(email: string): Promise<{ message: string }> {
   const user = await UserEntity.findOneBy({ email });
   if (!user) {
     logger.info("Account does not exist", { email });
-    throw new RouteError(errors.ACCOUNT_NOT_FOUND, 404);
+    throw new InternalError(errors.ACCOUNT_NOT_FOUND);
   }
 
   await createOtp(email);
-  return { message: "sent" };
+  return { message: "OTP code has been sent to your email" };
 }

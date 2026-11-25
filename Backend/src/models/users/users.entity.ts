@@ -28,8 +28,8 @@ export class UserEntity extends BaseEntity {
   @Column({ name: "phone", type: "varchar", length: 32, nullable: true })
   phone: string;
 
-  @Column({ name: "role", type: "varchar", length: 50, default: "CUSTOMER" })
-  role: UserRole;
+  @Column({ name: "role", type: "varchar", length: 50, nullable: true })
+  role: UserRole
 
   @Column({ name: "email_verified", type: "boolean", default: false })
   emailVerified: boolean;
@@ -50,10 +50,10 @@ export class UserEntity extends BaseEntity {
   static async updateUser(
     criteria: FindOptionsWhere<UserEntity>,
     data: Partial<UserEntity>,
-  ): Promise<UserEntity | null> {
+  ): Promise<UserEntity> {
     await this.getRepository().update(criteria, data);
     const user = await this.findOneBy(criteria);
 
-    return user;
+    return user!
   }
 }

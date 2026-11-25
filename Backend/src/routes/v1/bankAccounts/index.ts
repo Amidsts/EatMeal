@@ -1,5 +1,5 @@
 import { Router, Response } from "express";
-import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateJwtToken } from "routes/middlewares";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
@@ -8,7 +8,7 @@ import { addBankAccountSchema } from "./validations.bankAccounts";
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken);
 
 router.post(
   "/",

@@ -3,14 +3,13 @@ import createLogger, { ModuleType } from "utils/logger";
 import { UserEntity } from "models/users/users.entity";
 import { createOtp } from "controllers/otp";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
-import { SessionEntity } from "models/session/session.entity";
-import { UserRole } from "controllers/users/types_users";
+import { AppDataSource } from "models/datasource";
+import { IsNull } from "typeorm";
 import {
   generateAccessToken,
   generateRefreshToken,
   hashToken,
-  revokeAllSessions,
-  revokeSession,
+  revokeActiveSessions,
   revokeSessionForRefreshToken,
 } from "./util_auth";
 import { errors } from "utils/errors";
@@ -33,16 +32,18 @@ export async function emailSignUp({
   const existing = await UserEntity.findOneBy({ email });
   if (existing) {
     logger.info("signup rejected, account exists", { email });
-    throw new RouteError(errors.ACCOUNT_EXISTS, 409);
+    throw new RouteError(errors.INVALID_CREDENTIAL, 401);
   }
 
-  await UserEntity.createUser({
-    firstName,
-    lastName,
-    email,
-    phone,
-    role: UserRole.CUSTOMER,
-  });
+  try {
+    await UserEntity.createUser({ firstName, lastName, email, phone });
+  } catch (error: any) {
+    if (error?.code === "23505") {
+      logger.info("signup rejected, concurrent signup", { email });
+      throw new RouteError(errors.INVALID_CREDENTIAL, 401);
+    }
+    throw error;
+  }
 
   await createOtp(email);
 }
@@ -53,59 +54,72 @@ export async function emailLogin(email: string) {
   const user = await UserEntity.findOneBy({ email });
   if (!user) {
     logger.info("Account does not exist", { email });
-    throw new RouteError(errors.ACCOUNT_NOT_FOUND, 404);
+    throw new RouteError(errors.INVALID_CREDENTIAL, 401);
   }
 
   await createOtp(email);
+  return "We've sent an OTP to this email";
 }
 
 export async function refreshToken(refreshTokenValue: string) {
   const tokenHash = hashToken(refreshTokenValue);
-  const refreshToken = await RefreshTokenEntity.findOneBy({
-    currentToken: tokenHash,
+  const refreshToken = await RefreshTokenEntity.findOne({
+    where: { value: tokenHash },
+    relations: { session: true },
   });
-  if (!refreshToken || refreshToken.revoked)
-    throw new RouteError(errors.SESSION_EXPIRED_MESSAGE, 401);
 
-  const session = await SessionEntity.findOneBy({
-    refreshTokenId: refreshToken.id,
-  });
-  if (!session || !session.isActive)
-    throw new RouteError(errors.SESSION_EXPIRED_MESSAGE, 401);
-
-  if (session.expiresAt <= new Date()) {
-    await revokeSession(session.id, refreshToken.id);
-    throw new RouteError(errors.SESSION_EXPIRED_MESSAGE, 401);
+  const session = refreshToken?.session;
+  if (!session || session.revoked) {
+    throw new RouteError(errors.SESSION_EXPIRED, 401);
   }
 
-  const user = await UserEntity.findOneBy({ id: session.userId });
-  if (!user) {
-    await revokeSession(session.id, refreshToken.id);
-    throw new RouteError(errors.SESSION_EXPIRED_MESSAGE, 401);
+  if (refreshToken.usedAt || session.expiresAt <= new Date()) {
+    await revokeActiveSessions({ id: session.id });
+    throw new RouteError(errors.SESSION_EXPIRED, 401);
   }
 
   const { token: newRefreshToken, tokenHash: newRefreshTokenHash } =
     generateRefreshToken();
-  const result = await RefreshTokenEntity.update(
-    { id: refreshToken.id },
-    {
-      previousToken: tokenHash,
-      currentToken: newRefreshTokenHash,
-    },
-  );
-  if (result.affected !== 1)
-    throw new RouteError(errors.SESSION_EXPIRED_MESSAGE, 401);
+
+  const rotated = await AppDataSource.transaction(async (manager) => {
+    const repo = manager.getRepository(RefreshTokenEntity);
+    const claimed = await repo.update(
+      { id: refreshToken.id, usedAt: IsNull() },
+      { usedAt: () => "now()" },
+    );
+    if (claimed.affected !== 1) return false;
+
+    await repo.insert({ value: newRefreshTokenHash, sessionId: session.id });
+    return true;
+  });
+
+  if (!rotated) {
+    logger.warn("used refresh token presented, revoking session", {
+      sessionId: session.id,
+    });
+    await revokeActiveSessions({ id: session.id });
+    throw new RouteError(errors.SESSION_EXPIRED, 401);
+  }
+
+  const user = await UserEntity.findOneBy({ id: session.userId });
+  if (!user) {
+    await revokeActiveSessions({ id: session.id });
+    throw new RouteError(errors.SESSION_EXPIRED, 401);
+  }
 
   const accessToken = generateAccessToken({
     data: {
       userId: user.id,
-      role: user.role,
       sessionId: session.id,
     },
   });
 
-  logger.info("refresh token rotated", {});
-  return { accessToken, newRefreshToken, expiresAt: session.expiresAt };
+  logger.info("refresh token rotated", { sessionId: session.id });
+  return {
+    accessToken,
+    newRefreshToken,
+    refreshTokenExpiresAt: session.expiresAt,
+  };
 }
 
 export async function logout(refreshToken: string) {
@@ -113,7 +127,3 @@ export async function logout(refreshToken: string) {
   logger.info("session revoked on logout", {});
 }
 
-export async function logoutAllSessions(userId: string) {
-  await revokeAllSessions(userId);
-  logger.info("all sessions revoked", { userId });
-}

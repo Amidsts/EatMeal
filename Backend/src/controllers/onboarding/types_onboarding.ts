@@ -1,19 +1,30 @@
 import { UserRole } from "controllers/users/types_users";
-import { OnboardingIntent } from "models/onboardingSteps/onboarding_steps.entity";
 
-export enum OnboardingStepName {
-  VERIFY_EMAIL = "VERIFY_EMAIL",
-  CHOOSE_INTENT = "CHOOSE_INTENT",
-  ROLE_APPLICATION = "ROLE_APPLICATION",
-  DONE = "DONE",
+export enum OnboardingIntent {
+  ORDER = "ORDER",
+  COOK = "COOK",
+  RIDER = "RIDER",
 }
 
-export type OnboardingStep = Record<"step", OnboardingStepName> &
-  Partial<Record<"role", UserRole.COOK | UserRole.RIDER>>;
+export const ROLE_FOR_INTENT: Record<OnboardingIntent, UserRole> = {
+  [OnboardingIntent.ORDER]: UserRole.CUSTOMER,
+  [OnboardingIntent.COOK]: UserRole.COOK,
+  [OnboardingIntent.RIDER]: UserRole.RIDER,
+};
 
-export type OnboardingstepsParam = {
-  emailVerified: boolean;
-  role: UserRole;
-  intent: OnboardingIntent | null;
-  hasApplication: boolean;
+export enum OnboardingStepName {
+  CHOOSE_INTENT = "CHOOSE_INTENT",
+  ROLE_APPLICATION = "ROLE_APPLICATION",
+}
+
+export type OnboardingStep = {
+  step: OnboardingStepName;
+  requiredForIntents?: OnboardingIntent[];
+};
+
+export type CompleteOnboardingParams = {
+  userId: string;
+  intent: OnboardingIntent;
+  cookApplication?: { kitchenName: string };
+  riderApplication?: { plateNumber: string };
 };

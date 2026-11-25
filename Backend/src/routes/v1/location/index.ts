@@ -13,7 +13,7 @@ import {
   getLocationSchema,
 } from "./validation.location";
 import { IRequest } from "utils/types";
-import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateJwtToken } from "routes/middlewares";
 
 const router = Router();
 
@@ -41,7 +41,7 @@ router.get(
   }),
 );
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken);
 
 router.get(
   "/user",

@@ -23,7 +23,6 @@ import {
   percentOfMoney,
   toMoney,
 } from "utils/money";
-import { verifyMealIsOrderable } from "controllers/carts/util_cart";
 import { OrderabilityStatus } from "controllers/carts/carts_types";
 
 import { DeliveryEntity } from "models/delivery/delivery.entity";

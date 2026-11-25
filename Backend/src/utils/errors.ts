@@ -1,5 +1,6 @@
 export const errors = {
-  SESSION_EXPIRED_MESSAGE: "Session expired. Please login again",
+  SESSION_EXPIRED: "Session expired. Please login again",
+  INVALID_TOKEN: "invalid token",
   NOT_A_COOK: (name: string) => `${name} is not a cook`,
   NOT_A_CUSTOMER: (name: string) => `${name} is not a customer`,
   ORDER_NOT_FOUND: "Order not found",
@@ -65,12 +66,12 @@ export const errors = {
   FEATURE_FLAG_PROTECTED: (key: string) =>
     `Feature flag "${key}" cannot be deleted`,
   TOO_MANY_REQUESTS: "Too many requests, please try again later",
-  ACCOUNT_EXISTS: "An account with this email already exists, please sign in",
+  ACCOUNT_EXISTS: "An account with this credential already exists, please sign in",
   ACCOUNT_NOT_FOUND: "Account does not exist",
   OTP_INVALID: "Invalid OTP",
   OTP_ALREADY_SENT: (seconds: number) =>
     `A code has already been sent, please wait ${seconds} seconds before requesting a new one`,
-  INTENT_NOT_ALLOWED: "Only customers can choose an onboarding intent",
   BANK_ACCOUNT_NOT_RESOLVED: "Bank account could not be verified",
   BANK_ACCOUNT_NOT_FOUND: "No payout bank account found",
+  INVALID_CREDENTIAL: "invalid login credential, try again"
 };

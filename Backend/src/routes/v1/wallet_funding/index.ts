@@ -1,6 +1,5 @@
 import { Router, Response } from "express";
 import {
-  requireAuth,
   validateJwtToken,
   validateInput,
   ensureUserIsACustomer,
@@ -21,7 +20,7 @@ import {
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken);
 
 router.post(
   "/initiate",

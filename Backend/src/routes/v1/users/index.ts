@@ -2,24 +2,22 @@ import {
   addFavouriteCook,
   getUserProfile,
   removeFavouriteCook,
-  setOnboardingIntent,
   updateUserProfile,
 } from "controllers";
 import { Router, Response, NextFunction } from "express";
-import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateJwtToken } from "routes/middlewares";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import {
   addFavouriteCookSchema,
   removeFavouriteCookSchema,
-  setIntentSchema,
   updateUserProfileSchema,
 } from "./validation.users";
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken);
 
 router.get(
   "/me",
@@ -40,15 +38,6 @@ router.patch(
       phone,
       profileImageUrl,
     });
-    res.json(result);
-  }),
-);
-
-router.put(
-  "/me/intent",
-  validateInput(setIntentSchema),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    const result = await setOnboardingIntent(req.userId, req.body.intent);
     res.json(result);
   }),
 );

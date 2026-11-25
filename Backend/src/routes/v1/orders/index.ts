@@ -1,8 +1,5 @@
 import { Router, Response } from "express";
-import {
-  requireAuth,
-  validateJwtToken,
-} from "routes/middlewares";
+import { validateJwtToken } from "routes/middlewares";
 import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
 import { ensureUserIsACustomer } from "routes/middlewares/ensureUserIsACustomer";
 import { validateInput } from "routes/middlewares/validateInput";
@@ -25,7 +22,7 @@ import {
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken);
 
 router.post(
   "/",

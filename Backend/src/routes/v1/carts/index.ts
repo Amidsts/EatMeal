@@ -3,13 +3,13 @@ import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 
 import { IRequest } from "utils/types";
-import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateJwtToken } from "routes/middlewares";
 import { ensureUserIsACustomer } from "routes/middlewares/ensureUserIsACustomer";
 import { getCartItem, getCartItems, updateCartItems } from "controllers/carts";
 import { updateCartSchema, getMealFromCartSchema } from "./validations.cart";
 
 const router = Router();
-router.use(validateJwtToken, requireAuth, ensureUserIsACustomer);
+router.use(validateJwtToken, ensureUserIsACustomer);
 
 router.patch(
   "/update",

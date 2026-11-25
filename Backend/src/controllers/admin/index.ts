@@ -1,4 +1,4 @@
-import { getUser, revokeAllSessions } from "controllers/auth/util_auth";
+import { getUser, revokeActiveSessions } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "ADMIN");
@@ -13,7 +13,7 @@ export async function adminRevokeUserSessions({
   logger.info("admin revoke user sessions request", { adminId, userId });
 
   await getUser(userId);
-  await revokeAllSessions(userId);
+  await revokeActiveSessions({ userId });
 
   logger.info("user sessions revoked by admin", { adminId, userId });
   return { message: "All sessions for the user have been revoked" };

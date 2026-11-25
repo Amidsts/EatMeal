@@ -1,5 +1,5 @@
 import { Router, Response, NextFunction } from "express";
-import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateJwtToken } from "routes/middlewares";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
@@ -22,7 +22,7 @@ import {
 } from "controllers/reviews";
 
 const router = Router();
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken);
 
 router.post(
   "/",

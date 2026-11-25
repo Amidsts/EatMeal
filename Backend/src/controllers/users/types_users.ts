@@ -1,5 +1,5 @@
 export interface JwtTokenPayload {
-  data: { userId: string; role?: string; sessionId?: string };
+  data: { userId: string; sessionId?: string };
   expiresIn?: string;
   audience?: JwtTokenAudience;
   secret?: string;

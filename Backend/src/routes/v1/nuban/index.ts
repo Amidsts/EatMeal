@@ -1,16 +1,12 @@
 import { Router, Response } from "express";
-import {
-  requireAuth,
-  validateJwtToken,
-  ensureUserIsACustomer,
-} from "routes/middlewares";
+import { validateJwtToken, ensureUserIsACustomer } from "routes/middlewares";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import { claimNuban } from "controllers/nuban";
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken);
 
 router.post(
   "/claim",

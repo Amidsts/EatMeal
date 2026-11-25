@@ -1,9 +1,5 @@
 import { Router, Response } from "express";
-import {
-  ensureUserIsAdmin,
-  requireAuth,
-  validateJwtToken,
-} from "routes/middlewares";
+import { ensureUserIsAdmin, validateJwtToken } from "routes/middlewares";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
@@ -12,7 +8,7 @@ import { userIdParamSchema } from "./validations.admin";
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth, ensureUserIsAdmin);
+router.use(validateJwtToken, ensureUserIsAdmin);
 
 router.post(
   "/users/:id/revoke-sessions",

@@ -4,8 +4,7 @@ import { FavouritesEntity } from "models/favourites/favourites.entity";
 import { RouteError } from "configs/errors";
 import { UserRole } from "./types_users";
 import { getUser } from "controllers/auth/util_auth";
-import { OnboardingStepsEntity } from "models/onboardingSteps/onboarding_steps.entity";
-import { getNextStepForUser } from "controllers/onboarding";
+import { getPendingOnboardingSteps } from "controllers/onboarding";
 
 const logger = createLogger(ModuleType.Controller, "USERS");
 
@@ -13,12 +12,7 @@ export async function getUserProfile(userId: string) {
   logger.info("retrieving user profile", { userId });
 
   const user = await getUser(userId);
-  const [onboarding, nextStep] = await Promise.all([
-    OnboardingStepsEntity.findOneBy({ userId }),
-    getNextStepForUser(user),
-  ]);
-
-  return { user, intent: onboarding?.intent ?? null, nextStep };
+  return { user, onboardingSteps: getPendingOnboardingSteps(user) };
 }
 
 export async function updateUserProfile(

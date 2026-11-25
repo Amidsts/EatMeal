@@ -5,11 +5,11 @@ import { asyncWrapper } from "utils/helpers";
 import { addDeviceTokenSchema } from "./validation.deviceToken";
 import { createDeviceToken } from "controllers/deviceToken";
 import { IRequest } from "utils/types";
-import { requireAuth, validateJwtToken } from "routes/middlewares";
+import { validateJwtToken } from "routes/middlewares";
 
 const router = Router();
 
-router.use(validateJwtToken, requireAuth);
+router.use(validateJwtToken);
 
 router.post(
   "/",

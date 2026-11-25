@@ -1,27 +1,18 @@
-import { UserRole } from "controllers/users/types_users";
-import { OnboardingIntent } from "models/onboardingSteps/onboarding_steps.entity";
+import { UserEntity } from "models/users/users.entity";
 import {
-  OnboardingstepsParam,
+  OnboardingIntent,
   OnboardingStep,
   OnboardingStepName,
 } from "./types_onboarding";
 
-export function resolveNextStep(params: OnboardingstepsParam): OnboardingStep {
-  if (!params.emailVerified) return { step: OnboardingStepName.VERIFY_EMAIL };
+export function getPendingOnboardingSteps(user: UserEntity): OnboardingStep[] {
+  if (user.role) return [];
 
-  if (params.role !== UserRole.CUSTOMER) return { step: OnboardingStepName.DONE };
-
-  if (!params.intent) return { step: OnboardingStepName.CHOOSE_INTENT };
-  if (params.intent === OnboardingIntent.ORDER) {
-    return { step: OnboardingStepName.DONE };
-  }
-
-  if (!params.hasApplication) {
-    return {
+  return [
+    { step: OnboardingStepName.CHOOSE_INTENT },
+    {
       step: OnboardingStepName.ROLE_APPLICATION,
-      role: params.intent === OnboardingIntent.COOK ? UserRole.COOK : UserRole.RIDER,
-    };
-  }
-
-  return { step: OnboardingStepName.DONE };
+      requiredForIntents: [OnboardingIntent.COOK, OnboardingIntent.RIDER],
+    },
+  ];
 }

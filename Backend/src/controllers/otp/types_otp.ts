@@ -3,7 +3,8 @@ import { OnboardingStep } from "controllers/onboarding/types_onboarding";
 
 export interface VerifyOtpResponse {
   user: UserEntity;
-  nextStep: OnboardingStep;
+  onboardingSteps: OnboardingStep[];
   accessToken: string;
   refreshToken: string;
+  refreshTokenExpiresAt;
 }

@@ -1,9 +1,6 @@
+import { UserRole } from "controllers/users/types_users";
 import { Router, Response } from "express";
-import {
-  validateJwtToken,
-  validateInput,
-  ensureUserIsACustomer,
-} from "routes/middlewares";
+import { validateJwtToken, validateInput, ensureUserIs } from "routes/middlewares";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import { initiateWalletFunding } from "controllers/walletFunding";
@@ -24,7 +21,7 @@ router.use(validateJwtToken);
 
 router.post(
   "/initiate",
-  ensureUserIsACustomer,
+  ensureUserIs(UserRole.CUSTOMER),
   validateInput(fundWalletSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId } = req;

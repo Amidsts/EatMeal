@@ -1,7 +1,6 @@
+import { UserRole } from "controllers/users/types_users";
 import { Router, Response } from "express";
-import { validateJwtToken } from "routes/middlewares";
-import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
-import { ensureUserIsACustomer } from "routes/middlewares/ensureUserIsACustomer";
+import { validateJwtToken, ensureUserIs } from "routes/middlewares";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
@@ -26,7 +25,7 @@ router.use(validateJwtToken);
 
 router.post(
   "/",
-  ensureUserIsACustomer,
+  ensureUserIs(UserRole.CUSTOMER),
   validateInput(createOrderSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
@@ -44,7 +43,7 @@ router.post(
 
 router.get(
   "/",
-  ensureUserIsACustomer,
+  ensureUserIs(UserRole.CUSTOMER),
   validateInput(getOrdersSchema, "query"),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
@@ -59,7 +58,7 @@ router.get(
 
 router.get(
   "/:orderId",
-  ensureUserIsACustomer,
+  ensureUserIs(UserRole.CUSTOMER),
   validateInput(orderIdSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
@@ -71,7 +70,7 @@ router.get(
 
 router.post(
   "/payment",
-  ensureUserIsACustomer,
+  ensureUserIs(UserRole.CUSTOMER),
   validateInput(orderIdSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId: customerId } = req;
@@ -81,7 +80,7 @@ router.post(
   }),
 );
 
-router.use(ensureUserIsACook);
+router.use(ensureUserIs(UserRole.COOK));
 
 router.patch(
   "/cancel/:orderId",

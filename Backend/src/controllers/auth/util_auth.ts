@@ -6,7 +6,8 @@ import {
 } from "controllers/users/types_users";
 import appConfig from "configs";
 import { IToken } from "utils/types";
-import { InternalError } from "configs/errors";
+import { RouteError } from "configs/errors";
+import { errors } from "utils/errors";
 import { UserEntity } from "models/users/users.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { SessionEntity } from "models/session/session.entity";
@@ -64,7 +65,7 @@ export function generateRefreshToken() {
 export async function getUser(userId: string) {
   const user = await UserEntity.findOneBy({ id: userId });
   if (!user) {
-    throw new InternalError("Account not found");
+    throw new RouteError(errors.ACCOUNT_NOT_FOUND, 404);
   }
   return user;
 }
@@ -118,7 +119,7 @@ export async function revokeSessionForRefreshToken(token: string) {
   });
   if (!refreshToken) return;
 
-  await revokeActiveSessions({id:refreshToken.sessionId});
+  await revokeActiveSessions({ id: refreshToken.sessionId });
 }
 
 export function hashToken(token: string) {
@@ -126,13 +127,19 @@ export function hashToken(token: string) {
 }
 
 export async function revokeActiveSessions(
-  criteria: { userId?: string; id?: string },
+  criteria: { userId: string } | { id: string },
   manager?: EntityManager,
 ) {
-  if(!criteria.userId && !criteria.id) return
-  const sessionRepo = manager
-    ? manager.getRepository(SessionEntity)
-    : SessionEntity.getRepository();
+  const value = "userId" in criteria ? criteria.userId : criteria.id;
+  if (!value) return;
+
+  if (!manager) {
+    return AppDataSource.transaction((txManager) =>
+      revokeActiveSessions(criteria, txManager),
+    );
+  }
+
+  const sessionRepo = manager.getRepository(SessionEntity);
 
   const result = await sessionRepo
     .createQueryBuilder()
@@ -145,10 +152,7 @@ export async function revokeActiveSessions(
   const sessionIds: string[] = result.raw.map((row: { id: string }) => row.id);
   if (!sessionIds.length) return;
 
-  const tokenRepo = manager
-    ? manager.getRepository(RefreshTokenEntity)
-    : RefreshTokenEntity.getRepository();
-  await tokenRepo.update(
+  await manager.getRepository(RefreshTokenEntity).update(
     { sessionId: In(sessionIds), usedAt: IsNull() },
     { usedAt: () => "now()" },
   );

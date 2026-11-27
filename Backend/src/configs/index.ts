@@ -2,16 +2,21 @@ import "dotenv/config";
 
 const { env } = process;
 
+const isDev = env.NODE_ENV === "DEVELOPMENT";
+
 const appConfig = {
   environment: env.NODE_ENV,
   port: env.PORT,
-  isDev: env.NODE_ENV === "DEVELOPMENT",
+  isDev,
   databaseUri: env.DATABASE_URL || "",
   allowedOrigins: env.ALLOWED_ORIGINS?.split(",") || [],
   synchronizeOrm: env.SYNCHRONIZE_ORM || false,
 
-  jwtAccessTokenSecret: env.JWT_ACCESS_TOKEN_SECRET || "wtAccessTokenSecret",
-  jwtAccessTokenTtlInMinutes: env.JWT_ACCESS_TOKEN_TTL_IN_MINUTES || "15m", //15m = 15 minutes in prod
+  jwtAccessTokenSecret: requireJwtSecret(),
+  jwtAccessTokenTtlInMinutes: minutesToTimespan(
+    env.JWT_ACCESS_TOKEN_TTL_IN_MINUTES,
+    15,
+  ),
   refreshTokenTtlDays: Number(env.REFRESH_TOKEN_TTL_DAYS) || 30,
   mailgunApiKey: env.MAILGUN_API_KEY,
   mailgunDomain: env.MAILGUN_DOMAIN,
@@ -25,5 +30,21 @@ const appConfig = {
   paystackSecretKey: env.PAYSTACK_SECRET_KEY || "",
   paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK || "test-bank",
 };
+
+function requireJwtSecret(): string {
+  const secret = env.JWT_ACCESS_TOKEN_SECRET;
+  if (secret) return secret;
+  if (isDev) return "wtAccessTokenSecret";
+  throw new Error("JWT_ACCESS_TOKEN_SECRET must be set");
+}
+
+export function minutesToTimespan(
+  value: string | undefined,
+  fallback: number,
+): string {
+  const trimmed = value?.trim();
+  if (!trimmed) return `${fallback}m`;
+  return /^\d+$/.test(trimmed) ? `${trimmed}m` : trimmed;
+}
 
 export default appConfig;

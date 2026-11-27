@@ -1,6 +1,6 @@
+import { UserRole } from "controllers/users/types_users";
 import { Router, Response } from "express";
-import { validateJwtToken } from "routes/middlewares";
-import { ensureUserIsARider } from "routes/middlewares/ensureUserIsARider";
+import { validateJwtToken, ensureUserIs } from "routes/middlewares";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
@@ -28,7 +28,7 @@ const router = Router();
 router.use(
   validateJwtToken,
 
-  ensureUserIsARider,
+  ensureUserIs(UserRole.RIDER),
 );
 
 router.post(

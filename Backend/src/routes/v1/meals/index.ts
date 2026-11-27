@@ -1,3 +1,4 @@
+import { UserRole } from "controllers/users/types_users";
 import {
   addMeal,
   getMeal,
@@ -6,7 +7,7 @@ import {
   uploadMealImage,
 } from "controllers/meal";
 import { Router, Response, NextFunction } from "express";
-import { validateJwtToken } from "routes/middlewares";
+import { validateJwtToken, ensureUserIs } from "routes/middlewares";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
@@ -17,7 +18,6 @@ import {
   getMealsSchema,
   imageUploadSchema,
 } from "./validations.meals";
-import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
 import { RouteError } from "configs/errors";
 import upload from "routes/middlewares/uploadFile";
 
@@ -87,7 +87,7 @@ router.get(
   }),
 );
 
-router.use(ensureUserIsACook);
+router.use(ensureUserIs(UserRole.COOK));
 router.post(
   "/add",
   validateInput(addAMealByCookIdSchema),

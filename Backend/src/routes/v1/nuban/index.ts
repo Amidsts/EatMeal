@@ -1,5 +1,6 @@
+import { UserRole } from "controllers/users/types_users";
 import { Router, Response } from "express";
-import { validateJwtToken, ensureUserIsACustomer } from "routes/middlewares";
+import { validateJwtToken, ensureUserIs } from "routes/middlewares";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import { claimNuban } from "controllers/nuban";
@@ -10,7 +11,7 @@ router.use(validateJwtToken);
 
 router.post(
   "/claim",
-  ensureUserIsACustomer,
+  ensureUserIs(UserRole.CUSTOMER),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId } = req;
     const result = await claimNuban(userId);

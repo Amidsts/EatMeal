@@ -1,13 +1,13 @@
+import { UserRole } from "controllers/users/types_users";
 import { Router } from "express";
-import { validateJwtToken } from "routes/middlewares";
-import { ensureUserIsACook } from "routes/middlewares/ensureUserIsACook";
+import { validateJwtToken, ensureUserIs } from "routes/middlewares";
 
 const router = Router();
 
 router.use(
   validateJwtToken,
 
-  ensureUserIsACook,
+  ensureUserIs(UserRole.COOK),
 );
 
 export default router;

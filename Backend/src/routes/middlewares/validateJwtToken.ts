@@ -52,7 +52,7 @@ export const validateJwtToken = async (
   } catch (err: any) {
     logger.error("error validating jwt token", { err });
     if (err instanceof TokenExpiredError) {
-      throw new RouteError(errors.INVALID_TOKEN, 401);
+      return next(new RouteError(errors.INVALID_TOKEN, 401));
     }
     next(err);
   }

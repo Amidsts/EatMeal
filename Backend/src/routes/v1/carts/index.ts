@@ -1,15 +1,15 @@
+import { UserRole } from "controllers/users/types_users";
 import { NextFunction, Router, Response } from "express";
 import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 
 import { IRequest } from "utils/types";
-import { validateJwtToken } from "routes/middlewares";
-import { ensureUserIsACustomer } from "routes/middlewares/ensureUserIsACustomer";
+import { validateJwtToken, ensureUserIs } from "routes/middlewares";
 import { getCartItem, getCartItems, updateCartItems } from "controllers/carts";
 import { updateCartSchema, getMealFromCartSchema } from "./validations.cart";
 
 const router = Router();
-router.use(validateJwtToken, ensureUserIsACustomer);
+router.use(validateJwtToken, ensureUserIs(UserRole.CUSTOMER));
 
 router.patch(
   "/update",

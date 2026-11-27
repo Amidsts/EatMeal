@@ -1,0 +1,43 @@
+import { UserEntity } from "models/users/users.entity";
+import { SessionEntity } from "models/session/session.entity";
+import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
+import { UserRole } from "controllers/users/types_users";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function makeUser(overrides: Partial<UserEntity> = {}): UserEntity {
+  return Object.assign(new UserEntity(), {
+    id: "user-1",
+    email: "ada@example.com",
+    firstName: "Ada",
+    lastName: "Lovelace",
+    phone: "+2348000000000",
+    role: UserRole.CUSTOMER,
+    emailVerified: true,
+    ...overrides,
+  });
+}
+
+export function makeSession(
+  overrides: Partial<SessionEntity> = {},
+): SessionEntity {
+  return Object.assign(new SessionEntity(), {
+    id: "session-1",
+    userId: "user-1",
+    revoked: false,
+    expiresAt: new Date(Date.now() + 30 * DAY_MS),
+    ...overrides,
+  });
+}
+
+export function makeRefreshToken(
+  overrides: Partial<RefreshTokenEntity> = {},
+): RefreshTokenEntity {
+  return Object.assign(new RefreshTokenEntity(), {
+    id: "rt-1",
+    value: "hash",
+    sessionId: "session-1",
+    usedAt: null,
+    ...overrides,
+  });
+}

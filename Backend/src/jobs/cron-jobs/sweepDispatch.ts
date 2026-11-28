@@ -2,15 +2,15 @@ import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryOfferEntity } from "models/deliveryOffer/delivery_offer.entity";
 import { expireOffer } from "controllers/delivery";
 import { dispatchNextOffer } from "controllers/delivery/dispatchCandidate";
-import { getNumberFlag } from "controllers/featureFlag";
-import { FlagKeys } from "controllers/featureFlag/flagKeys";
+import { getNumberConfig } from "controllers/config";
+import { ConfigKeys } from "controllers/config/configKeys";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Job, "SWEEP_DISPATCH");
 
 export async function sweepDispatch(): Promise<void> {
-  const staleOfferGraceSeconds = await getNumberFlag(
-    FlagKeys.STALE_OFFER_GRACE_SECONDS,
+  const staleOfferGraceSeconds = await getNumberConfig(
+    ConfigKeys.STALE_OFFER_GRACE_SECONDS,
     30,
   );
   const staleOffers = await DeliveryOfferEntity.getStalePendingOffers(
@@ -29,8 +29,8 @@ export async function sweepDispatch(): Promise<void> {
     );
   }
 
-  const dispatchBackoffMs = await getNumberFlag(
-    FlagKeys.DISPATCH_BACKOFF_MS,
+  const dispatchBackoffMs = await getNumberConfig(
+    ConfigKeys.DISPATCH_BACKOFF_MS,
     60 * 1000,
   );
   const stalled = await DeliveryEntity.getStalledOfferingDeliveries(

@@ -6,8 +6,8 @@ import { DeliveryOfferEntity } from "models/deliveryOffer/delivery_offer.entity"
 import { enqueueDispatchOffer, enqueueOfferExpiry } from "workers/queues";
 import createLogger, { ModuleType } from "utils/logger";
 import { DispatchRider, MatchQuery } from "./types_delivery";
-import { getArrayFlag, getNumberFlag } from "controllers/featureFlag";
-import { FlagKeys } from "controllers/featureFlag/flagKeys";
+import { getArrayConfig, getNumberConfig } from "controllers/config";
+import { ConfigKeys } from "controllers/config/configKeys";
 import { DeliveryOfferOutcome } from "models/deliveryOffer/delivery_offer.types";
 import { RiderAvailabilityEntity } from "models/riderAvailability/rider_availability.entity";
 
@@ -39,7 +39,7 @@ export async function dispatchNextOffer(
     return;
   }
 
-  const offerTtlSeconds = await getNumberFlag(FlagKeys.OFFER_TTL_SECONDS, 25);
+  const offerTtlSeconds = await getNumberConfig(ConfigKeys.OFFER_TTL_SECONDS, 25);
   const insertedOffer = await DeliveryOfferEntity.insert({
     deliveryId,
     riderId: rider.riderId,
@@ -80,8 +80,8 @@ async function findNearestRider(
   const riderIds = deliveryOffers.map((offer) => offer.riderId);
   const excludeRiderIds = [...riderIds, delivery.cookId, delivery.customerId];
 
-  const dispatchRadiiMeters = await getArrayFlag<number>(
-    FlagKeys.DISPATCH_RADII_METERS,
+  const dispatchRadiiMeters = await getArrayConfig<number>(
+    ConfigKeys.DISPATCH_RADII_METERS,
     [3000, 6000, 10000],
   );
   for (const radiusMeters of dispatchRadiiMeters) {
@@ -98,8 +98,8 @@ async function findNearestRider(
 }
 
 async function backOffDispatchOffer(delivery: DeliveryEntity): Promise<void> {
-  const maxDispatchCycles = await getNumberFlag(
-    FlagKeys.MAX_DISPATCH_CYCLES,
+  const maxDispatchCycles = await getNumberConfig(
+    ConfigKeys.MAX_DISPATCH_CYCLES,
     5,
   );
   const nextCycle = delivery.dispatchCycle + 1;
@@ -137,8 +137,8 @@ async function backOffDispatchOffer(delivery: DeliveryEntity): Promise<void> {
   if (givingUp) return;
 
   try {
-    const dispatchBackoffMs = await getNumberFlag(
-      FlagKeys.DISPATCH_BACKOFF_MS,
+    const dispatchBackoffMs = await getNumberConfig(
+      ConfigKeys.DISPATCH_BACKOFF_MS,
       60 * 1000,
     );
     await enqueueDispatchOffer({
@@ -163,8 +163,8 @@ async function backOffDispatchOffer(delivery: DeliveryEntity): Promise<void> {
 export async function findDispatchRiders(
   q: MatchQuery,
 ): Promise<DispatchRider[]> {
-  const metersPerDegree = await getNumberFlag(
-    FlagKeys.METERS_PER_DEGREE_LAT,
+  const metersPerDegree = await getNumberConfig(
+    ConfigKeys.METERS_PER_DEGREE_LAT,
     111_320,
   );
   const latDelta = q.radiusMeters / metersPerDegree;

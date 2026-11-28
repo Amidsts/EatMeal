@@ -14,27 +14,31 @@ export async function populateLocation() {
   }
 
   logger.info("Populating Location data from CSV...", {});
-  createReadStream(csvFilePath)
-    .pipe(csvParser())
-    .on("data", async (row) => {
-      await LocationEntity.createLocation({
-        latitude: parseFloat(row.latitude),
-        longitude: parseFloat(row.longitude),
-        country: row.country,
-        state: row.state,
-        city: row.city,
+  const rows: Record<string, any>[] = [];
+  await new Promise<void>((resolve, reject) => {
+    createReadStream(csvFilePath)
+      .pipe(csvParser())
+      .on("data", (row) => rows.push(row))
+      .on("end", resolve)
+      .on("error", (error) => {
+        logger.error(
+          `Error processing CSV file for Locations: ${error.message}`,
+          { error },
+        );
+        reject(error);
       });
-    })
-    .on("end", () => {
-      logger.info("CSV file successfully processed for Locations", {});
-    })
-    .on("error", (error) => {
-      logger.error(
-        `Error processing CSV file for Locations: ${error.message}`,
-        {
-          error,
-        },
-      );
-      throw error;
+  });
+
+  for (const row of rows) {
+    await LocationEntity.createLocation({
+      latitude: parseFloat(row.latitude),
+      longitude: parseFloat(row.longitude),
+      country: row.country,
+      state: row.state,
+      city: row.city,
     });
+  }
+  logger.info("CSV file successfully processed for Locations", {
+    count: rows.length,
+  });
 }

@@ -31,7 +31,7 @@ const COOK_SEEDS = [
     email: "amaka.okonkwo@eatmeal.dev",
     fullName: "Amaka Okonkwo",
     bio: "Lagos-based home cook. Specialises in authentic Igbo soups and rice dishes passed down through three generations.",
-    profileImageUrl: "https://randomuser.me/api/portraits/women/44.jpg",
+    avatar: "https://randomuser.me/api/portraits/women/44.jpg",
     phoneNumber: "08012345678",
     phoneNumberCountryCode: "+234",
     location: {
@@ -185,7 +185,7 @@ const COOK_SEEDS = [
     email: "emeka.nwachukwu@eatmeal.dev",
     fullName: "Emeka Nwachukwu",
     bio: "Trained grill master from Port Harcourt. Known for his signature suya marinade and peppered snails.",
-    profileImageUrl: "https://randomuser.me/api/portraits/men/32.jpg",
+    avatar: "https://randomuser.me/api/portraits/men/32.jpg",
     phoneNumber: "08023456789",
     phoneNumberCountryCode: "+234",
     location: {
@@ -339,7 +339,7 @@ const COOK_SEEDS = [
     email: "fatima.abdullahi@eatmeal.dev",
     fullName: "Fatima Abdullahi",
     bio: "Abuja home cook with a passion for Northern Nigerian cuisine and healthy meal prep. Everything is made fresh daily.",
-    profileImageUrl: "https://randomuser.me/api/portraits/women/68.jpg",
+    avatar: "https://randomuser.me/api/portraits/women/68.jpg",
     phoneNumber: "08034567890",
     phoneNumberCountryCode: "+234",
     location: {
@@ -525,7 +525,7 @@ export async function seedCooks() {
       lastName: rest.join(" "),
       fullName: seed.fullName,
       bio: seed.bio,
-      profileImageUrl: seed.profileImageUrl,
+      avatar: seed.avatar,
       phoneNumber: seed.phoneNumber,
       phoneNumberCountryCode: seed.phoneNumberCountryCode,
       role: UserRole.COOK,

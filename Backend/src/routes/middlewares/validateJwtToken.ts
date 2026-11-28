@@ -7,6 +7,10 @@ import { UserEntity } from "models/users/users.entity";
 import { RouteError } from "configs/errors";
 import { errors } from "utils/errors";
 import { TokenExpiredError } from "jsonwebtoken";
+import { UserStatus } from "controllers/users/types_users";
+
+// methods a SUSPENDED account may still call (read own data).
+const READ_ONLY_METHODS = ["GET", "HEAD", "OPTIONS"];
 
 const logger = createLogger(ModuleType.Middleware, "AUTH");
 
@@ -31,7 +35,7 @@ export const validateJwtToken = async (
     const [session, user] = await Promise.all([
       SessionEntity.findOneBy({ id: decoded.sessionId, revoked: false }),
       UserEntity.findOne({
-        select: { id: true, role: true },
+        select: { id: true, role: true, status: true },
         where: { id: decoded.userId },
       }),
     ]);
@@ -42,6 +46,18 @@ export const validateJwtToken = async (
     if (session.expiresAt <= new Date()) {
       await revokeActiveSessions({ id: session.id });
       throw new RouteError(errors.SESSION_EXPIRED, 401);
+    }
+
+    if (user.status === UserStatus.DEACTIVATED) {
+      await revokeActiveSessions({ userId: user.id });
+      throw new RouteError(errors.ACCOUNT_DEACTIVATED, 403);
+    }
+
+    if (
+      user.status === UserStatus.SUSPENDED &&
+      !READ_ONLY_METHODS.includes(req.method)
+    ) {
+      throw new RouteError(errors.ACCOUNT_SUSPENDED, 403);
     }
 
     (req as IRequest).userId = decoded.userId;

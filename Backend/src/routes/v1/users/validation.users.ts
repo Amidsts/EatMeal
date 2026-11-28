@@ -14,5 +14,5 @@ export const updateUserProfileSchema = Joi.object({
   phone: Joi.string()
     .trim()
     .pattern(/^\+?[0-9]{7,15}$/),
-  profileImageUrl: Joi.string().uri({ scheme: ["https"] }).max(2048),
+  avatar: Joi.string().uri({ scheme: ["https"] }).max(2048),
 }).min(1);

@@ -2,10 +2,6 @@ import app from "configs/app";
 import appConfig from "./configs";
 import createLogger, { ModuleType } from "utils/logger";
 import { createDbConnection } from "models/dbConnection";
-import { populateLocation } from "jobs/one-off/populateLocation";
-import { seedCooks } from "jobs/one-off/seedCooks";
-import { seedBaseNgn } from "jobs/one-off/seedBaseNgn";
-import { seedAdmin } from "jobs/one-off/seedAdmin";
 // import "configs/notificationLibrary/firebase";
 
 const logger = createLogger(ModuleType.Entry, "ENTRY");
@@ -25,7 +21,7 @@ const { port, environment } = appConfig;
       `Connected to eatMeal database in ${environment} environment`,
       {},
     );
-  } catch (error) {
+  } catch (error: any) {
     logger.error(
       `Error connecting to eatMeal database in ${environment} environment`,
       {
@@ -35,12 +31,6 @@ const { port, environment } = appConfig;
     );
     throw error;
   }
-
-  //TODO: this could be a one-off job, we can remove it after the first run
-  await populateLocation();
-  await seedBaseNgn();
-  await seedAdmin();
-  await seedCooks();
 
   app.listen(port, () => {
     logger.info(

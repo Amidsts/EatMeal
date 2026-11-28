@@ -40,15 +40,12 @@ export function verifyToken({
   token,
   secret = jwtAccessTokenSecret,
   audience = JwtTokenAudience.WEB_USERS,
-  options,
 }: {
   token: string;
   secret?: string;
   audience?: JwtTokenAudience;
-  options?: jwt.VerifyOptions;
 }): IToken {
   return jwt.verify(token, secret, {
-    ...options,
     algorithms: ["HS256"],
     issuer: JWT_ISSUER,
     audience,

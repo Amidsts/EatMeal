@@ -4,7 +4,6 @@ import {
   getMeal,
   getMeals,
   getMealsByCook,
-  uploadMealImage,
 } from "controllers/meal";
 import { Router, Response, NextFunction } from "express";
 import { validateJwtToken, ensureUserIs } from "routes/middlewares";
@@ -16,32 +15,9 @@ import {
   eatMealSchema,
   getMealsByCookIdSchema,
   getMealsSchema,
-  imageUploadSchema,
 } from "./validations.meals";
-import { RouteError } from "configs/errors";
-import upload from "routes/middlewares/uploadFile";
 
 const router = Router();
-
-router.post(
-  "/upload-image",
-  upload.single("mealImage"),
-  validateInput(imageUploadSchema, "query"),
-  asyncWrapper(async (req: IRequest, res: Response) => {
-    if (!req.file) {
-      throw new RouteError("please upload a file", 400);
-    }
-
-    const { userId } = req;
-    const result = await uploadMealImage({
-      file: req.file,
-      userId,
-      publicId: String(req.query.publicId),
-    });
-
-    res.json(result);
-  }),
-);
 
 router.use(validateJwtToken);
 
@@ -98,26 +74,5 @@ router.post(
     res.json(result);
   }),
 );
-
-// router.post(
-//   "/upload-image",
-//   upload.single("mealImage"),
-//   validateInput(imageUploadSchema, "query"),
-//   asyncWrapper(async (req: IRequest, res: Response) => {
-//     if (!req.file) {
-//       throw new RouteError("please upload a file", 400);
-//     }
-
-//     const { userId } = req;
-//     console.log("public id: ", String(req.query.publicId));
-//     const result = await uploadMealImage({
-//       file: req.file,
-//       userId,
-//       publicId: String(req.query.publicId),
-//     });
-
-//     res.json(result);
-//   }),
-// );
 
 export default router;

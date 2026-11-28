@@ -1,7 +1,7 @@
 import { UserEntity } from "models/users/users.entity";
 import { SessionEntity } from "models/session/session.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
-import { UserRole } from "controllers/users/types_users";
+import { UserRole, UserStatus } from "controllers/users/types_users";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -14,6 +14,7 @@ export function makeUser(overrides: Partial<UserEntity> = {}): UserEntity {
     phone: "+2348000000000",
     role: UserRole.CUSTOMER,
     emailVerified: true,
+    status: UserStatus.ACTIVE,
     ...overrides,
   });
 }

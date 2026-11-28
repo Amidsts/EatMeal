@@ -18,7 +18,7 @@ export async function getUserProfile(userId: string) {
 export async function updateUserProfile(
   userId: string,
   data: Partial<
-    Pick<UserEntity, "firstName" | "lastName" | "phone" | "profileImageUrl">
+    Pick<UserEntity, "firstName" | "lastName" | "phone" | "avatar">
   >,
 ) {
   logger.info("update user profile request", {

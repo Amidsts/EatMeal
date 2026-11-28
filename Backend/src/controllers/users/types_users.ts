@@ -10,6 +10,12 @@ export enum JwtTokenAudience {
   APP_USERS = "app-users",
   REFRESH_TOKEN = "refresh-token",
 }
+export enum UserStatus {
+  ACTIVE = "ACTIVE",
+  SUSPENDED = "SUSPENDED",
+  DEACTIVATED = "DEACTIVATED",
+}
+
 export enum UserRole {
   CUSTOMER = "CUSTOMER",
   COOK = "COOK",

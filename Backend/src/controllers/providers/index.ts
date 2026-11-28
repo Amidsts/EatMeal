@@ -1,6 +1,6 @@
 import { RouteError } from "configs/errors";
-import { getStringFlag } from "controllers/featureFlag";
-import { FlagKeys } from "controllers/featureFlag/flagKeys";
+import { getStringConfig } from "controllers/config";
+import { ConfigKeys } from "controllers/config/configKeys";
 import { handlePaystack } from "controllers/paystack/handlePaystackTransaction";
 import { Provider } from "utils/types";
 import { TransactionProviderHandler } from "./types_providers";
@@ -11,8 +11,8 @@ export async function getProviderHandler(): Promise<{
   provider: Provider;
   handler: TransactionProviderHandler;
 }> {
-  const provider = await getStringFlag(
-    FlagKeys.ACTIVE_PROVIDER,
+  const provider = await getStringConfig(
+    ConfigKeys.ACTIVE_PROVIDER,
     Provider.PAYSTACK,
   );
 

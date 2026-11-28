@@ -1,5 +1,4 @@
 import { RouteError } from "configs/errors";
-import { uploadImage } from "configs/fileStorage";
 import { UserRole } from "controllers/users/types_users";
 import { sendNewMealPushNotification } from "workers/queues";
 import { MealEntity } from "models/meal/meal.entity";
@@ -58,7 +57,7 @@ export async function addMeal(params: {
   return meal;
 }
 
-export async function getMeal(mealId: string, userId?: string) {
+export async function getMeal(mealId: string, userId: string) {
   logger.info("Fetching a meal", { mealId, userId });
   const user = await getUser(userId);
 
@@ -101,38 +100,6 @@ export async function getMeals({
 
   const { limit: count, skip } = handlePaginate({ per_page: limit, page });
   return await MealEntity.getMeals({}, skip, count);
-}
-
-//TODO: improve this to upload image to GCP
-export async function uploadMealImage({
-  userId,
-  file,
-  publicId,
-}: {
-  userId: string;
-  file: Express.Multer.File;
-  publicId?: string;
-}) {
-  logger.info("Uploading image for meal", { userId });
-  // await getUser(userId);
-
-  try {
-    const result = await uploadImage({
-      folderName: "meal-images",
-      file,
-      resourceType: "image",
-      ...(publicId && { publicId }),
-    });
-
-    return {
-      imageUrl: (result as any).secure_url,
-      publicId: (result as any).public_id,
-      metadata: result,
-    };
-  } catch (error) {
-    logger.error("Error uploading image for meal", { userId, error });
-    throw error;
-  }
 }
 
 //save to mealEntity like this

@@ -8,8 +8,8 @@ import { DisbursementEntity } from "models/disbursement/disbursement.entity";
 import { DisbursementStatus } from "models/disbursement/disbursement.types";
 import { ActivityEntity } from "models/activity/activity.entity";
 import { getUser } from "controllers/auth/util_auth";
-import { getArrayFlag } from "controllers/featureFlag";
-import { FlagKeys } from "controllers/featureFlag/flagKeys";
+import { getArrayConfig } from "controllers/config";
+import { ConfigKeys } from "controllers/config/configKeys";
 import { creditWalletFunding } from "controllers/paystack/funding";
 import { resolveParkedPendingFund } from "controllers/walletFunding";
 import { submitDisbursement } from "controllers/disbursement/requestWithdrawal";
@@ -174,8 +174,8 @@ async function withParkedWalletFunding(
 }
 
 async function assertWalletOpsAdmin(adminId: string): Promise<void> {
-  const whitelistedAdmins = await getArrayFlag<string>(
-    FlagKeys.WALLET_OPS_WHITELISTED_ADMINS,
+  const whitelistedAdmins = await getArrayConfig<string>(
+    ConfigKeys.WALLET_OPS_WHITELISTED_ADMINS,
     [],
   );
   if (!whitelistedAdmins.includes(adminId)) {

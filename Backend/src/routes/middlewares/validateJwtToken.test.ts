@@ -3,7 +3,7 @@ import sinon from "sinon";
 import jwt from "jsonwebtoken";
 import { RouteError } from "configs/errors";
 import { errors } from "utils/errors";
-import { UserRole } from "controllers/users/types_users";
+import { UserRole, UserStatus } from "controllers/users/types_users";
 import * as utilAuth from "controllers/auth/util_auth";
 import { SessionEntity } from "models/session/session.entity";
 import { UserEntity } from "models/users/users.entity";
@@ -29,8 +29,11 @@ describe("validateJwtToken() authenticates requests using the Bearer access toke
     revoke = sinon.stub(utilAuth, "revokeActiveSessions").resolves();
   });
 
-  async function run(authorization?: string) {
-    const req = fakeReq({ headers: authorization ? { authorization } : {} });
+  async function run(authorization?: string, method = "GET") {
+    const req = fakeReq({
+      method,
+      headers: authorization ? { authorization } : {},
+    });
     const next = fakeNext();
     await validateJwtToken(req, fakeRes(), next);
     return { req: req as IRequest, next };
@@ -126,5 +129,50 @@ describe("validateJwtToken() authenticates requests using the Bearer access toke
     const err = next.firstCall.args[0];
     expect(err).to.be.instanceOf(jwt.JsonWebTokenError);
     expect(err.message).to.equal("jwt audience invalid. expected: web-users");
+  });
+
+  describe("account status gate", () => {
+    const header = () => bearer({ userId: "user-1", sessionId: "session-1" });
+
+    function expect403(next: sinon.SinonStub, message: string) {
+      const err = next.firstCall.args[0];
+      expect(err).to.be.instanceOf(RouteError);
+      expect(err.statusCode).to.equal(403);
+      expect(err.message).to.equal(message);
+    }
+
+    it("should select the user's status along with the role", async () => {
+      await run(header());
+      expect(findUser.firstCall.args[0].select).to.deep.equal({
+        id: true,
+        role: true,
+        status: true,
+      });
+    });
+
+    it("should let a SUSPENDED user through on a GET request", async () => {
+      findUser.resolves(makeUser({ status: UserStatus.SUSPENDED }));
+      const { req, next } = await run(header(), "GET");
+      expect(next.calledOnceWithExactly()).to.equal(true);
+      expect(req.userId).to.equal("user-1");
+    });
+
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      it(`should reject a SUSPENDED user with 403 on a ${method} request`, async () => {
+        findUser.resolves(makeUser({ status: UserStatus.SUSPENDED }));
+        const { req, next } = await run(header(), method);
+        expect403(next, errors.ACCOUNT_SUSPENDED);
+        expect(req.userId).to.equal(undefined);
+        expect(revoke.called).to.equal(false);
+      });
+    }
+
+    it("should revoke every session and return 403 for a DEACTIVATED user, even on GET", async () => {
+      findUser.resolves(makeUser({ status: UserStatus.DEACTIVATED }));
+      const { req, next } = await run(header(), "GET");
+      expect403(next, errors.ACCOUNT_DEACTIVATED);
+      expect(revoke.calledOnceWithExactly({ userId: "user-1" })).to.equal(true);
+      expect(req.userId).to.equal(undefined);
+    });
   });
 });

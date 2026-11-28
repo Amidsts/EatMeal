@@ -110,19 +110,6 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
       clock.tick(15 * 60 * 1000 + 1000);
       expect(() => verifyToken({ token })).to.throw(TokenExpiredError, "jwt expired");
     });
-
-    it("should ignore an audience passed in options and still require the web-users audience", () => {
-      const token = generateAccessToken({
-        data: { userId: "u1" },
-        audience: JwtTokenAudience.APP_USERS,
-      });
-      expect(() =>
-        verifyToken({ token, options: { audience: JwtTokenAudience.APP_USERS } }),
-      ).to.throw(
-        jwt.JsonWebTokenError,
-        "jwt audience invalid. expected: web-users",
-      );
-    });
   });
 
   describe("generateRefreshToken() and hashToken() create and hash refresh tokens", () => {

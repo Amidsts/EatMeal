@@ -1,6 +1,8 @@
 export const errors = {
   SESSION_EXPIRED: "Session expired. Please login again",
   INVALID_TOKEN: "invalid token",
+  ACCOUNT_SUSPENDED: "Your account is suspended. You can only view your data",
+  ACCOUNT_DEACTIVATED: "Your account has been deactivated",
   NOT_A_COOK: (name: string) => `${name} is not a cook`,
   NOT_A_CUSTOMER: (name: string) => `${name} is not a customer`,
   ORDER_NOT_FOUND: "Order not found",
@@ -61,10 +63,17 @@ export const errors = {
   ORDER_PAYMENT_IN_PROGRESS: "This order is already being paid",
   ORDER_PENDING_FUND_MISSING: (orderId: string) =>
     `order ${orderId} has no pending fund`,
-  FEATURE_FLAG_NOT_ALLOWED: "admin not allowed to manage feature flags",
-  FEATURE_FLAG_NOT_FOUND: (key: string) => `Feature flag "${key}" not found`,
-  FEATURE_FLAG_PROTECTED: (key: string) =>
-    `Feature flag "${key}" cannot be deleted`,
+  CONFIG_NOT_ALLOWED: "admin not allowed to manage config",
+  CONFIG_KEY_UNKNOWN: (key: string) => `Config key "${key}" not found`,
+  CONFIG_VALUE_INVALID: (key: string, valueType: string) =>
+    `Value for "${key}" must be a valid ${valueType}`,
+  CONFIG_VALUE_WRONG_TYPE: (key: string, expected: string) =>
+    `Config "${key}" is not a ${expected}`,
+  CONFIG_VALUE_OUT_OF_BOUNDS: (key: string) =>
+    `Value for "${key}" is outside its allowed bounds`,
+  CONFIG_WHITELIST_INVALID: (key: string) =>
+    `Value for "${key}" must be a non-empty list of admin user IDs`,
+  CONFIG_CANNOT_REMOVE_SELF: "You cannot remove yourself from the config admin whitelist",
   TOO_MANY_REQUESTS: "Too many requests, please try again later",
   ACCOUNT_EXISTS: "An account with this credential already exists, please sign in",
   ACCOUNT_NOT_FOUND: "Account does not exist",

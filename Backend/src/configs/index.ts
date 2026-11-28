@@ -1,40 +1,49 @@
 import "dotenv/config";
+import { DEVELOPMENT, validateEnv } from "./validations.config";
 
-const { env } = process;
-
-const isDev = env.NODE_ENV === "DEVELOPMENT";
+const env = validateEnv(process.env);
+const isDev = env.NODE_ENV === DEVELOPMENT;
 
 const appConfig = {
-  environment: env.NODE_ENV,
-  port: env.PORT,
+  environment: env.NODE_ENV as string,
+  port: env.PORT as number,
   isDev,
-  databaseUri: env.DATABASE_URL || "",
-  allowedOrigins: env.ALLOWED_ORIGINS?.split(",") || [],
-  synchronizeOrm: env.SYNCHRONIZE_ORM || false,
+  databaseUri: (env.DATABASE_URL as string) || "",
+  allowedOrigins: (env.ALLOWED_ORIGINS as string)
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+  synchronizeOrm: env.SYNCHRONIZE_ORM as boolean,
 
-  jwtAccessTokenSecret: requireJwtSecret(),
+  jwtAccessTokenSecret: resolveJwtSecret(env),
   jwtAccessTokenTtlInMinutes: minutesToTimespan(
     env.JWT_ACCESS_TOKEN_TTL_IN_MINUTES,
     15,
   ),
-  refreshTokenTtlDays: Number(env.REFRESH_TOKEN_TTL_DAYS) || 30,
-  mailgunApiKey: env.MAILGUN_API_KEY,
-  mailgunDomain: env.MAILGUN_DOMAIN,
-  appEmail: env.MAILGUN_APP_FROM_EMAIL,
-  mailgunBaseUrl: env.MAILGUN_BASE_URL,
+  refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS as number,
 
-  redisUrl: env.REDIS_URL || "redis://localhost:6379",
-  otpTtlSeconds: Number(env.OTP_TTL_SECONDS) || 300,
-  adminSeedEmail: env.ADMIN_SEED_EMAIL || "",
+  mailgunApiKey: env.MAILGUN_API_KEY as string,
+  mailgunDomain: env.MAILGUN_DOMAIN as string,
+  appEmail: env.MAILGUN_APP_FROM_EMAIL as string,
+  mailgunBaseUrl: env.MAILGUN_BASE_URL as string,
 
-  paystackSecretKey: env.PAYSTACK_SECRET_KEY || "",
-  paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK || "test-bank",
+  redisUrl: env.REDIS_URL as string,
+  otpTtlSeconds: env.OTP_TTL_SECONDS as number,
+  adminSeedEmail: env.ADMIN_SEED_EMAIL as string,
+
+  paystackSecretKey: (env.PAYSTACK_SECRET_KEY as string) || "",
+  paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK as string,
+
+  otel: {
+    enabled: env.OTEL_ENABLED as boolean,
+    endpoint: (env.OTEL_EXPORTER_OTLP_ENDPOINT as string) || undefined,
+    serviceName: env.OTEL_SERVICE_NAME as string,
+  },
 };
 
-function requireJwtSecret(): string {
-  const secret = env.JWT_ACCESS_TOKEN_SECRET;
-  if (secret) return secret;
-  if (isDev) return "wtAccessTokenSecret";
+export function resolveJwtSecret(env: Record<string, any>): string {
+  if (env.JWT_ACCESS_TOKEN_SECRET) return env.JWT_ACCESS_TOKEN_SECRET;
+  if (env.NODE_ENV === DEVELOPMENT) return "hjsccessTokenSecret";
   throw new Error("JWT_ACCESS_TOKEN_SECRET must be set");
 }
 

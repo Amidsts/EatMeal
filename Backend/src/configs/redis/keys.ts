@@ -4,4 +4,5 @@ export const redisKeys = {
   ipRateLimitKey: (ip: string, scope: string) => `rl:ip:${scope}:${ip}`,
   emailRateLimitKey: (email: string, scope: string) =>
     `rl:email:${scope}:${email}`,
+  configKey: (key: string) => `config:${key}`,
 };

@@ -31,7 +31,3 @@ export const addAMealByCookIdSchema = Joi.object({
   // picks a delivery option at checkout (see createOrderSchema) and the fee is fixed
   pickupAddress: Joi.string().optional(),
 });
-
-export const imageUploadSchema = Joi.object({
-  publicId: Joi.string().optional(),
-});

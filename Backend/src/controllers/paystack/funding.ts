@@ -17,8 +17,8 @@ import {
   PaystackChargeWebhookEvent,
   PaystackTransactionResponse,
 } from "./types_paystack";
-import { getNumberFlag } from "controllers/featureFlag";
-import { FlagKeys } from "controllers/featureFlag/flagKeys";
+import { getNumberConfig } from "controllers/config";
+import { ConfigKeys } from "controllers/config/configKeys";
 import { Provider } from "utils/types";
 import createLogger, { ModuleType } from "utils/logger";
 import { addMoney, compareMoney } from "utils/money";
@@ -256,7 +256,7 @@ async function verifyWalletFundingTransaction(
     return;
   }
 
-  const maxBalance = await getNumberFlag(FlagKeys.WALLET_MAX_BALANCE, 0);
+  const maxBalance = await getNumberConfig(ConfigKeys.WALLET_MAX_BALANCE, 0);
   if (maxBalance > 0) {
     const userAccountBalance = await AccountBalanceEntity.findOneBy({
       userId: userId,

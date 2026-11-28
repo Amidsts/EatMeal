@@ -1,4 +1,4 @@
-import { UserRole } from "controllers/users/types_users";
+import { UserRole, UserStatus } from "controllers/users/types_users";
 import {
   Entity,
   PrimaryColumn,
@@ -29,13 +29,20 @@ export class UserEntity extends BaseEntity {
   phone: string;
 
   @Column({ name: "role", type: "varchar", length: 50, nullable: true })
-  role: UserRole
+  role: UserRole;
+
+  @Column({
+    name: "status",
+    type: "varchar",
+    default: UserStatus.ACTIVE,
+  })
+  status: UserStatus;
 
   @Column({ name: "email_verified", type: "boolean", default: false })
   emailVerified: boolean;
 
-  @Column({ name: "profile_image_url", type: "varchar", nullable: true })
-  profileImageUrl: string;
+  @Column({ name: "avatar", type: "varchar", nullable: true })
+  avatar: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt: Date;
@@ -54,6 +61,6 @@ export class UserEntity extends BaseEntity {
     await this.getRepository().update(criteria, data);
     const user = await this.findOneBy(criteria);
 
-    return user!
+    return user!;
   }
 }

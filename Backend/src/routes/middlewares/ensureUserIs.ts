@@ -14,12 +14,15 @@ const ROLE_LABEL: Record<UserRole, string> = {
   [UserRole.SYSTEM]: "a system user",
 };
 
+/** Allows the request when the user holds any of the given roles. */
 export const ensureUserIs =
-  (requiredRole: UserRole) =>
+  (...allowedRoles: UserRole[]) =>
   (req: Request, _res: Response, next: NextFunction) => {
     const { userId, role } = req as IRequest;
-    if (role !== requiredRole) {
-      const message = `user is not ${ROLE_LABEL[requiredRole]}`;
+    if (!role || !allowedRoles.includes(role)) {
+      const message = `user is not ${allowedRoles
+        .map((allowed) => ROLE_LABEL[allowed])
+        .join(" or ")}`;
       logger.info(message, { userId, role });
       return next(new RouteError(message, 403));
     }

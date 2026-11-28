@@ -37,3 +37,24 @@ describe("ensureUserIs() only lets users with the required role through", () => 
     });
   }
 });
+
+describe("ensureUserIs(...roles) allows any of several roles", () => {
+  const guard = ensureUserIs(UserRole.COOK, UserRole.RIDER);
+
+  for (const role of [UserRole.COOK, UserRole.RIDER]) {
+    it(`should call next() without an error when the user is a ${role}`, () => {
+      const next = fakeNext();
+      guard(fakeReq({ userId: "u1", role }), fakeRes(), next);
+      expect(next.calledOnceWithExactly()).to.equal(true);
+    });
+  }
+
+  it("should pass a 403 RouteError naming every allowed role when the user holds none", () => {
+    const next = fakeNext();
+    guard(fakeReq({ userId: "u1", role: UserRole.CUSTOMER }), fakeRes(), next);
+    const err = next.firstCall.args[0];
+    expect(err).to.be.instanceOf(RouteError);
+    expect(err.statusCode).to.equal(403);
+    expect(err.message).to.equal("user is not a cook or a rider");
+  });
+});

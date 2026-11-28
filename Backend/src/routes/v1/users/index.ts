@@ -31,12 +31,12 @@ router.patch(
   "/me",
   validateInput(updateUserProfileSchema),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    const { firstName, lastName, phone, profileImageUrl } = req.body;
+    const { firstName, lastName, phone, avatar } = req.body;
     const result = await updateUserProfile(req.userId, {
       firstName,
       lastName,
       phone,
-      profileImageUrl,
+      avatar,
     });
     res.json(result);
   }),

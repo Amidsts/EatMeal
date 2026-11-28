@@ -10,8 +10,8 @@ import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
 import { ActivityEntity } from "models/activity/activity.entity";
 import { BankAccountEntity } from "models/bankAccounts/bank_accounts.entity";
 import { initiatePaystackTransfer } from "controllers/paystack/client";
-import { getNumberFlag } from "controllers/featureFlag";
-import { FlagKeys } from "controllers/featureFlag/flagKeys";
+import { getNumberConfig } from "controllers/config";
+import { ConfigKeys } from "controllers/config/configKeys";
 import createLogger, { ModuleType } from "utils/logger";
 import { addMoney, compareMoney, toMoney } from "utils/money";
 import { errors } from "utils/errors";
@@ -40,8 +40,8 @@ export async function requestWithdrawal({
   idempotencyKey: string;
 }): Promise<DisbursementEntity> {
   const withdrawalAmount = toMoney(amount);
-  const minAmount = await getNumberFlag(
-    FlagKeys.WITHDRAWAL_MIN_AMOUNT,
+  const minAmount = await getNumberConfig(
+    ConfigKeys.WITHDRAWAL_MIN_AMOUNT,
     DEFAULT_WITHDRAWAL_MIN_AMOUNT,
   );
   if (compareMoney(withdrawalAmount, minAmount) < 0) {
@@ -175,7 +175,7 @@ async function callPaystackTransfer(
 }
 
 async function checkDailyLimit(userId: string, amount: string): Promise<void> {
-  const dailyLimit = await getNumberFlag(FlagKeys.WITHDRAWAL_DAILY_LIMIT, 0);
+  const dailyLimit = await getNumberConfig(ConfigKeys.WITHDRAWAL_DAILY_LIMIT, 0);
   if (dailyLimit <= 0) return;
 
   const withdrawnToday = await DisbursementEntity.getDailyTotal(userId);

@@ -6,11 +6,8 @@ import {
   UpdateDateColumn,
   BaseEntity,
   FindOptionsWhere,
-  ManyToOne,
-  JoinColumn,
 } from "typeorm";
 import { QuantityUnit } from "./types_meal_entity";
-import { UserEntity } from "models/users/users.entity";
 import { UserLocationEntity } from "models/userLocations/user_location.entity";
 import { Currency } from "utils/types";
 
@@ -66,9 +63,6 @@ export class MealEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamp with time zone" })
   updatedAt: Date;
 
-  @ManyToOne(() => UserEntity, (user) => user.meals)
-  @JoinColumn({ name: "cook_id" })
-  cook: UserEntity;
 
   static async createMeal(data: Partial<MealEntity>): Promise<MealEntity> {
     return this.getRepository().save(data);
@@ -84,18 +78,10 @@ export class MealEntity extends BaseEntity {
     criteria: FindOptionsWhere<MealEntity>,
     take: number = 30,
     skip: number = 0,
-  ): Promise<MealEntity[] | null> {
+  ): Promise<MealEntity[]> {
     return this.find({
       where: criteria,
       relations: ["cook"],
-      select: {
-        cook: {
-          id: true,
-          fullName: true,
-          bio: true,
-          profileImageUrl: true,
-        },
-      },
       order: { createdAt: "DESC" },
       skip,
       take,

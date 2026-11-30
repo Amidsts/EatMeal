@@ -13,15 +13,15 @@ import {
   JoinColumn,
 } from "typeorm";
 import { UserEntity } from "models/users/users.entity";
-import { DisbursementStatus } from "./disbursement.types";
+import { PayoutStatus } from "./payout.types";
 
 // reference: our idempotency key, stored before Paystack is called.
 @Index(["reference"], { unique: true })
 @Index(["status", "updatedAt"], {
   where: `"status" IN ('PENDING', 'SENT_FOR_PAYOUT')`,
 })
-@Entity({ name: "disbursement" })
-export class DisbursementEntity extends BaseEntity {
+@Entity({ name: "payout" })
+export class Payouts extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
@@ -44,24 +44,24 @@ export class DisbursementEntity extends BaseEntity {
     scale: 6,
     nullable: true,
   })
-  fee: string
+  fee: string;
 
   @Column({ name: "recipient_code", type: "varchar", nullable: true })
-  recipientCode: string
+  recipientCode: string;
 
   @Column({
     name: "status",
     type: "varchar",
     length: 20,
-    default: DisbursementStatus.PENDING,
+    default: PayoutStatus.PENDING,
   })
-  status: DisbursementStatus;
+  status: PayoutStatus;
 
   @Column({ name: "provider_transfer_code", type: "varchar", nullable: true })
-  providerTransferCode: string
+  providerTransferCode: string;
 
   @Column({ name: "failure_reason", type: "varchar", nullable: true })
-  failureReason: string
+  failureReason: string;
 
   @Column({ name: "metadata", type: "jsonb", default: {} })
   metadata: Record<string, unknown>;
@@ -76,50 +76,53 @@ export class DisbursementEntity extends BaseEntity {
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
 
-  static async getDisbursement(
-    criteria: FindOptionsWhere<DisbursementEntity>,
-  ): Promise<DisbursementEntity | null> {
+  static async getPayout(
+    criteria: FindOptionsWhere<Payouts>,
+  ): Promise<Payouts | null> {
     return this.getRepository().findOne({ where: criteria });
   }
 
   /** Idempotent on reference: returns the existing row on replay. */
   static async insertData(
-    data: Partial<DisbursementEntity>,
-  ): Promise<{ disbursement: DisbursementEntity; created: boolean }> {
+    data: Partial<Payouts>,
+  ): Promise<{ payout: Payouts; created: boolean }> {
     const inserted = await this.getRepository()
       .createQueryBuilder()
       .insert()
-      .into(DisbursementEntity)
+      .into(Payouts)
       .values(data)
       .orIgnore()
       .execute();
 
-    const disbursement = (await this.getRepository().findOne({
+    const payout = (await this.getRepository().findOne({
       where: { reference: data.reference },
     }))!;
-    return { disbursement, created: !!inserted.identifiers[0]?.id };
+    return { payout, created: !!inserted.identifiers[0]?.id };
   }
 
   /** Optimistic transition; returns false if another writer moved it first. */
   static async transition(
     id: string,
-    from: DisbursementStatus,
-    data: Partial<DisbursementEntity>,
+    from: PayoutStatus,
+    data: Partial<Payouts>,
   ): Promise<boolean> {
-    const result = await this.getRepository().update({ id, status: from }, data);
+    const result = await this.getRepository().update(
+      { id, status: from },
+      data,
+    );
     return result.affected === 1;
   }
 
   static async getStuck(
     olderThanMinutes: number,
     take: number = 50,
-  ): Promise<DisbursementEntity[]> {
+  ): Promise<Payouts[]> {
     return this.find({
       where: {
         status: In([
-          DisbursementStatus.PENDING,
-          DisbursementStatus.SENT_FOR_PAYOUT,
-          DisbursementStatus.FAILED,
+          PayoutStatus.PENDING,
+          PayoutStatus.SENT_FOR_PAYOUT,
+          PayoutStatus.FAILED,
         ]),
         updatedAt: LessThan(new Date(Date.now() - olderThanMinutes * 60_000)),
       },
@@ -127,16 +130,16 @@ export class DisbursementEntity extends BaseEntity {
     });
   }
 
-  /** Sum of today's withdrawals that still hold or moved money (not REVERSED). */
+  /** Sum of today's payouts that still hold or moved money (not REVERSED). */
   static async getDailyTotal(userId: string): Promise<string> {
     const { sum } = await this.getRepository()
-      .createQueryBuilder("disbursement")
-      .select("COALESCE(SUM(disbursement.amount), 0)", "sum")
-      .where("disbursement.user_id = :userId", { userId })
-      .andWhere("disbursement.status != :reversed", {
-        reversed: DisbursementStatus.REVERSED,
+      .createQueryBuilder("payout")
+      .select("COALESCE(SUM(payout.amount), 0)", "sum")
+      .where("payout.user_id = :userId", { userId })
+      .andWhere("payout.status != :reversed", {
+        reversed: PayoutStatus.REVERSED,
       })
-      .andWhere("disbursement.created_at >= date_trunc('day', now())")
+      .andWhere("payout.created_at >= date_trunc('day', now())")
       .getRawOne();
 
     return String(sum);

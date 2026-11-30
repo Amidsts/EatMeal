@@ -9,7 +9,7 @@ import {
   PaystackTransferWebhookEvent,
   PaystackWebhookEvent,
 } from "./types_paystack";
-import { processTransferEvent } from "controllers/disbursement/processTransferEvent";
+import { processTransferEvent } from "controllers/payout/processTransferEvent";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Controller, "PAYSTACK_WEBHOOK");

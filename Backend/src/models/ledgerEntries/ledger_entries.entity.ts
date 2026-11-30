@@ -19,7 +19,7 @@ const SYSTEM_USER_PREFIX = "base_";
 
 // TODO(Hameedat): revisit posting uniqueness key — (reference_type, reference_id)
 // is not unique per posting (order pending fund + refund, cook + rider payout pairs,
-// withdrawal hold + undo). Needs a DB-enforced UNIQUE index so concurrent
+// payout hold + undo). Needs a DB-enforced UNIQUE index so concurrent
 // replays can't both post.
 @Index(["userId", "currency"])
 @Index(["referenceType", "referenceId"])

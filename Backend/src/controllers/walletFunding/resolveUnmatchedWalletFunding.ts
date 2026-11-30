@@ -4,16 +4,16 @@ import { WalletFundingEntity } from "models/walletFunding/wallet_funding.entity"
 import { WalletFundingStatus } from "models/walletFunding/wallet_funding.types";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
 import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
-import { DisbursementEntity } from "models/disbursement/disbursement.entity";
-import { DisbursementStatus } from "models/disbursement/disbursement.types";
+import { Payouts } from "models/payout/payout.entity";
+import { PayoutStatus } from "models/payout/payout.types";
 import { ActivityEntity } from "models/activity/activity.entity";
 import { getUser } from "controllers/auth/util_auth";
 import { getArrayConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
 import { creditWalletFunding } from "controllers/paystack/funding";
 import { resolveParkedPendingFund } from "controllers/walletFunding";
-import { submitDisbursement } from "controllers/disbursement/requestWithdrawal";
-import { WALLET_FUNDING_REFUND_KIND } from "controllers/disbursement/applyDisbursementEvent";
+import { submitPayout } from "controllers/payout/requestPayout";
+import { WALLET_FUNDING_REFUND_KIND } from "controllers/payout/applyPayoutEvent";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
 
@@ -85,8 +85,8 @@ export async function resolveUnmatchedWalletFunding({
 
 /**
  * Ops gives up matching and sends the money back to the sender. No entries:
- * this funding never credited a balance. The Disbursement carries the
- * outbound transfer and is marked so applyDisbursementEvent posts no undo.
+ * this funding never credited a balance. The Payout carries the
+ * outbound transfer and is marked so applyPayoutEvent posts no undo.
  */
 export async function refundUnmatchedWalletFunding({
   adminId,
@@ -99,18 +99,18 @@ export async function refundUnmatchedWalletFunding({
 }): Promise<WalletFundingEntity> {
   await assertWalletOpsAdmin(adminId);
 
-  let refund: DisbursementEntity;
+  let refund: Payouts;
   const walletFunding = await withParkedWalletFunding(
     walletFundingId,
     async (walletFunding) => {
-      ({ disbursement: refund } = await DisbursementEntity.insertData({
+      ({ payout: refund } = await Payouts.insertData({
         reference: `wallet_funding_refund_${walletFundingId}`,
         // the unmatched sender has no users row; base_ngn owns the refund
         userId: getBaseUserId(walletFunding.currency),
         amount: walletFunding.amount,
         currency: walletFunding.currency,
         recipientCode,
-        status: DisbursementStatus.PENDING,
+        status: PayoutStatus.PENDING,
         metadata: { kind: WALLET_FUNDING_REFUND_KIND, walletFundingId },
       }));
 
@@ -130,7 +130,7 @@ export async function refundUnmatchedWalletFunding({
         referenceType: ReferenceType.WALLET_FUNDING,
         referenceId: walletFundingId,
         status: WalletFundingStatus.REFUNDED,
-        metadata: { adminId, disbursementId: refund.id },
+        metadata: { adminId, payoutId: refund.id },
       }).catch((e) => {
         logger.error(e.message);
       });
@@ -138,7 +138,7 @@ export async function refundUnmatchedWalletFunding({
   );
 
   // outside the lock: never hold it while waiting on Paystack
-  await submitDisbursement(refund!);
+  await submitPayout(refund!);
   return walletFunding;
 }
 

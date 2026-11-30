@@ -17,9 +17,9 @@ import {
   deliveryIdParamSchema,
   offerIdParamSchema,
   riderAvailabilitySchema,
-  withdrawalSchema,
+  payoutSchema,
 } from "./validations.rider";
-import { requestWithdrawal } from "controllers/disbursement/requestWithdrawal";
+import { requestPayout } from "controllers/payout/requestPayout";
 import { RouteError } from "configs/errors";
 import { errors } from "utils/errors";
 
@@ -112,8 +112,8 @@ router.post(
 );
 
 router.post(
-  "/withdrawals",
-  validateInput(withdrawalSchema),
+  "/payouts",
+  validateInput(payoutSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
     const { userId } = req;
     const { amount } = req.body;
@@ -122,7 +122,7 @@ router.post(
       throw new RouteError(errors.IDEMPOTENCY_KEY_REQUIRED, 400);
     }
 
-    const result = await requestWithdrawal({ userId, amount, idempotencyKey });
+    const result = await requestPayout({ userId, amount, idempotencyKey });
     res.status(201).json(result);
   }),
 );

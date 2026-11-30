@@ -18,7 +18,7 @@ export const failDeliverySchema = Joi.object({
   note: Joi.string().trim().min(1).max(500).required(),
 });
 
-export const withdrawalSchema = Joi.object({
+export const payoutSchema = Joi.object({
   amount: Joi.string()
     .pattern(/^\d+(\.\d{1,2})?$/)
     .required(),

@@ -1,20 +1,20 @@
-import { DisbursementEvent } from "models/disbursement/disbursement.types";
+import { PayoutEvent } from "models/payout/payout.types";
 import { PaystackTransferWebhookEvent } from "controllers/paystack/types_paystack";
 import createLogger, { ModuleType } from "utils/logger";
-import { applyDisbursementEvent } from "./applyDisbursementEvent";
+import { applyPayoutEvent } from "./applyPayoutEvent";
 
 const logger = createLogger(ModuleType.Controller, "TRANSFER_WEBHOOK");
 
 const transferWebhookEvent: Record<
   PaystackTransferWebhookEvent["event"],
-  DisbursementEvent
+  PayoutEvent
 > = {
-  "transfer.success": DisbursementEvent.SUCCESS,
-  "transfer.failed": DisbursementEvent.FAILED,
-  "transfer.reversed": DisbursementEvent.REVERSED,
+  "transfer.success": PayoutEvent.SUCCESS,
+  "transfer.failed": PayoutEvent.FAILED,
+  "transfer.reversed": PayoutEvent.REVERSED,
 };
 
-/** transfer.* webhooks route through the same applyDisbursementEvent as the API and sweeper. */
+/** transfer.* webhooks route through the same applyPayoutEvent as the API and sweeper. */
 export async function processTransferEvent(
   payload: PaystackTransferWebhookEvent,
 ): Promise<void> {
@@ -28,7 +28,7 @@ export async function processTransferEvent(
     return;
   }
 
-  await applyDisbursementEvent(reference, event, {
+  await applyPayoutEvent(reference, event, {
     transferCode: payload.data?.transfer_code,
     // data.reason is the transfer narration we sent; the outcome is in
     // gateway_response

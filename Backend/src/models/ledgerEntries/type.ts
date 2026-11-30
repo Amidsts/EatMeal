@@ -1,7 +1,7 @@
 export enum ReferenceType {
   WALLET_FUNDING = "WALLET_FUNDING",
   PENDING_FUND = "PENDING_FUND",
-  DISBURSEMENT = "DISBURSEMENT",
+  PAYOUT = "PAYOUT",
 }
 
 export function getBaseUserId(currency: string): string {

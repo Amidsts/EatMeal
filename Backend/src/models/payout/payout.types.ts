@@ -1,4 +1,4 @@
-export enum DisbursementStatus {
+export enum PayoutStatus {
   PENDING = "PENDING",
   SENT_FOR_PAYOUT = "SENT_FOR_PAYOUT",
   SETTLED = "SETTLED",
@@ -6,7 +6,7 @@ export enum DisbursementStatus {
   REVERSED = "REVERSED",
 }
 
-export enum DisbursementEvent {
+export enum PayoutEvent {
   API_ACCEPTED = "api_accepted",
   API_REJECTED = "api_rejected",
   API_UNKNOWN = "api_unknown",

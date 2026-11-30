@@ -32,7 +32,7 @@ export async function emailSignUp({
   const existing = await UserEntity.findOneBy({ email });
   if (existing) {
     logger.info("signup rejected, account exists", { email });
-    throw new RouteError(errors.INVALID_CREDENTIAL, 401);
+    throw new RouteError(errors.ACCOUNT_EXISTS, 401);
   }
 
   try {
@@ -40,7 +40,7 @@ export async function emailSignUp({
   } catch (error: any) {
     if (error?.code === "23505") {
       logger.info("signup rejected, concurrent signup", { email });
-      throw new RouteError(errors.INVALID_CREDENTIAL, 401);
+      throw new RouteError(errors.ACCOUNT_EXISTS, 401);
     }
     throw error;
   }
@@ -56,6 +56,9 @@ export async function emailLogin(email: string) {
     logger.info("Account does not exist", { email });
     throw new RouteError(errors.INVALID_CREDENTIAL, 401);
   }
+
+  //verify user is ACtive, if user is not active throw
+  //create a reuseable function that throw for suspended user, throw for Deactivated account and use everywhere these check are done
 
   await createOtp(email);
   return "We've sent an OTP to this email";

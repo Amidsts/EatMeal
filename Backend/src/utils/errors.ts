@@ -46,10 +46,10 @@ export const errors = {
   UNABLE_TO_ACCEPT_OFFER: "unable to accept delivery offer",
   UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason: string) =>
     `delivery ${reason} not allowed`,
-  WITHDRAWAL_BELOW_MINIMUM: (min: number) =>
-    `Withdrawal amount must be at least ${min}`,
-  WITHDRAWAL_IN_PROGRESS: "A withdrawal is already in progress",
-  WITHDRAWAL_DAILY_LIMIT_EXCEEDED: "Daily withdrawal limit exceeded",
+  PAYOUT_BELOW_MINIMUM: (min: number) =>
+    `payout amount must be at least ${min}`,
+  PAYOUT_IN_PROGRESS: "A payout is already in progress",
+  PAYOUT_DAILY_LIMIT_EXCEEDED: "Daily payout limit exceeded",
   IDEMPOTENCY_KEY_REUSED: "Idempotency-Key already used for another request",
   IDEMPOTENCY_KEY_REQUIRED: "Idempotency-Key header is required",
   PAYOUT_ACCOUNT_MISSING: "Please set up a payout bank account first",
@@ -73,14 +73,16 @@ export const errors = {
     `Value for "${key}" is outside its allowed bounds`,
   CONFIG_WHITELIST_INVALID: (key: string) =>
     `Value for "${key}" must be a non-empty list of admin user IDs`,
-  CONFIG_CANNOT_REMOVE_SELF: "You cannot remove yourself from the config admin whitelist",
+  CONFIG_CANNOT_REMOVE_SELF:
+    "You cannot remove yourself from the config admin whitelist",
   TOO_MANY_REQUESTS: "Too many requests, please try again later",
-  ACCOUNT_EXISTS: "An account with this credential already exists, please sign in",
+  ACCOUNT_EXISTS:
+    "An account with this credential already exists, please sign in",
   ACCOUNT_NOT_FOUND: "Account does not exist",
   OTP_INVALID: "Invalid OTP",
   OTP_ALREADY_SENT: (seconds: number) =>
     `A code has already been sent, please wait ${seconds} seconds before requesting a new one`,
   BANK_ACCOUNT_NOT_RESOLVED: "Bank account could not be verified",
   BANK_ACCOUNT_NOT_FOUND: "No payout bank account found",
-  INVALID_CREDENTIAL: "invalid login credential, try again"
+  INVALID_CREDENTIAL: "invalid credential, please try again",
 };

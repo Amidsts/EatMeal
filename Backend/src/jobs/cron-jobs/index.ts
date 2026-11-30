@@ -3,7 +3,7 @@ import { sweepDispatch } from "./sweepDispatch";
 import { expireOrders } from "./expireOrders";
 import { sweepOrderPayments } from "./sweepOrderPayments";
 import { sweepWalletFundings } from "./sweepWalletFundings";
-import { sweepDisbursements } from "./sweepDisbursements";
+import { sweepPayouts } from "./sweepPayouts";
 import { purgeSessions } from "./purgeSessions";
 import { ScheduledJob } from "./types_jobs";
 
@@ -16,6 +16,6 @@ export const scheduledJobs: ScheduledJob[] = [
   { name: "expireOrders", schedule: "*/15 * * * *", job: expireOrders },
   { name: "sweepOrderPayments", schedule: "*/5 * * * *", job: sweepOrderPayments },
   { name: "sweepWalletFundings", schedule: "*/5 * * * *", job: sweepWalletFundings },
-  { name: "sweepDisbursements", schedule: "*/5 * * * *", job: sweepDisbursements },
+  { name: "sweepPayouts", schedule: "*/5 * * * *", job: sweepPayouts },
   { name: "purgeSessions", schedule: "0 3 * * *", job: purgeSessions },
 ];

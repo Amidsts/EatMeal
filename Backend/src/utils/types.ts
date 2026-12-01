@@ -1,13 +1,14 @@
-import { UserRole } from "controllers/users/types_users";
+import { UserRole, UserStatus } from "controllers/users/types_users";
 import { Request } from "express";
 
 export interface IRequest extends Request, IToken {
-  role?: UserRole | null;
+  role?: UserRole
+  status?: UserStatus;
 }
 
 export interface IToken {
   userId: string;
-  exp?: number | undefined;
+  exp?: number
   sessionId?: string;
 }
 

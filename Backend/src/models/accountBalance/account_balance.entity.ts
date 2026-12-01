@@ -6,6 +6,7 @@ import {
   BaseEntity,
   ManyToOne,
   JoinColumn,
+  EntityManager,
 } from "typeorm";
 import { UserEntity } from "models/users/users.entity";
 
@@ -40,14 +41,21 @@ export class AccountBalanceEntity extends BaseEntity {
   user: UserEntity;
 
   /** Insert; if the (userId, currency) row exists keep it. Returns the stored row. */
-  static async createUserAccountBalance({
-    userId,
-    currency,
-  }: {
-    userId: string;
-    currency: string;
-  }): Promise<AccountBalanceEntity> {
-    await this.getRepository()
+  static async createUserAccountBalance(
+    {
+      userId,
+      currency,
+    }: {
+      userId: string;
+      currency: string;
+    },
+    manager?: EntityManager,
+  ): Promise<AccountBalanceEntity> {
+    const repo = manager
+      ? manager.getRepository(AccountBalanceEntity)
+      : this.getRepository();
+
+    await repo
       .createQueryBuilder()
       .insert()
       .into(AccountBalanceEntity)
@@ -55,6 +63,6 @@ export class AccountBalanceEntity extends BaseEntity {
       .orIgnore()
       .execute();
 
-    return (await this.getRepository().findOneBy({ userId, currency }))!;
+    return (await repo.findOneBy({ userId, currency }))!;
   }
 }

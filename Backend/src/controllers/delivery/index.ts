@@ -61,10 +61,7 @@ export async function markOrderReady(cookId: string, orderId: string) {
       { status: DeliveryStatus.OFFERING },
     );
     if (deliveryUpdated.affected !== 1) {
-      throw new RouteError(
-        errors.DELIVERY_ILLEGAL_TRANSITION(delivery!.status),
-        400,
-      );
+      throw new RouteError({ message: errors.DELIVERY_ILLEGAL_TRANSITION(delivery!.status) }, 400);
     }
 
     const orderUpdated = await manager.getRepository(OrderEntity).update(
@@ -188,13 +185,13 @@ export async function acceptOffer(
       .getRepository(DeliveryOfferEntity)
       .update({ id: offer.id }, { outcome: DeliveryOfferOutcome.ACCEPTED });
     if (!updatedOffer) {
-      throw new RouteError(errors.UNABLE_TO_ACCEPT_OFFER, 400);
+      throw new RouteError({ message: errors.UNABLE_TO_ACCEPT_OFFER }, 400);
     }
 
     const claimed = await manager
       .getRepository(RiderAvailabilityEntity)
       .update({ riderId }, { activeDeliveryId: offer.deliveryId });
-    if (!claimed) throw new RouteError(errors.RIDER_BUSY, 400);
+    if (!claimed) throw new RouteError({ message: errors.RIDER_BUSY }, 400);
 
     const assigned = await manager
       .getRepository(DeliveryEntity)
@@ -202,7 +199,7 @@ export async function acceptOffer(
         { id: offer.deliveryId },
         { status: DeliveryStatus.ASSIGNED, assignedRiderId: riderId },
       );
-    if (!assigned) throw new RouteError(errors.OFFER_ALREADY_TAKEN, 400);
+    if (!assigned) throw new RouteError({ message: errors.OFFER_ALREADY_TAKEN }, 400);
 
     await manager
       .getRepository(OrderEntity)
@@ -232,10 +229,7 @@ export async function declineOffer(
     { outcome: DeliveryOfferOutcome.DECLINED },
   );
   if (!declined) {
-    throw new RouteError(
-      errors.UNABLE_TO_UPDATE_DELIVERY_OFFERING("decline"),
-      400,
-    );
+    throw new RouteError({ message: errors.UNABLE_TO_UPDATE_DELIVERY_OFFERING("decline") }, 400);
   }
 
   try {
@@ -279,10 +273,7 @@ async function transitionDelivery({
   })) as DeliveryEntity;
 
   if (!transitioned && delivery.status !== to) {
-    throw new RouteError(
-      errors.DELIVERY_ILLEGAL_TRANSITION(delivery.status),
-      400,
-    );
+    throw new RouteError({ message: errors.DELIVERY_ILLEGAL_TRANSITION(delivery.status) }, 400);
   }
 
   logger.info("delivery transitioned", { deliveryId, riderId, from, to });
@@ -333,7 +324,7 @@ export async function markPickedUp({
         logger.error("order not awaiting pickup at pickup time", {
           deliveryId,
         });
-        throw new RouteError("unable to update delivery", 400);
+        throw new RouteError({ message: "unable to update delivery" }, 400);
       }
       return true;
     },

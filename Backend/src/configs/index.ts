@@ -16,11 +16,11 @@ const appConfig = {
   synchronizeOrm: env.SYNCHRONIZE_ORM as boolean,
 
   jwtAccessTokenSecret: resolveJwtSecret(env),
-  jwtAccessTokenTtlInMinutes: minutesToTimespan(
-    env.JWT_ACCESS_TOKEN_TTL_IN_MINUTES,
-    15,
+  kycEncryptionKey: resolveDevSecret(
+    env,
+    "KYC_ENCRYPTION_KEY",
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
   ),
-  refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS as number,
 
   mailgunApiKey: env.MAILGUN_API_KEY as string,
   mailgunDomain: env.MAILGUN_DOMAIN as string,
@@ -28,8 +28,9 @@ const appConfig = {
   mailgunBaseUrl: env.MAILGUN_BASE_URL as string,
 
   redisUrl: env.REDIS_URL as string,
-  otpTtlSeconds: env.OTP_TTL_SECONDS as number,
   adminSeedEmail: env.ADMIN_SEED_EMAIL as string,
+  adminSeedPhone: env.ADMIN_SEED_PHONE as string,
+  webAppUrl: (env.WEB_APP_URL as string).replace(/\/+$/, ""),
 
   paystackSecretKey: (env.PAYSTACK_SECRET_KEY as string) || "",
   paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK as string,
@@ -47,13 +48,14 @@ export function resolveJwtSecret(env: Record<string, any>): string {
   throw new Error("JWT_ACCESS_TOKEN_SECRET must be set");
 }
 
-export function minutesToTimespan(
-  value: string | undefined,
-  fallback: number,
+export function resolveDevSecret(
+  env: Record<string, any>,
+  name: string,
+  devFallback: string,
 ): string {
-  const trimmed = value?.trim();
-  if (!trimmed) return `${fallback}m`;
-  return /^\d+$/.test(trimmed) ? `${trimmed}m` : trimmed;
+  if (env[name]) return env[name];
+  if (env.NODE_ENV === DEVELOPMENT) return devFallback;
+  throw new Error(`${name} must be set`);
 }
 
 export default appConfig;

@@ -29,8 +29,8 @@ export async function updateCartItems({
 }) {
   const user = await getUser(customerId);
   if (user.role !== UserRole.CUSTOMER) {
-    logger.info(errors.NOT_A_CUSTOMER(user.fullName), { customerId });
-    throw new RouteError(errors.NOT_A_CUSTOMER(user.fullName), 400);
+    logger.info(errors.NOT_A_CUSTOMER(user.firstName), { customerId });
+    throw new RouteError({ message: errors.NOT_A_CUSTOMER(user.firstName) }, 400);
   }
 
   const CART_UPDATE_LOCK_TTL_MS = 60_000;
@@ -40,7 +40,7 @@ export async function updateCartItems({
     CART_UPDATE_LOCK_TTL_MS,
   );
   if (lockExists) {
-    throw new RouteError(errors.CART_UPDATE_IN_PROGRESS, 409);
+    throw new RouteError({ message: errors.CART_UPDATE_IN_PROGRESS }, 409);
   }
 
   try {
@@ -157,13 +157,13 @@ export async function getCartItem(
   let meal = await MealEntity.getMeal({ id: mealId });
   if (!meal) {
     logger.info("Meal not found", { mealId });
-    throw new RouteError("Meal not found.");
+    throw new RouteError({ message: "Meal not found." });
   }
 
   const cartItem = await getCustomerCartItem(customerId, mealId);
   if (!cartItem) {
     logger.info("This meal is not a cart Item", { mealId, customerId });
-    throw new RouteError("This meal is not a cart Item", 404);
+    throw new RouteError({ message: "This meal is not a cart Item" }, 404);
   }
 
   return cartItem;

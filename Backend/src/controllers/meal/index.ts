@@ -29,7 +29,7 @@ export async function addMeal(params: {
   const user = await getUser(params.cookId);
 
   if (user.role !== UserRole.COOK) {
-    const error = new RouteError("Only cooks can add meals");
+    const error = new RouteError({ message: "Only cooks can add meals" });
     logger.info("user is not a cook", { cookId: params.cookId, error });
     throw error;
   }

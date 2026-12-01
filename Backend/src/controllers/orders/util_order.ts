@@ -6,7 +6,10 @@ import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { MealEntity } from "models/meal/meal.entity";
 import { DeliveryOption } from "models/meal/types_meal_entity";
-import { UserLocationEntity } from "models/userLocations/user_location.entity";
+import {
+  formatAddress,
+  getCustomerDefaultAddress,
+} from "controllers/addresses/util_addresses";
 import { OrderEntity } from "models/orders/order.entity";
 import {
   CANCELLABLE_ORDER_STATUSES,
@@ -46,12 +49,12 @@ export async function getCheckoutItems(
   const cart = await CartEntity.getOrCreateCart(customerId);
   if (cart.id !== cartId) {
     logger.info("cart does not belong to customer", { customerId, cartId });
-    throw new RouteError("Cart not found", 404);
+    throw new RouteError({ message: "Cart not found" }, 404);
   }
 
   const items = await CartItemEntity.getItemsByParams({ cartId, cookId });
   if (!items.length) {
-    throw new RouteError("No items found for this cook in your cart", 400);
+    throw new RouteError({ message: "No items found for this cook in your cart" }, 400);
   }
 
   return items;
@@ -88,7 +91,7 @@ export async function reserveInventory(
   }
 
   if (failures.length) {
-    throw new RouteError(failures.join("\n"), 400);
+    throw new RouteError({ message: failures.join("\n") }, 400);
   }
 }
 
@@ -121,24 +124,17 @@ export function computeOrderTotals(
   const serviceFee = percentOfMoney(subTotal, SERVICE_FEE_PERCENT, 2);
   const total = addMoney(subTotal, serviceFee, deliveryFee);
   if (compareMoney(subTotal, "0") <= 0) {
-    throw new RouteError(errors.INVALID_ORDER_AMOUNT, 400);
+    throw new RouteError({ message: errors.INVALID_ORDER_AMOUNT }, 400);
   }
 
   return { subTotal, serviceFee, total };
 }
 
-/** Returns the saved address, falling back to the saved location's locality fields. */
 export async function getDefaultDeliveryAddress(
   customerId: string,
 ): Promise<string | null> {
-  const location = await UserLocationEntity.getLocationByUserId(customerId);
-  if (!location) return null;
-
-  if (location.address) return location.address;
-
-  return [location.city, location.state, location.country]
-    .filter(Boolean)
-    .join(", ");
+  const address = await getCustomerDefaultAddress(customerId);
+  return address ? formatAddress(address) : null;
 }
 
 export async function prepareOrderDetails({
@@ -163,7 +159,7 @@ export async function prepareOrderDetails({
   const resolvedAddress =
     (await getDefaultDeliveryAddress(customerId)) ?? deliveryAddress;
   if (!resolvedAddress) {
-    throw new RouteError("Please provide a delivery address.", 400);
+    throw new RouteError({ message: "Please provide a delivery address." }, 400);
   }
 
   const deliveryFee = resolveDeliveryFee(resolvedDeliveryOption);
@@ -193,7 +189,7 @@ export async function checkStockAvailability(items: CartItemEntity[]) {
   }
   if (reasons.length) {
     logger.info("stock availability check failed", { items, reasons });
-    throw new RouteError(reasons.join("\n"), 400);
+    throw new RouteError({ message: reasons.join("\n") }, 400);
   }
 }
 
@@ -203,7 +199,7 @@ export async function validateOrderPayment(
 ): Promise<OrderEntity | null> {
   const user = await getUser(customerId);
   if (user.role !== UserRole.CUSTOMER) {
-    throw new RouteError(errors.ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER, 400);
+    throw new RouteError({ message: errors.ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER }, 400);
   }
 
   const order = await OrderEntity.findOne({
@@ -211,17 +207,17 @@ export async function validateOrderPayment(
     relations: { items: true },
   });
   if (!order) {
-    throw new RouteError(errors.ORDER_NOT_FOUND, 404);
+    throw new RouteError({ message: errors.ORDER_NOT_FOUND }, 404);
   }
   if (order.status !== OrderStatus.PENDING) {
-    throw new RouteError(errors.ORDER_NOT_AWAITING_PAYMENT, 400);
+    throw new RouteError({ message: errors.ORDER_NOT_AWAITING_PAYMENT }, 400);
   }
   if (order.deadline < new Date()) {
-    throw new RouteError(errors.ORDER_PAYMENT_WINDOW_EXPIRED, 400);
+    throw new RouteError({ message: errors.ORDER_PAYMENT_WINDOW_EXPIRED }, 400);
   }
 
   if (compareMoney(order.total, "0") <= 0) {
-    throw new RouteError(errors.INVALID_ORDER_AMOUNT, 400);
+    throw new RouteError({ message: errors.INVALID_ORDER_AMOUNT }, 400);
   }
 
   const userAccountBalance = await AccountBalanceEntity.findOneBy({
@@ -232,7 +228,7 @@ export async function validateOrderPayment(
     !userAccountBalance ||
     compareMoney(userAccountBalance.balance, order.total) < 0
   ) {
-    throw new RouteError(errors.INSUFFICIENT_WALLET_BALANCE, 400);
+    throw new RouteError({ message: errors.INSUFFICIENT_WALLET_BALANCE }, 400);
   }
 
   return order;
@@ -243,14 +239,14 @@ export async function verifyOrderIsPreparable(
   orderId: string,
 ): Promise<OrderEntity> {
   const order = await OrderEntity.findOne({ where: { id: orderId } });
-  if (!order) throw new RouteError(errors.ORDER_NOT_FOUND, 404);
+  if (!order) throw new RouteError({ message: errors.ORDER_NOT_FOUND }, 404);
   if (order.cookId !== cookId) {
     logger.info("order does not belong to cook", { cookId, orderId });
-    throw new RouteError(errors.ORDER_NOT_OWNED_BY_COOK, 403);
+    throw new RouteError({ message: errors.ORDER_NOT_OWNED_BY_COOK }, 403);
   }
 
   if (order.status !== OrderStatus.PAID) {
-    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("mark as preparing"), 400);
+    throw new RouteError({ message: errors.ORDER_STATUS_NOT_ALLOWED("mark as preparing") }, 400);
   }
 
   return order;
@@ -262,11 +258,11 @@ export function canCancelOrder(
   cookId: string,
 ): boolean {
   if (!order) {
-    throw new RouteError(errors.ORDER_NOT_FOUND, 404);
+    throw new RouteError({ message: errors.ORDER_NOT_FOUND }, 404);
   }
 
   if (order.cookId !== cookId) {
-    throw new RouteError(errors.ORDER_NOT_OWNED_BY_COOK)
+    throw new RouteError({ message: errors.ORDER_NOT_OWNED_BY_COOK })
   }
 
   if (order.status === OrderStatus.CANCELLED) {
@@ -274,11 +270,11 @@ export function canCancelOrder(
   }
 
   if (!CANCELLABLE_ORDER_STATUSES.includes(order.status)) {
-    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("cancel"), 400);
+    throw new RouteError({ message: errors.ORDER_STATUS_NOT_ALLOWED("cancel") }, 400);
   }
 
   if (!delivery || delivery.status !== DeliveryStatus.PENDING_DISPATCH) {
-    throw new RouteError(errors.ORDER_ALREADY_IN_PROGRESS, 400);
+    throw new RouteError({ message: errors.ORDER_ALREADY_IN_PROGRESS }, 400);
   }
 
   return true

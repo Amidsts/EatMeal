@@ -1,83 +1,147 @@
 import { RouteError } from "configs/errors";
 import createLogger, { ModuleType } from "utils/logger";
 import { UserEntity } from "models/users/users.entity";
-import { createOtp } from "controllers/otp";
+import { verifyOtp, sendOtp, OtpPurpose } from "controllers/otp";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
+import { SessionEntity } from "models/session/session.entity";
+import {
+  SessionDevice,
+  SessionRevokeReason,
+} from "models/session/session.types";
 import { AppDataSource } from "models/datasource";
 import { IsNull } from "typeorm";
+import { UserRole, UserStatus } from "controllers/users/types_users";
+import { acquireRedlock, releaseRedlock } from "configs/redlock";
+import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
+import { CustomerProfileEntity } from "models/customerProfile/customer_profile.entity";
+import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
+import { RiderProfileEntity } from "models/riderProfile/rider_profile.entity";
+import { Currency } from "utils/types";
 import {
-  generateAccessToken,
   generateRefreshToken,
+  getUser,
   hashToken,
-  revokeActiveSessions,
-  revokeSessionForRefreshToken,
+  generateAccessToken,
+  prepareLoginToken,
+  revokeSessions,
 } from "./util_auth";
 import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Controller, "AUTH");
 
-export async function emailSignUp({
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export async function signUp({
   firstName,
   lastName,
   email,
-  phone,
+  phoneNumber,
 }: {
   firstName: string;
   lastName: string;
   email: string;
-  phone: string;
+  phoneNumber: string;
 }) {
-  logger.info("email signup request", { email });
+  logger.info("signup request", { email, firstName, lastName });
 
   const existing = await UserEntity.findOneBy({ email });
   if (existing) {
-    logger.info("signup rejected, account exists", { email });
-    throw new RouteError(errors.ACCOUNT_EXISTS, 401);
+    throw new RouteError(errors.ACCOUNT_EXISTS, 409);
   }
 
-  try {
-    await UserEntity.createUser({ firstName, lastName, email, phone });
-  } catch (error: any) {
-    if (error?.code === "23505") {
-      logger.info("signup rejected, concurrent signup", { email });
-      throw new RouteError(errors.ACCOUNT_EXISTS, 401);
-    }
-    throw error;
-  }
+  await UserEntity.createUser({ firstName, lastName, email, phoneNumber });
 
-  await createOtp(email);
+  await sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email });
 }
 
-export async function emailLogin(email: string) {
-  logger.info("email login request", { email });
+export async function signIn(email: string): Promise<void> {
+  logger.info("signin request", { email });
 
   const user = await UserEntity.findOneBy({ email });
   if (!user) {
-    logger.info("Account does not exist", { email });
-    throw new RouteError(errors.INVALID_CREDENTIAL, 401);
+    throw new RouteError({ message: errors.ACCOUNT_NOT_FOUND }, 404);
+  }
+  if (user.status === UserStatus.DEACTIVATED) {
+    throw new RouteError(errors.AUTH_ACCOUNT_DEACTIVATED, 403);
+  }
+  sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email }).catch((error) =>
+    logger.info("otp not sent", {
+      email,
+      error: error?.message,
+    }),
+  );
+}
+
+export async function verifyAuthOtp({
+  email,
+  code,
+  device,
+}: {
+  email: string;
+  code: string;
+  device: SessionDevice;
+}) {
+  logger.info("auth otp verify request", { email });
+
+  const user = await UserEntity.findOneBy({ email });
+  if (!user) {
+    throw new RouteError(errors.OTP_INVALID, 400);
   }
 
-  //verify user is ACtive, if user is not active throw
-  //create a reuseable function that throw for suspended user, throw for Deactivated account and use everywhere these check are done
+  if (user.status === UserStatus.DEACTIVATED) {
+    throw new RouteError(errors.AUTH_ACCOUNT_DEACTIVATED, 403);
+  }
 
-  await createOtp(email);
-  return "We've sent an OTP to this email";
+  await verifyOtp({ purpose: OtpPurpose.AUTH, sendTo: email, code });
+  if (user.status === UserStatus.EMAIL_UNVERIFIED) {
+    await UserEntity.update(
+      { id: user.id, status: UserStatus.EMAIL_UNVERIFIED },
+      {
+        status: UserStatus.ROLE_PENDING,
+        emailVerifiedAt: new Date(),
+      },
+    );
+  }
+
+  const tokens = await prepareLoginToken(user, device);
+  // return { user, onboardingSteps: getPendingOnboardingSteps(user), ...tokens };
+  return {user, ...tokens}
+}
+
+export async function resendOtp(email: string): Promise<void> {
+  logger.info("otp resend request", { email });
+  return signIn(email);
 }
 
 export async function refreshToken(refreshTokenValue: string) {
-  const tokenHash = hashToken(refreshTokenValue);
   const refreshToken = await RefreshTokenEntity.findOne({
-    where: { value: tokenHash },
+    where: { value: hashToken(refreshTokenValue) },
     relations: { session: true },
   });
 
   const session = refreshToken?.session;
-  if (!session || session.revoked) {
+  if (!session || session.revokedAt)
+    throw new RouteError(errors.SESSION_EXPIRED, 401);
+
+  if (session.expiresAt <= new Date()) {
+    await revokeSessions({ id: session.id }, SessionRevokeReason.EXPIRED);
     throw new RouteError(errors.SESSION_EXPIRED, 401);
   }
 
-  if (refreshToken.usedAt || session.expiresAt <= new Date()) {
-    await revokeActiveSessions({ id: session.id });
+  if (refreshToken.usedAt) {
+    logger.warn("used refresh token presented, revoking session", {
+      sessionId: session.id,
+    });
+    await revokeSessions(
+      { id: session.id },
+      SessionRevokeReason.REUSE_DETECTED,
+    );
+    throw new RouteError(errors.SESSION_EXPIRED, 401);
+  }
+
+  const user = await UserEntity.findOneBy({ id: session.userId });
+  if (!user || user.status === UserStatus.DEACTIVATED) {
+    await revokeSessions({ id: session.id }, SessionRevokeReason.DEACTIVATED);
     throw new RouteError(errors.SESSION_EXPIRED, 401);
   }
 
@@ -93,40 +157,111 @@ export async function refreshToken(refreshTokenValue: string) {
     if (claimed.affected !== 1) return false;
 
     await repo.insert({ value: newRefreshTokenHash, sessionId: session.id });
+    await manager
+      .getRepository(SessionEntity)
+      .update({ id: session.id }, { lastUsedAt: new Date() });
     return true;
   });
 
   if (!rotated) {
-    logger.warn("used refresh token presented, revoking session", {
+    logger.warn("refresh token claimed concurrently, revoking session", {
       sessionId: session.id,
     });
-    await revokeActiveSessions({ id: session.id });
+    await revokeSessions(
+      { id: session.id },
+      SessionRevokeReason.REUSE_DETECTED,
+    );
     throw new RouteError(errors.SESSION_EXPIRED, 401);
   }
-
-  const user = await UserEntity.findOneBy({ id: session.userId });
-  if (!user) {
-    await revokeActiveSessions({ id: session.id });
-    throw new RouteError(errors.SESSION_EXPIRED, 401);
-  }
-
-  const accessToken = generateAccessToken({
-    data: {
-      userId: user.id,
-      sessionId: session.id,
-    },
-  });
 
   logger.info("refresh token rotated", { sessionId: session.id });
   return {
-    accessToken,
-    newRefreshToken,
+    accessToken: await generateAccessToken({
+      data: { userId: user.id, sessionId: session.id },
+    }),
+    refreshToken: newRefreshToken,
     refreshTokenExpiresAt: session.expiresAt,
+    platform: session.platform,
   };
 }
 
-export async function logout(refreshToken: string) {
-  await revokeSessionForRefreshToken(refreshToken);
-  logger.info("session revoked on logout", {});
+export async function signOut(sessionId: string) {
+  await revokeSessions({ id: sessionId }, SessionRevokeReason.SIGNOUT);
+  logger.info("session revoked on signout", { sessionId });
 }
 
+export async function selectRole({
+  userId,
+  role,
+}: {
+  userId: string;
+  role: UserRole;
+}) {
+  logger.info("role selection request", { userId, role });
+
+  if (![UserRole.COOK, UserRole.CUSTOMER, UserRole.RIDER].includes(role)) {
+    throw new RouteError(errors.ONBOARDING_ROLE_NOT_ALLOWED, 422);
+  }
+
+  const { acquiredRedlock, lockExists } = await acquireRedlock(
+    `onboarding:select_role:${userId}`,
+  );
+  if (lockExists) {
+    throw new RouteError(
+      { message: errors.ONBOARDING_ROLE_SELECTION_IN_PROGRESS },
+      409,
+    );
+  }
+
+  try {
+    const user = await getUser(userId);
+    if (user.role || user.status !== UserStatus.ROLE_PENDING) {
+      logger.info("role already set", { userId, status: user.status });
+      throw new RouteError(errors.ONBOARDING_ROLE_ALREADY_SET, 409);
+    }
+
+    const nextStatus =
+      role === UserRole.CUSTOMER
+        ? UserStatus.ACTIVE
+        : UserStatus.PENDING_VERIFICATION;
+    await AppDataSource.transaction(async (manager) => {
+      const now = new Date();
+      const updated = await manager.getRepository(UserEntity).update(
+        { id: userId, status: UserStatus.ROLE_PENDING, role: IsNull() },
+        {
+          role: role,
+          status: nextStatus,
+          ...(nextStatus === UserStatus.ACTIVE ? { activatedAt: now } : {}),
+        },
+      );
+      if (updated.affected !== 1) {
+        throw new RouteError(errors.ONBOARDING_ROLE_ALREADY_SET, 409);
+      }
+
+      switch (role) {
+        case UserRole.CUSTOMER:
+          await manager.getRepository(CustomerProfileEntity).insert({ userId });
+          break;
+        case UserRole.COOK:
+          await manager.getRepository(CookProfileEntity).insert({ userId });
+          break;
+        case UserRole.RIDER:
+          await manager.getRepository(RiderProfileEntity).insert({ userId });
+          break;
+      }
+
+      await AccountBalanceEntity.createUserAccountBalance(
+        { userId, currency: Currency.NGN },
+        manager,
+      );
+
+      // TODO: emit account.role_selected / account.activated via outbox once notifications are built (spec 02 §8, 07 §9)
+    });
+  } finally {
+    await releaseRedlock(acquiredRedlock);
+  }
+
+  const user = await getUser(userId);
+  // return { user, onboardingSteps: await getOnboardingStepsFor(user) };
+  return { user };
+}

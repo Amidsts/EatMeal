@@ -1,8 +1,6 @@
 export const errors = {
-  SESSION_EXPIRED: "Session expired. Please login again",
   INVALID_TOKEN: "invalid token",
   ACCOUNT_SUSPENDED: "Your account is suspended. You can only view your data",
-  ACCOUNT_DEACTIVATED: "Your account has been deactivated",
   NOT_A_COOK: (name: string) => `${name} is not a cook`,
   NOT_A_CUSTOMER: (name: string) => `${name} is not a customer`,
   ORDER_NOT_FOUND: "Order not found",
@@ -40,8 +38,6 @@ export const errors = {
     "Please create your wallet before marking orders as ready",
   RIDER_EARNING_WALLET_REQUIRED:
     "Please create your wallet before going online",
-  EARNING_WALLET_MISSING:
-    "Delivery cannot be completed right now, please contact support",
   ORDER_NOT_OWNED_BY_COOK: "This order does not belong to this cook",
   UNABLE_TO_ACCEPT_OFFER: "unable to accept delivery offer",
   UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason: string) =>
@@ -76,13 +72,99 @@ export const errors = {
   CONFIG_CANNOT_REMOVE_SELF:
     "You cannot remove yourself from the config admin whitelist",
   TOO_MANY_REQUESTS: "Too many requests, please try again later",
-  ACCOUNT_EXISTS:
-    "An account with this credential already exists, please sign in",
   ACCOUNT_NOT_FOUND: "Account does not exist",
-  OTP_INVALID: "Invalid OTP",
-  OTP_ALREADY_SENT: (seconds: number) =>
-    `A code has already been sent, please wait ${seconds} seconds before requesting a new one`,
   BANK_ACCOUNT_NOT_RESOLVED: "Bank account could not be verified",
   BANK_ACCOUNT_NOT_FOUND: "No payout bank account found",
-  INVALID_CREDENTIAL: "invalid credential, please try again",
+  EMAIL_REQUIRED: "email is required",
+
+  ACCOUNT_EXISTS: {
+    message: "An account already exists, please sign in",
+    code: "4001",
+  },
+  AUTH_PHONE_TAKEN: {
+    message: "This phone number is already in use",
+    code: "4002",
+  },
+  OTP_INVALID: {
+    message: "Invalid code",
+    code: "4003",
+  },
+  OTP_EXPIRED: {
+    message: "This code has expired, please request a new one",
+    code: "4004",
+  },
+  OTP_SEND_FAILED: {
+    message: "We could not send your code, please try again",
+    code: "4007",
+  },
+  SESSION_EXPIRED: {
+    message: "Session expired. Please login again",
+    code: "4008",
+  },
+  AUTH_ACCOUNT_DEACTIVATED: {
+    message: "Your account has been deactivated",
+    code: "4011",
+  },
+  ACCOUNT_NOT_ACTIVE: {
+    message: "Your account is not active yet",
+    code: "4012",
+  },
+  ACCOUNT_STATUS_TRANSITION_NOT_ALLOWED: (from: string, to: string) =>
+    `Account cannot move from ${from} to ${to}`,
+  ONBOARDING_ROLE_ALREADY_SET: {
+    message: "You have already chosen a role",
+    code: "4013",
+  },
+  ONBOARDING_ROLE_NOT_ALLOWED: {
+    message: "This role cannot be chosen",
+    code: "4014",
+  },
+  ONBOARDING_EMAIL_NOT_VERIFIED: "Please verify your email first",
+  ONBOARDING_ROLE_SELECTION_IN_PROGRESS: "Your role is already being set",
+  ONBOARDING_PROFILE_INCOMPLETE: {
+    message: "Please complete your profile first",
+    code: "4015",
+  },
+  ONBOARDING_PROFILE_LOCKED: (reason: string) => ({
+    message: `This change is not allowed while you have ${reason}`,
+    code: "4016",
+  }),
+  ONBOARDING_PROFILE_NOT_FOUND: "Profile not found",
+  ADDRESS_OUTSIDE_SERVICE_AREA: {
+    message: "This address is outside our service area",
+    code: "4017",
+  },
+  ADDRESS_NOT_FOUND: {
+    message: "Address not found",
+    code: "4018",
+  },
+  KYC_NOT_EDITABLE: {
+    message: "This submission can no longer be edited",
+    code: "4019",
+  },
+  KYC_DOCUMENTS_MISSING: (missing: string[]) => ({
+    message: `Missing required information: ${missing.join(", ")}`,
+    code: "4020",
+  }),
+  KYC_ALREADY_APPROVED: {
+    message: "You are already verified",
+    code: "4022",
+  },
+  KYC_SUBMISSION_NOT_FOUND: "Verification submission not found",
+  KYC_SUBMISSION_IN_PROGRESS:
+    "You already have an open verification submission",
+  KYC_NOT_PENDING: "This submission is not awaiting review",
+  KYC_UPDATE_IN_PROGRESS: "Your verification is being updated, please try again",
+  INVITATION_INVALID: {
+    message: "This invitation is invalid or has expired",
+    code: "4023",
+  },
+  INVITATION_EMAIL_IN_USE: {
+    message: "This email already belongs to an account",
+    code: "4024",
+  },
+  INVITATION_NOT_ALLOWED: "admin not allowed to manage invitations",
+  INVITATION_ALREADY_PENDING:
+    "A pending invitation already exists for this email",
+  EMAIL_CHANGE_SAME_EMAIL: "This is already your email",
 };

@@ -21,6 +21,7 @@ const LOCAL_CACHE_MAX_ENTRIES = 50;
 const WHITELIST_KEYS: string[] = [
   ConfigKeys.CONFIG_WHITELISTED_ADMINS,
   ConfigKeys.WALLET_OPS_WHITELISTED_ADMINS,
+  ConfigKeys.ADMIN_INVITE_WHITELISTED_ADMINS,
 ];
 
 type CachedValue = { value: unknown; expiresAt: number };
@@ -158,7 +159,7 @@ export function assertConfigValue(
   })();
 
   if (!valid) {
-    throw new RouteError(errors.CONFIG_VALUE_INVALID(key, valueType), 400);
+    throw new RouteError({ message: errors.CONFIG_VALUE_INVALID(key, valueType) }, 400);
   }
 
   if (WHITELIST_KEYS.includes(key)) {
@@ -167,7 +168,7 @@ export function assertConfigValue(
       value.length > 0 &&
       value.every((id) => typeof id === "string" && isUuid(id));
     if (!validIds) {
-      throw new RouteError(errors.CONFIG_WHITELIST_INVALID(key), 400);
+      throw new RouteError({ message: errors.CONFIG_WHITELIST_INVALID(key) }, 400);
     }
   }
 
@@ -175,7 +176,7 @@ export function assertConfigValue(
     const belowMin = minValue !== null && value < minValue;
     const aboveMax = maxValue !== null && value > maxValue;
     if (belowMin || aboveMax) {
-      throw new RouteError(errors.CONFIG_VALUE_OUT_OF_BOUNDS(key), 422);
+      throw new RouteError({ message: errors.CONFIG_VALUE_OUT_OF_BOUNDS(key) }, 422);
     }
   }
 }
@@ -187,7 +188,7 @@ async function assertConfigAdmin(adminId: string): Promise<void> {
   );
   if (!whitelistedAdmins.includes(adminId)) {
     logger.info("admin not whitelisted for config", { adminId });
-    throw new RouteError(errors.CONFIG_NOT_ALLOWED, 403);
+    throw new RouteError({ message: errors.CONFIG_NOT_ALLOWED }, 403);
   }
 }
 
@@ -209,7 +210,7 @@ export async function getConfigEntry({
 }): Promise<ConfigEntryEntity> {
   await assertConfigAdmin(adminId);
   const entry = await ConfigEntryEntity.findOneBy({ key });
-  if (!entry) throw new RouteError(errors.CONFIG_KEY_UNKNOWN(key), 404);
+  if (!entry) throw new RouteError({ message: errors.CONFIG_KEY_UNKNOWN(key) }, 404);
   return entry;
 }
 
@@ -225,7 +226,7 @@ export async function updateConfigEntry({
   await assertConfigAdmin(adminId);
 
   const entry = await ConfigEntryEntity.findOneBy({ key });
-  if (!entry) throw new RouteError(errors.CONFIG_KEY_UNKNOWN(key), 404);
+  if (!entry) throw new RouteError({ message: errors.CONFIG_KEY_UNKNOWN(key) }, 404);
 
   assertConfigValue(entry, value);
 
@@ -233,7 +234,7 @@ export async function updateConfigEntry({
     key === ConfigKeys.CONFIG_WHITELISTED_ADMINS &&
     !(value as string[]).includes(adminId)
   ) {
-    throw new RouteError(errors.CONFIG_CANNOT_REMOVE_SELF, 422);
+    throw new RouteError({ message: errors.CONFIG_CANNOT_REMOVE_SELF }, 422);
   }
 
   await ConfigEntryEntity.update({ key }, { value, updatedBy: adminId });

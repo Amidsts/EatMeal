@@ -1,134 +1,296 @@
 import { expect } from "chai";
 import sinon from "sinon";
 import { RouteError } from "configs/errors";
-import { errors } from "utils/errors";
-import * as otpModule from "controllers/otp";
-import { UserEntity } from "models/users/users.entity";
-import { SessionEntity } from "models/session/session.entity";
-import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
+import { ClientPlatform, UserRole, UserStatus } from "controllers/users/types_users";
+import * as otp from "controllers/otp";
+import { OtpPurpose } from "controllers/otp";
 import * as utilAuth from "./util_auth";
-import { emailLogin, emailSignUp, logout, refreshToken } from "./index";
-import {
-  fakeManager,
-  fakeRepo,
-  stubTransaction,
-} from "test/helpers/db";
-import {
-  makeRefreshToken,
-  makeSession,
-  makeUser,
-} from "test/helpers/fixtures";
+import * as redlockConfig from "configs/redlock";
+import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
+import { CustomerProfileEntity } from "models/customerProfile/customer_profile.entity";
+import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
+import { RiderProfileEntity } from "models/riderProfile/rider_profile.entity";
+import { UserEntity } from "models/users/users.entity";
+import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
+import { SessionEntity } from "models/session/session.entity";
+import { SessionRevokeReason } from "models/session/session.types";
+import { refreshToken, selectRole, signIn, signUp, verifyAuthOtp } from "./index";
+import { fakeManager, fakeRepo, stubTransaction } from "test/helpers/db";
+import { makeRefreshToken, makeSession, makeUser } from "test/helpers/fixtures";
+import { stubConfigDefaults } from "test/helpers/stubs";
 
-const signup = {
-  firstName: "Ada",
-  lastName: "Lovelace",
-  email: "ada@example.com",
-  phone: "+2348000000000",
+const EMAIL = "ada@example.com";
+const PHONE = "+2348031234567";
+const DEVICE = { deviceId: "pixel-8", platform: ClientPlatform.ANDROID };
+const TOKENS = {
+  accessToken: "access",
+  refreshToken: "refresh",
+  refreshTokenExpiresAt: new Date("2026-02-01T00:00:00Z"),
+  platform: ClientPlatform.ANDROID,
 };
 
-async function rejection(promise: Promise<unknown>): Promise<RouteError> {
-  const err = await promise.then(
-    () => {
-      throw new Error("expected rejection");
-    },
-    (e) => e,
-  );
-  expect(err).to.be.instanceOf(RouteError);
-  return err;
-}
+const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-describe("Auth controller for email sign-up, login, logout and token refresh", () => {
-  let createOtp: sinon.SinonStub;
+describe("Auth controller for passwordless sign-up, sign-in and token refresh", () => {
+  let issue: sinon.SinonStub;
+  let consume: sinon.SinonStub;
 
   beforeEach(() => {
-    createOtp = sinon.stub(otpModule, "createOtp").resolves();
+    stubConfigDefaults();
+    issue = sinon.stub(otp, "sendOtp").resolves();
+    consume = sinon.stub(otp, "verifyOtp").resolves();
   });
 
-  describe("emailSignUp() registers a new user and sends them an OTP", () => {
-    it("should create the user and send an OTP to their email when the email is new", async () => {
+  describe("signUp() (02 §6.1)", () => {
+    const input = {
+      firstName: "Ada",
+      lastName: "L",
+      email: EMAIL,
+      phoneNumber: PHONE,
+    };
+
+    it("should create an EMAIL_UNVERIFIED user and send a SIGNUP code for a new email", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(null);
       const create = sinon.stub(UserEntity, "createUser").resolves(makeUser());
 
-      const result = await emailSignUp(signup);
+      await signUp(input);
 
-      expect(result).to.equal(undefined);
-      expect(create.firstCall.args[0]).to.deep.equal(signup);
-      expect(createOtp.calledOnceWith(signup.email)).to.equal(true);
+      expect(create.firstCall.args[0]).to.deep.equal(input);
+      expect(issue.firstCall.args[0]).to.deep.equal({
+        purpose: OtpPurpose.SIGNUP,
+        sendTo: EMAIL,
+      });
     });
 
-    it("should throw 401 INVALID_CREDENTIAL and send no OTP when the email is already registered", async () => {
-      sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
-      const create = sinon.stub(UserEntity, "createUser");
+    for (const status of [UserStatus.EMAIL_UNVERIFIED, UserStatus.ACTIVE]) {
+      it(`should throw 409 ACCOUNT_EXISTS and never update when the email belongs to a ${status} user`, async () => {
+        sinon.stub(UserEntity, "findOneBy").resolves(makeUser({ status }));
+        const update = sinon.stub(UserEntity, "update");
+        const create = sinon.stub(UserEntity, "createUser");
 
-      const err = await rejection(emailSignUp(signup));
+        const err = await signUp(input).catch((e) => e);
 
-      expect(err.statusCode).to.equal(401);
-      expect(err.message).to.equal(errors.INVALID_CREDENTIAL);
-      expect(create.called).to.equal(false);
-      expect(createOtp.called).to.equal(false);
-    });
+        expect(err).to.be.instanceOf(RouteError);
+        expect(err.statusCode).to.equal(409);
+        expect(err.code).to.equal("4001");
+        expect(update.called).to.equal(false);
+        expect(create.called).to.equal(false);
+        expect(issue.called).to.equal(false);
+      });
+    }
 
-    it("should throw the same 401 error when a concurrent sign-up inserts the email first (unique violation 23505)", async () => {
+    it("should not check the phone number", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(null);
+      const findOne = sinon.stub(UserEntity, "findOne");
+      sinon.stub(UserEntity, "createUser").resolves(makeUser());
+
+      await signUp(input);
+
+      expect(findOne.called).to.equal(false);
+    });
+
+    it("should throw ACCOUNT_EXISTS when a concurrent sign-up inserted the email first", async () => {
+      sinon.stub(UserEntity, "findOneBy").resolves(null);
+      sinon.stub(UserEntity, "createUser").rejects({ code: "23505" });
+
+      const err = await signUp(input).catch((e) => e);
+
+      expect(err.code).to.equal("4001");
+      expect(issue.called).to.equal(false);
+    });
+    it("should throw AUTH_PHONE_TAKEN when the phone number belongs to another account", async () => {
+      sinon.stub(UserEntity, "findOneBy").resolves(null);
+      sinon.stub(UserEntity, "createUser").rejects({ code: "23505" });
+
+      const err = await signUp(input).catch((e) => e);
+
+      expect(err.statusCode).to.equal(409);
+      expect(err.code).to.equal("4002");
+      expect(issue.called).to.equal(false);
+    });
+  });
+
+  describe("verifyAuthOtp() for an EMAIL_UNVERIFIED account", () => {
+    it("should consume the SIGNUP code, move the user to ROLE_PENDING and start a session", async () => {
+      const find = sinon.stub(UserEntity, "findOneBy");
+      find.resolves(makeUser({ status: UserStatus.EMAIL_UNVERIFIED }));
       sinon
-        .stub(UserEntity, "createUser")
-        .rejects(Object.assign(new Error("dup"), { code: "23505" }));
+        .stub(UserEntity, "findOneByOrFail")
+        .resolves(makeUser({ status: UserStatus.ROLE_PENDING }));
+      const update = sinon.stub(UserEntity, "update").resolves({} as any);
+      const login = sinon.stub(utilAuth, "prepareLoginToken").resolves(TOKENS);
 
-      const err = await rejection(emailSignUp(signup));
+      const result = await verifyAuthOtp({
+        email: EMAIL,
+        code: "123456",
+        device: DEVICE,
+      });
 
-      expect(err.statusCode).to.equal(401);
-      expect(err.message).to.equal(errors.INVALID_CREDENTIAL);
-      expect(createOtp.called).to.equal(false);
+      expect(consume.firstCall.args[0]).to.deep.equal({
+        purpose: OtpPurpose.SIGNUP,
+        sendTo: EMAIL,
+        code: "123456",
+      });
+      const [where, set] = update.firstCall.args as [
+        unknown,
+        Record<string, any>,
+      ];
+      expect(where).to.deep.equal({
+        id: "user-1",
+        status: UserStatus.EMAIL_UNVERIFIED,
+      });
+      expect(set.status).to.equal(UserStatus.ROLE_PENDING);
+      expect(set.emailVerifiedAt).to.be.instanceOf(Date);
+      expect(login.firstCall.args[1]).to.equal(DEVICE);
+      expect(result.onboardingSteps).to.deep.equal([{ step: "CHOOSE_ROLE" }]);
+      expect(result.accessToken).to.equal("access");
     });
 
-    it("should rethrow the original error when inserting the user fails for any other reason", async () => {
+    it("should answer OTP_INVALID without consuming for an unknown email", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(null);
-      const failure = new Error("db down");
-      sinon.stub(UserEntity, "createUser").rejects(failure);
-
-      const err = await emailSignUp(signup).catch((e) => e);
-
-      expect(err).to.equal(failure);
-      expect(createOtp.called).to.equal(false);
+      const err = await verifyAuthOtp({
+        email: EMAIL,
+        code: "123456",
+        device: DEVICE,
+      }).catch((e) => e);
+      expect(err.code).to.equal("4003");
+      expect(consume.called).to.equal(false);
     });
   });
 
-  describe("emailLogin() sends a login OTP to an existing user", () => {
-    it("should send an OTP when the email belongs to an existing user", async () => {
+  describe("signIn() (02 §6.2)", () => {
+    it("should throw 404 ACCOUNT_NOT_FOUND and send nothing for an unknown email", async () => {
+      sinon.stub(UserEntity, "findOneBy").resolves(null);
+      const err = await signIn(EMAIL).catch((e) => e);
+      await flush();
+      expect(err).to.be.instanceOf(RouteError);
+      expect(err.statusCode).to.equal(404);
+      expect(issue.called).to.equal(false);
+    });
+
+    it("should throw 403 AUTH_ACCOUNT_DEACTIVATED and send nothing for a DEACTIVATED account", async () => {
+      sinon
+        .stub(UserEntity, "findOneBy")
+        .resolves(makeUser({ status: UserStatus.DEACTIVATED }));
+      const err = await signIn(EMAIL).catch((e) => e);
+      await flush();
+      expect(err.statusCode).to.equal(403);
+      expect(err.code).to.equal("4011");
+      expect(issue.called).to.equal(false);
+    });
+
+    it("should send a SIGNIN code for an active account", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
-      const result = await emailLogin("ada@example.com");
-      expect(result).to.equal("We've sent an OTP to this email");
-      expect(createOtp.calledOnceWith("ada@example.com")).to.equal(true);
+      await signIn(EMAIL);
+      await flush();
+      expect(issue.firstCall.args[0].purpose).to.equal(OtpPurpose.SIGNIN);
     });
 
-    it("should throw 401 and send no OTP when the email is not registered", async () => {
-      sinon.stub(UserEntity, "findOneBy").resolves(null);
-      const err = await rejection(emailLogin("nobody@example.com"));
-      expect(err.statusCode).to.equal(401);
-      expect(err.message).to.equal(errors.INVALID_CREDENTIAL);
-      expect(createOtp.called).to.equal(false);
+    it("should send a SIGNUP code to an unverified account so it can finish sign-up", async () => {
+      sinon
+        .stub(UserEntity, "findOneBy")
+        .resolves(makeUser({ status: UserStatus.EMAIL_UNVERIFIED }));
+      await signIn(EMAIL);
+      await flush();
+      expect(issue.firstCall.args[0].purpose).to.equal(OtpPurpose.SIGNUP);
     });
-  });
 
-  describe("logout() ends the session tied to a refresh token", () => {
-    it("should revoke the session that the given refresh token belongs to", async () => {
-      const revoke = sinon
-        .stub(utilAuth, "revokeSessionForRefreshToken")
-        .resolves();
-      const result = await logout("raw-token");
-      expect(result).to.equal(undefined);
-      expect(revoke.calledOnceWith("raw-token")).to.equal(true);
+    it("should swallow a send error instead of surfacing it", async () => {
+      sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
+      issue.rejects(new RouteError({ message: "send failed" }, 503));
+      await signIn(EMAIL);
+      await flush();
     });
   });
 
-  describe("refreshToken() rotates the refresh token and issues a new access token", () => {
-    let tokenRepo: ReturnType<typeof fakeRepo>;
-    let sessionRepo: ReturnType<typeof fakeRepo>;
-    let findToken: sinon.SinonStub;
+  describe("verifyAuthOtp() for a verified account", () => {
+    it("should consume the code and start a session without updating the user", async () => {
+      sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
+      sinon.stub(UserEntity, "findOneByOrFail").resolves(makeUser());
+      const update = sinon.stub(UserEntity, "update").resolves({} as any);
+      sinon.stub(utilAuth, "prepareLoginToken").resolves(TOKENS);
+
+      const result = await verifyAuthOtp({
+        email: EMAIL,
+        code: "123456",
+        device: DEVICE,
+      });
+
+      expect(consume.firstCall.args[0].purpose).to.equal(OtpPurpose.SIGNIN);
+      expect(update.called).to.equal(false);
+      expect(result.onboardingSteps).to.deep.equal([]);
+    });
+
+    it("should refuse a DEACTIVATED account with 403", async () => {
+      sinon
+        .stub(UserEntity, "findOneBy")
+        .resolves(makeUser({ status: UserStatus.DEACTIVATED }));
+      const err = await verifyAuthOtp({
+        email: EMAIL,
+        code: "123456",
+        device: DEVICE,
+      }).catch((e) => e);
+      expect(err.statusCode).to.equal(403);
+      expect(err.code).to.equal("4011");
+    });
+  });
+
+  describe("refreshToken() rotates refresh tokens (02 §6.3)", () => {
+    let revoke: sinon.SinonStub;
 
     beforeEach(() => {
-      tokenRepo = fakeRepo();
-      sessionRepo = fakeRepo();
+      revoke = sinon.stub(utilAuth, "revokeSessions").resolves([]);
+    });
+
+    it("should revoke the session with REUSE_DETECTED and throw SESSION_EXPIRED for a used token", async () => {
+      sinon.stub(RefreshTokenEntity, "findOne").resolves(
+        makeRefreshToken({
+          usedAt: new Date(),
+          session: makeSession(),
+        } as any),
+      );
+
+      const err = await refreshToken("raw").catch((e) => e);
+
+      expect(err.statusCode).to.equal(401);
+      expect(err.code).to.equal("4008");
+      expect(revoke.firstCall.args).to.deep.equal([
+        { id: "session-1" },
+        SessionRevokeReason.REUSE_DETECTED,
+      ]);
+    });
+
+    it("should throw SESSION_EXPIRED for an unknown or revoked session", async () => {
+      sinon.stub(RefreshTokenEntity, "findOne").resolves(
+        makeRefreshToken({
+          session: makeSession({ revokedAt: new Date() }),
+        } as any),
+      );
+      const err = await refreshToken("raw").catch((e) => e);
+      expect(err.code).to.equal("4008");
+      expect(revoke.called).to.equal(false);
+    });
+
+    it("should revoke with EXPIRED when the session has expired", async () => {
+      sinon.stub(RefreshTokenEntity, "findOne").resolves(
+        makeRefreshToken({
+          session: makeSession({ expiresAt: new Date(Date.now() - 1000) }),
+        } as any),
+      );
+      const err = await refreshToken("raw").catch((e) => e);
+      expect(err.code).to.equal("4008");
+      expect(revoke.firstCall.args[1]).to.equal(SessionRevokeReason.EXPIRED);
+    });
+
+    it("should claim the old token, store the new one and slide the session expiry", async () => {
+      const clock = sinon.useFakeTimers(new Date("2026-01-01T00:00:00Z"));
+      sinon
+        .stub(RefreshTokenEntity, "findOne")
+        .resolves(makeRefreshToken({ session: makeSession() } as any));
+      sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
+      sinon.stub(utilAuth, "generateAccessToken").resolves("new-access");
+      const tokenRepo = fakeRepo();
+      const sessionRepo = fakeRepo();
       stubTransaction(
         fakeManager(
           new Map<unknown, any>([
@@ -137,108 +299,178 @@ describe("Auth controller for email sign-up, login, logout and token refresh", (
           ]),
         ),
       );
-      findToken = sinon.stub(RefreshTokenEntity, "findOne");
-    });
-
-    function givenToken(
-      token: Partial<RefreshTokenEntity> = {},
-      session: Partial<SessionEntity> = {},
-    ) {
-      findToken.resolves(
-        makeRefreshToken({ ...token, session: makeSession(session) }),
-      );
-    }
-
-    async function expectSessionExpired(promise: Promise<unknown>) {
-      const err = await rejection(promise);
-      expect(err.statusCode).to.equal(401);
-      expect(err.message).to.equal(errors.SESSION_EXPIRED);
-    }
-
-    function sessionWasRevoked(id = "session-1") {
-      return sessionRepo.queryBuilder.where.calledWith({ id, revoked: false });
-    }
-
-    it("should look up the refresh token by its sha256 hash, not the raw value", async () => {
-      findToken.resolves(null);
-      await expectSessionExpired(refreshToken("raw"));
-      expect(findToken.firstCall.args[0]).to.deep.equal({
-        where: { value: utilAuth.hashToken("raw") },
-        relations: { session: true },
-      });
-    });
-
-    it("should throw 401 when the refresh token does not exist", async () => {
-      findToken.resolves(null);
-      await expectSessionExpired(refreshToken("raw"));
-      expect(tokenRepo.update.called).to.equal(false);
-    });
-
-    it("should throw 401 and issue no new token when the session is already revoked", async () => {
-      givenToken({}, { revoked: true });
-      await expectSessionExpired(refreshToken("raw"));
-      expect(tokenRepo.insert.called).to.equal(false);
-    });
-
-    it("should revoke the session and throw 401 when an already used refresh token is reused", async () => {
-      givenToken({ usedAt: new Date() });
-      await expectSessionExpired(refreshToken("raw"));
-      expect(sessionWasRevoked()).to.equal(true);
-      expect(tokenRepo.insert.called).to.equal(false);
-    });
-
-    it("should revoke the session and issue no new token when the session has expired", async () => {
-      givenToken({}, { expiresAt: new Date(Date.now() - 1000) });
-      await expectSessionExpired(refreshToken("raw"));
-      expect(sessionWasRevoked()).to.equal(true);
-      expect(tokenRepo.insert.called).to.equal(false);
-    });
-
-    it("should revoke the session when a concurrent refresh used the token first", async () => {
-      givenToken();
-      tokenRepo.update.resolves({ affected: 0 });
-
-      await expectSessionExpired(refreshToken("raw"));
-
-      expect(tokenRepo.insert.called).to.equal(false);
-      expect(sessionWasRevoked()).to.equal(true);
-    });
-
-    it("should revoke the session when the token's user no longer exists", async () => {
-      givenToken();
-      sinon.stub(UserEntity, "findOneBy").resolves(null);
-      await expectSessionExpired(refreshToken("raw"));
-      expect(sessionWasRevoked()).to.equal(true);
-    });
-
-    it("should mark the old token used, save a new refresh token and return a new access token when the token is valid", async () => {
-      const expiresAt = new Date(Date.now() + 1000 * 60 * 60);
-      givenToken({}, { expiresAt });
-      sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
 
       const result = await refreshToken("raw");
 
-      const [where, set] = tokenRepo.update.firstCall.args;
-      expect(where.id).to.equal("rt-1");
-      expect(where.usedAt.type).to.equal("isNull");
-      expect(set.usedAt()).to.equal("now()");
+      const [claimWhere] = tokenRepo.update.firstCall.args;
+      expect(claimWhere.id).to.equal("rt-1");
+      expect(claimWhere.usedAt.type).to.equal("isNull");
       expect(tokenRepo.insert.firstCall.args[0]).to.deep.equal({
-        value: utilAuth.hashToken(result.newRefreshToken),
+        value: utilAuth.hashToken(result.refreshToken),
         sessionId: "session-1",
       });
-      expect(Object.keys(result)).to.have.members([
-        "accessToken",
-        "newRefreshToken",
-        "refreshTokenExpiresAt",
+      const expectedExpiry = new Date(clock.now + 30 * 24 * 60 * 60 * 1000);
+      expect(sessionRepo.update.firstCall.args[1].expiresAt).to.deep.equal(
+        expectedExpiry,
+      );
+      expect(result.refreshTokenExpiresAt).to.deep.equal(expectedExpiry);
+      expect(result.accessToken).to.equal("new-access");
+      expect(result.platform).to.equal(ClientPlatform.ANDROID);
+    });
+
+    it("should treat losing the concurrent claim as reuse", async () => {
+      sinon
+        .stub(RefreshTokenEntity, "findOne")
+        .resolves(makeRefreshToken({ session: makeSession() } as any));
+      sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
+      const tokenRepo = fakeRepo();
+      tokenRepo.update.resolves({ affected: 0 });
+      stubTransaction(
+        fakeManager(
+          new Map<unknown, any>([
+            [RefreshTokenEntity, tokenRepo],
+            [SessionEntity, fakeRepo()],
+          ]),
+        ),
+      );
+
+      const err = await refreshToken("raw").catch((e) => e);
+      expect(err.code).to.equal("4008");
+      expect(revoke.firstCall.args[1]).to.equal(
+        SessionRevokeReason.REUSE_DETECTED,
+      );
+    });
+  });
+
+  describe("selectRole() makes the one-time role choice (02 §6.4)", () => {
+    let userRepo: ReturnType<typeof fakeRepo>;
+    let customerRepo: ReturnType<typeof fakeRepo>;
+    let cookRepo: ReturnType<typeof fakeRepo>;
+    let riderRepo: ReturnType<typeof fakeRepo>;
+    let createBalance: sinon.SinonStub;
+    let acquire: sinon.SinonStub;
+    let getUser: sinon.SinonStub;
+    let release: sinon.SinonStub;
+    let manager: ReturnType<typeof fakeManager>;
+
+    function givenUser(user: UserEntity) {
+      getUser.onFirstCall().resolves(user);
+      userRepo = fakeRepo();
+      manager = fakeManager(
+        new Map<unknown, any>([
+          [UserEntity, userRepo],
+          [CustomerProfileEntity, customerRepo],
+          [CookProfileEntity, cookRepo],
+          [RiderProfileEntity, riderRepo],
+        ]),
+      );
+      return stubTransaction(manager);
+    }
+
+    beforeEach(() => {
+      customerRepo = fakeRepo();
+      cookRepo = fakeRepo();
+      riderRepo = fakeRepo();
+      createBalance = sinon
+        .stub(AccountBalanceEntity, "createUserAccountBalance")
+        .resolves({} as AccountBalanceEntity);
+      getUser = sinon.stub(utilAuth, "getUser").resolves(makeUser());
+      acquire = sinon
+        .stub(redlockConfig, "acquireRedlock")
+        .resolves({ acquiredRedlock: "lock" as any, lockExists: false });
+      release = sinon.stub(redlockConfig, "releaseRedlock").resolves(true);
+    });
+
+    const rolePending = () =>
+      makeUser({ role: null, status: UserStatus.ROLE_PENDING });
+
+    it("should make a CUSTOMER ACTIVE, create the customer profile and provision an NGN balance in the same transaction", async () => {
+      givenUser(rolePending());
+
+      await selectRole({ userId: "user-1", role: UserRole.CUSTOMER });
+
+      expect(acquire.firstCall.args[0]).to.equal("onboarding:select_role:user-1");
+      const [where, set] = userRepo.update.firstCall.args;
+      expect(where.id).to.equal("user-1");
+      expect(where.status).to.equal(UserStatus.ROLE_PENDING);
+      expect(where.role.type).to.equal("isNull");
+      expect(set).to.include({ role: UserRole.CUSTOMER, status: UserStatus.ACTIVE });
+      expect(set.activatedAt).to.be.instanceOf(Date);
+      expect(customerRepo.insert.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
+      expect(createBalance.firstCall.args).to.deep.equal([
+        { userId: "user-1", currency: "NGN" },
+        manager,
       ]);
-      expect(result.newRefreshToken).to.match(/^[A-Za-z0-9_-]{43}$/);
-      expect(result.newRefreshToken).to.not.equal("raw");
-      expect(result.refreshTokenExpiresAt).to.equal(expiresAt);
-      expect(utilAuth.verifyToken({ token: result.accessToken })).to.include({
-        userId: "user-1",
-        sessionId: "session-1",
+      expect(release.calledOnceWithExactly("lock" as any)).to.equal(true);
+    });
+
+    it("should leave a COOK in PENDING_VERIFICATION with an empty cook profile and a balance", async () => {
+      givenUser(rolePending());
+
+      await selectRole({ userId: "user-1", role: UserRole.COOK });
+
+      const set = userRepo.update.firstCall.args[1];
+      expect(set).to.include({ role: UserRole.COOK, status: UserStatus.PENDING_VERIFICATION });
+      expect(set).to.not.have.property("activatedAt");
+      expect(cookRepo.insert.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
+      expect(createBalance.calledOnce).to.equal(true);
+    });
+
+    it("should create an empty rider profile for a RIDER", async () => {
+      givenUser(rolePending());
+      await selectRole({ userId: "user-1", role: UserRole.RIDER });
+      expect(riderRepo.insert.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
+    });
+
+    for (const role of [UserRole.ADMIN, UserRole.SYSTEM]) {
+      it(`should reject ${role} with ONBOARDING_ROLE_NOT_ALLOWED before opening a transaction`, async () => {
+        const transaction = stubTransaction({});
+        const err = await selectRole({ userId: "user-1", role }).catch((e) => e);
+
+        expect(err).to.be.instanceOf(RouteError);
+        expect(err.code).to.equal("4014");
+        expect(transaction.called).to.equal(false);
+        expect(createBalance.called).to.equal(false);
       });
-      expect(sessionWasRevoked()).to.equal(false);
+    }
+
+    it("should return 409 ONBOARDING_ROLE_ALREADY_SET on a second attempt without opening a transaction", async () => {
+      const transaction = givenUser(
+        makeUser({ role: UserRole.CUSTOMER, status: UserStatus.ACTIVE }),
+      );
+
+      const err = await selectRole({ userId: "user-1", role: UserRole.COOK }).catch((e) => e);
+
+      expect(err).to.be.instanceOf(RouteError);
+      expect(err.statusCode).to.equal(409);
+      expect(err.code).to.equal("4013");
+      expect(userRepo.update.called).to.equal(false);
+      expect(createBalance.called).to.equal(false);
+      expect(transaction.called).to.equal(false);
+      expect(release.calledOnce).to.equal(true);
+    });
+
+    it("should return 409 ONBOARDING_ROLE_SELECTION_IN_PROGRESS while another selection holds the lock", async () => {
+      acquire.resolves({ acquiredRedlock: undefined as any, lockExists: true });
+      const transaction = stubTransaction({});
+
+      const err = await selectRole({ userId: "user-1", role: UserRole.COOK }).catch((e) => e);
+
+      expect(err).to.be.instanceOf(RouteError);
+      expect(err.statusCode).to.equal(409);
+      expect(transaction.called).to.equal(false);
+    });
+
+    it("should return 409 ONBOARDING_ROLE_ALREADY_SET when the conditional update matches no row", async () => {
+      givenUser(rolePending());
+      userRepo.update.resolves({ affected: 0, raw: [] });
+
+      const err = await selectRole({ userId: "user-1", role: UserRole.COOK }).catch((e) => e);
+
+      expect(err.code).to.equal("4013");
+      expect(cookRepo.insert.called).to.equal(false);
+      expect(createBalance.called).to.equal(false);
+      expect(release.calledOnce).to.equal(true);
     });
   });
 });

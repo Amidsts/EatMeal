@@ -11,7 +11,11 @@ import {
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
-import { UserLocationEntity } from "models/userLocations/user_location.entity";
+import {
+  getCookPickupPoint,
+  getCustomerDefaultAddress,
+} from "controllers/addresses/util_addresses";
+import { fromGeoPoint } from "models/address/address.types";
 import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryStatus } from "models/delivery/delivery.types";
 import { getUser } from "controllers/auth/util_auth";
@@ -28,7 +32,7 @@ import {
   canCancelOrder,
   verifyOrderIsPreparable,
 } from "./util_order";
-import { UserRole } from "controllers/users/types_users";
+import { UserRole, UserStatus } from "controllers/users/types_users";
 import { PendingFundEntity } from "models/pendingFund/pending_fund.entity";
 import {
   PendingFundReferenceType,
@@ -63,21 +67,21 @@ export async function createOrder({
     getUser(cookId),
   ]);
 
-  if (cook.role !== UserRole.COOK) {
-    logger.info(errors.NOT_A_COOK(cook.fullName), { cookId });
-    throw new RouteError(errors.NOT_A_COOK(cook.fullName), 400);
+  if (cook.role !== UserRole.COOK || cook.status !== UserStatus.ACTIVE) {
+    logger.info(errors.NOT_A_COOK(cook.firstName), { cookId, status: cook.status });
+    throw new RouteError({ message: errors.NOT_A_COOK(cook.firstName) }, 400);
   }
 
   if (user.role !== UserRole.CUSTOMER) {
-    logger.info(errors.NOT_A_CUSTOMER(user.fullName), { customerId });
-    throw new RouteError(errors.NOT_A_CUSTOMER(user.fullName), 400);
+    logger.info(errors.NOT_A_CUSTOMER(user.firstName), { customerId });
+    throw new RouteError({ message: errors.NOT_A_CUSTOMER(user.firstName) }, 400);
   }
 
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `cart:update:${customerId}`,
   );
   if (lockExists) {
-    throw new RouteError(errors.ORDER_CREATE_IN_PROGRESS, 409);
+    throw new RouteError({ message: errors.ORDER_CREATE_IN_PROGRESS }, 409);
   }
 
   try {
@@ -167,7 +171,7 @@ export async function getOrder(
     relations: { items: true },
   });
   if (!order) {
-    throw new RouteError(errors.ORDER_NOT_FOUND, 404);
+    throw new RouteError({ message: errors.ORDER_NOT_FOUND }, 404);
   }
 
   return order;
@@ -186,7 +190,7 @@ export async function payOrder(
     `wallet:pay:${customerId}`,
   );
   if (lockExists) {
-    throw new RouteError(errors.ORDER_PAYMENT_IN_PROGRESS, 400);
+    throw new RouteError({ message: errors.ORDER_PAYMENT_IN_PROGRESS }, 400);
   }
 
   try {
@@ -195,7 +199,7 @@ export async function payOrder(
       { status: OrderStatus.PAYING },
     );
     if (claimed.affected !== 1) {
-      throw new RouteError(errors.ORDER_NOT_AWAITING_PAYMENT, 400);
+      throw new RouteError({ message: errors.ORDER_NOT_AWAITING_PAYMENT }, 400);
     }
 
     await settlePayment(order);
@@ -206,10 +210,13 @@ export async function payOrder(
 
 async function settlePayment(order: OrderEntity): Promise<void> {
   try {
-    const [cookLocation, customerLocation] = await Promise.all([
-      UserLocationEntity.getLocationByUserId(order.cookId),
-      UserLocationEntity.getLocationByUserId(order.customerId),
+    const [cookLocation, customerAddress] = await Promise.all([
+      getCookPickupPoint(order.cookId),
+      getCustomerDefaultAddress(order.customerId),
     ]);
+    const customerLocation = customerAddress
+      ? fromGeoPoint(customerAddress.location)
+      : null;
 
     await AppDataSource.transaction(async (manager) => {
       await manager
@@ -252,7 +259,7 @@ async function settlePayment(order: OrderEntity): Promise<void> {
           { status: OrderStatus.PAID },
         );
       if (orderPaid.affected !== 1)
-        throw new RouteError(errors.ORDER_NOT_AWAITING_PAYMENT, 400);
+        throw new RouteError({ message: errors.ORDER_NOT_AWAITING_PAYMENT }, 400);
 
       await manager
         .createQueryBuilder()
@@ -263,10 +270,10 @@ async function settlePayment(order: OrderEntity): Promise<void> {
           cookId: order.cookId,
           customerId: order.customerId,
           status: DeliveryStatus.PENDING_DISPATCH,
-          pickupLat: cookLocation?.latitude ?? null,
-          pickupLng: cookLocation?.longitude ?? null,
-          dropoffLat: customerLocation?.latitude ?? null,
-          dropoffLng: customerLocation?.longitude ?? null,
+          pickupLat: cookLocation ? String(cookLocation.latitude) : null,
+          pickupLng: cookLocation ? String(cookLocation.longitude) : null,
+          dropoffLat: customerLocation ? String(customerLocation.latitude) : null,
+          dropoffLng: customerLocation ? String(customerLocation.longitude) : null,
           deliveryFee: order.deliveryFee,
         })
         .orIgnore()
@@ -315,7 +322,7 @@ export async function cancelOrder(
     `order:cancel:${orderId}`,
   );
   if (lockExists) {
-    throw new RouteError(errors.ORDER_CANCEL_IN_PROGRESS, 400);
+    throw new RouteError({ message: errors.ORDER_CANCEL_IN_PROGRESS }, 400);
   }
 
   try {
@@ -355,7 +362,7 @@ export async function cancelOrder(
         { status: OrderStatus.CANCELLED },
       );
       if (orderCancelled.affected === 0) {
-        throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("cancel"), 400);
+        throw new RouteError({ message: errors.ORDER_STATUS_NOT_ALLOWED("cancel") }, 400);
       }
 
       await releaseInventory(

@@ -9,7 +9,7 @@ const RETENTION_DAYS = 30;
 export async function purgeSessions(): Promise<void> {
   const result = await SessionEntity.createQueryBuilder()
     .delete()
-    .where(`("revoked" = true OR "expires_at" < now())`)
+    .where(`("revoked_at" IS NOT NULL OR "expires_at" < now())`)
     .andWhere(`"updated_at" < now() - make_interval(days => :days)`, {
       days: RETENTION_DAYS,
     })

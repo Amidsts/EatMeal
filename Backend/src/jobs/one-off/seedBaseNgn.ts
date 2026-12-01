@@ -1,12 +1,11 @@
 import { UserEntity } from "models/users/users.entity";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { AppDataSource } from "models/datasource";
-import { UserRole } from "controllers/users/types_users";
+import { UserRole, UserStatus } from "controllers/users/types_users";
 import createLogger, { ModuleType } from "utils/logger";
 import { getBaseUserId } from "models/ledgerEntries/type";
 
 const logger = createLogger(ModuleType.Job, "SeedBaseNgn");
-
 
 // Idempotent: safe to re-run, and safe when several instances boot at once.
 // ON CONFLICT DO NOTHING on both rows, so an existing user (seeded before the
@@ -20,10 +19,12 @@ export async function seedBaseNgn() {
       .values({
         id: getBaseUserId("NGN"),
         role: UserRole.SYSTEM,
-        email: "base_ngn@internal.eatmeal",
-        firstName: "Base",
-        lastName: "NGN",
-        emailVerified: true,
+        status: UserStatus.ACTIVE,
+        email: "base.ngn@system.eatmeal.internal",
+        firstName: "base",
+        lastName: "ngn",
+        emailVerifiedAt: () => "now()",
+        activatedAt: () => "now()",
       })
       .orIgnore()
       .execute();

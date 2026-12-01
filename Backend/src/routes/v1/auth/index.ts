@@ -1,93 +1,154 @@
 import { Router, Request, Response, NextFunction } from "express";
 import {
-  completeOnboardingSchema,
-  emailLoginSchema,
-  emailSignUpSchema,
+  acceptInvitationSchema,
+  invitationTokenParamSchema,
+  emailOnlySchema,
+  refreshTokenSchema,
+  selectRoleSchema,
+  signUpSchema,
+  verifyOtpSchema,
 } from "./validation.auth";
 import { validateInput } from "routes/middlewares/validateInput";
 import { validateJwtToken } from "routes/middlewares";
+import { rateLimitByEmail } from "routes/middlewares/rateLimitByEmail";
 import {
-  completeOnboarding,
-  emailLogin,
-  emailSignUp,
-  logout,
+  acceptInvitation,
+  getInvitationByToken,
   refreshToken,
+  resendOtp,
+  selectRole,
+  signIn,
+  signOut,
+  signUp,
+  verifyAuthOtp,
 } from "controllers";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import { RouteError } from "configs/errors";
-import { applySessionResponse, clearRefreshTokenCookie } from "utils/cookies";
+import { errors } from "utils/errors";
+import {
+  applySessionResponse,
+  clearRefreshTokenCookie,
+  readRefreshToken,
+} from "utils/cookies";
+import { SessionDevice } from "models/session/session.types";
 
 const router = Router();
 
-router.post(
-  "/email/signup",
-  validateInput(emailSignUpSchema),
-  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    const { firstName, lastName, email, phone } = req.body;
+const VERIFICATION_PENDING = {
+  message: "If the email can receive a code, one has been sent",
+};
 
-    await emailSignUp({ firstName, lastName, email, phone });
-    res.status(201).json({ message: "OTP code has been sent to your email" });
+function sessionDevice(req: Request): SessionDevice {
+  return {
+    ...req.body.device,
+    ipAddress: req.ip ?? null,
+    userAgent: req.get("user-agent") ?? null,
+  };
+}
+
+router.post(
+  "/signup",
+  validateInput(signUpSchema),
+  rateLimitByEmail("signup", 5),
+  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
+    const { firstName, lastName, email, phoneNumber } = req.body;
+
+    await signUp({ firstName, lastName, email, phoneNumber });
+    res.status(202).json({ message: "A verification code has been sent to your email" });
   }),
 );
 
 router.post(
-  "/email/login",
-  validateInput(emailLoginSchema),
+  "/signin",
+  validateInput(emailOnlySchema),
+  rateLimitByEmail("signin", 5),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    const { email } = req.body;
-
-    await emailLogin(email);
-    res.status(200).json({ message: "OTP code has been sent to your email" });
+    await signIn(req.body.email);
+    res.status(202).json(VERIFICATION_PENDING);
   }),
 );
 
 router.post(
-  "/complete-onboarding",
-  validateJwtToken,
-  validateInput(completeOnboardingSchema),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    const { intent, cookApplication, riderApplication } = req.body;
-    const result = await completeOnboarding({
-      userId: req.userId,
-      sessionId: req.sessionId,
-      intent,
-      cookApplication,
-      riderApplication,
+  "/otp/verify",
+  validateInput(verifyOtpSchema),
+  rateLimitByEmail("verify", 10),
+  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
+    const { email, code } = req.body;
+    const result = await verifyAuthOtp({ email, code, device: sessionDevice(req) });
+    res.json(applySessionResponse(res, result));
+  }),
+);
+
+router.post(
+  "/otp/resend",
+  validateInput(emailOnlySchema),
+  rateLimitByEmail("resend", 5),
+  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
+    await resendOtp(req.body.email);
+    res.status(202).json(VERIFICATION_PENDING);
+  }),
+);
+
+router.post(
+  "/token/refresh",
+  validateInput(refreshTokenSchema),
+  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
+    const token = readRefreshToken(req);
+    if (!token) {
+      throw new RouteError(errors.SESSION_EXPIRED, 401);
+    }
+
+    const result = await refreshToken(token).catch((err) => {
+      clearRefreshTokenCookie(res);
+      throw err;
     });
+
+    res.json(applySessionResponse(res, result));
+  }),
+);
+
+router.post(
+  "/signout",
+  validateJwtToken,
+  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
+    await signOut(req.sessionId!);
+    clearRefreshTokenCookie(res);
+    res.sendStatus(204);
+  }),
+);
+
+router.post(
+  "/role",
+  validateJwtToken,
+  validateInput(selectRoleSchema),
+  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
+    const result = await selectRole({ userId: req.userId, role: req.body.role });
     res.status(201).json(result);
   }),
 );
 
-router.post(
-  "/refresh",
+router.get(
+  "/admin_invitations/:token",
+  validateInput(invitationTokenParamSchema, "params"),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    const token = req.cookies?.refreshToken as string | undefined;
-    if (!token) throw new RouteError("No refresh token provided", 401);
-
-    const { accessToken, newRefreshToken, refreshTokenExpiresAt } =
-      await refreshToken(token).catch((err) => {
-        clearRefreshTokenCookie(res);
-        throw err;
-      });
-
-    res.json(
-      applySessionResponse(res, {
-        accessToken,
-        refreshToken: newRefreshToken,
-        refreshTokenExpiresAt,
-      }),
-    );
+    res.json(await getInvitationByToken(req.params.token));
   }),
 );
 
 router.post(
-  "/logout",
+  "/admin_invitations/accept",
+  validateInput(acceptInvitationSchema),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    const token = req.cookies?.refreshToken as string | undefined;
-    if (token) await logout(token);
-    clearRefreshTokenCookie(res);
-    res.sendStatus(200);
+    const { token, firstName, lastName, phoneNumber } = req.body;
+    const result = await acceptInvitation({
+      token,
+      firstName,
+      lastName,
+      phoneNumber,
+      device: sessionDevice(req),
+    });
+    res.status(201).json(applySessionResponse(res, result));
   }),
 );
 

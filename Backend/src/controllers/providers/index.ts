@@ -18,7 +18,7 @@ export async function getProviderHandler(): Promise<{
 
   const providerHandler = providerHandlers[provider];
   if (!providerHandler) {
-    throw new RouteError(`Unsupported transaction provider: ${provider}`, 400);
+    throw new RouteError({ message: `Unsupported transaction provider: ${provider}` }, 400);
   }
 
   return { provider: provider as Provider, handler: providerHandler };

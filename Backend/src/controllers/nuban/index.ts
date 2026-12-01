@@ -39,7 +39,7 @@ export async function getNuban({
     provider,
   });
   if (!nuban) {
-    throw new RouteError(errors.NUBAN_NOT_FOUND, 400);
+    throw new RouteError({ message: errors.NUBAN_NOT_FOUND }, 400);
   }
 
   return nuban;

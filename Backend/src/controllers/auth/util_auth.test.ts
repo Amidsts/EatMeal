@@ -4,7 +4,14 @@ import jwt, { TokenExpiredError } from "jsonwebtoken";
 import { createHash } from "crypto";
 import { RouteError } from "configs/errors";
 import { errors } from "utils/errors";
-import { JwtTokenAudience } from "controllers/users/types_users";
+import {
+  ClientPlatform,
+  JwtTokenAudience,
+  UserRole,
+  UserStatus,
+} from "controllers/users/types_users";
+import { DeviceTokenEntity } from "models/deviceTokens/device_token.entity";
+import { SessionRevokeReason } from "models/session/session.types";
 import { UserEntity } from "models/users/users.entity";
 import { SessionEntity } from "models/session/session.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
@@ -13,9 +20,9 @@ import {
   generateRefreshToken,
   getUser,
   hashToken,
+  isSessionRevoked,
   prepareLoginToken,
-  revokeActiveSessions,
-  revokeSessionForRefreshToken,
+  revokeSessions,
   verifyToken,
 } from "./util_auth";
 import {
@@ -24,15 +31,21 @@ import {
   fakeRepo,
   stubTransaction,
 } from "test/helpers/db";
-import { makeRefreshToken, makeUser } from "test/helpers/fixtures";
+import { makeSession, makeUser } from "test/helpers/fixtures";
+import {
+  stubConfigDefaults,
+  stubRedisPipeline,
+} from "test/helpers/stubs";
 
 const SECRET = process.env.JWT_ACCESS_TOKEN_SECRET!;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 describe("Auth helpers for tokens, sessions and user lookup", () => {
   describe("generateAccessToken() signs a JWT access token", () => {
-    it("should sign with HS256, issuer eatMeal, the web-users audience and a 15 minute expiry, without the role", () => {
-      const token = generateAccessToken({
+    beforeEach(() => stubConfigDefaults());
+
+    it("should sign with HS256, issuer eatMeal, the web-users audience and a 15 minute default expiry", async () => {
+      const token = await generateAccessToken({
         data: { userId: "u1", sessionId: "s1" },
       });
       const decoded = jwt.decode(token, { complete: true }) as jwt.Jwt;
@@ -43,13 +56,14 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
       expect(payload.aud).to.equal(JwtTokenAudience.WEB_USERS);
       expect(payload.exp! - payload.iat!).to.equal(15 * 60);
       expect(payload).to.include({ userId: "u1", sessionId: "s1" });
-      expect(payload).to.not.have.property("role");
     });
   });
 
   describe("verifyToken() verifies a JWT access token", () => {
-    it("should return the payload when the token is valid", () => {
-      const token = generateAccessToken({
+    beforeEach(() => stubConfigDefaults());
+
+    it("should return the payload when the token is valid", async () => {
+      const token = await generateAccessToken({
         data: { userId: "u1", sessionId: "s1" },
       });
       expect(verifyToken({ token })).to.include({
@@ -58,8 +72,8 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
       });
     });
 
-    it("should throw when the token was issued for a different audience", () => {
-      const token = generateAccessToken({
+    it("should throw when the token was issued for a different audience", async () => {
+      const token = await generateAccessToken({
         data: { userId: "u1" },
         audience: JwtTokenAudience.APP_USERS,
       });
@@ -93,8 +107,8 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
       );
     });
 
-    it("should throw when the token was signed with a different secret", () => {
-      const token = generateAccessToken({
+    it("should throw when the token was signed with a different secret", async () => {
+      const token = await generateAccessToken({
         data: { userId: "u1" },
         secret: "other-secret",
       });
@@ -104,11 +118,14 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
       );
     });
 
-    it("should throw TokenExpiredError when the token has expired", () => {
+    it("should throw TokenExpiredError when the token has expired", async () => {
       const clock = sinon.useFakeTimers(new Date("2026-01-01T00:00:00Z"));
-      const token = generateAccessToken({ data: { userId: "u1" } });
+      const token = await generateAccessToken({ data: { userId: "u1" } });
       clock.tick(15 * 60 * 1000 + 1000);
-      expect(() => verifyToken({ token })).to.throw(TokenExpiredError, "jwt expired");
+      expect(() => verifyToken({ token })).to.throw(
+        TokenExpiredError,
+        "jwt expired",
+      );
     });
   });
 
@@ -142,110 +159,119 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
     });
   });
 
-  describe("revokeActiveSessions() revokes active sessions and burns their unused refresh tokens", () => {
-    function setup(revokedIds: string[]) {
+  describe("generateAccessToken() for a session", () => {
+    it("should carry only the data given and use the configured lifetime", async () => {
+      stubConfigDefaults();
+      const token = await generateAccessToken({
+        data: { userId: "user-1", sessionId: "s1" },
+      });
+      const payload = jwt.decode(token) as jwt.JwtPayload;
+      expect(payload).to.include({ userId: "user-1", sessionId: "s1" });
+      expect(payload).to.not.have.any.keys("role", "status");
+      expect(payload.exp! - payload.iat!).to.equal(15 * 60);
+    });
+  });
+
+  describe("revokeSessions() revokes sessions and burns refresh tokens", () => {
+    function setup(revoked: { id: string; user_id: string }[]) {
       const sessionRepo = fakeRepo(
-        fakeQueryBuilder({ execute: { raw: revokedIds.map((id) => ({ id })) } }),
+        fakeQueryBuilder({ execute: { raw: revoked } }),
       );
       const tokenRepo = fakeRepo();
+      const deviceRepo = fakeRepo();
       const manager = fakeManager(
         new Map<unknown, any>([
           [SessionEntity, sessionRepo],
           [RefreshTokenEntity, tokenRepo],
+          [DeviceTokenEntity, deviceRepo],
         ]),
       );
-      return { sessionRepo, tokenRepo, manager };
+      return { sessionRepo, tokenRepo, deviceRepo, manager };
     }
+
+    beforeEach(() => stubConfigDefaults());
 
     it("should do nothing when the userId or session id is empty", async () => {
       const transaction = stubTransaction({});
-      await revokeActiveSessions({ userId: "" });
-      await revokeActiveSessions({ id: undefined as unknown as string });
+      await revokeSessions({ userId: "" }, SessionRevokeReason.SIGNOUT);
       expect(transaction.called).to.equal(false);
     });
 
-    it("should open its own transaction when no entity manager is passed in", async () => {
+    it("should run in its own transaction", async () => {
       const { manager, sessionRepo } = setup([]);
       const transaction = stubTransaction(manager);
 
-      await revokeActiveSessions({ userId: "user-1" });
+      await revokeSessions({ userId: "user-1" }, SessionRevokeReason.SIGNOUT);
 
       expect(transaction.calledOnce).to.equal(true);
-      expect(sessionRepo.queryBuilder.where.firstCall.args[0]).to.deep.equal({
-        userId: "user-1",
-        revoked: false,
-      });
+      const where = sessionRepo.queryBuilder.where.firstCall.args[0];
+      expect(where.userId).to.equal("user-1");
+      expect(where.revokedAt.type).to.equal("isNull");
     });
 
-    it("should revoke the matching active sessions and mark their unused refresh tokens as used", async () => {
-      const { manager, sessionRepo, tokenRepo } = setup(["s1", "s2"]);
+    it("should record the reason and burn unused refresh tokens", async () => {
+      const { manager, sessionRepo, tokenRepo } = setup([
+        { id: "s1", user_id: "user-1" },
+      ]);
+      stubTransaction(manager);
+      const ids = await revokeSessions(
+        { id: "s1" },
+        SessionRevokeReason.REUSE_DETECTED,
+      );
 
-      await revokeActiveSessions({ id: "s1" }, manager as any);
+      expect(ids).to.deep.equal(["s1"]);
+      const set = sessionRepo.queryBuilder.set.firstCall.args[0];
+      expect(set.revokedAt()).to.equal("now()");
+      expect(set.revokeReason).to.equal(SessionRevokeReason.REUSE_DETECTED);
 
-      expect(sessionRepo.queryBuilder.set.firstCall.args[0]).to.deep.equal({
-        revoked: true,
-      });
-      expect(sessionRepo.queryBuilder.where.firstCall.args[0]).to.deep.equal({
-        id: "s1",
-        revoked: false,
-      });
-      const [where, set] = tokenRepo.update.firstCall.args;
-      expect(where.sessionId.value).to.deep.equal(["s1", "s2"]);
-      expect(where.usedAt.type).to.equal("isNull");
-      expect(set.usedAt()).to.equal("now()");
+      const [tokenWhere, tokenSet] = tokenRepo.update.firstCall.args;
+      expect(tokenWhere.sessionId.value).to.deep.equal(["s1"]);
+      expect(tokenSet.usedAt()).to.equal("now()");
     });
 
-    it("should not update any refresh tokens when no session was revoked", async () => {
+    it("should touch nothing else when no session was revoked", async () => {
       const { manager, tokenRepo } = setup([]);
-      await revokeActiveSessions({ userId: "user-1" }, manager as any);
+      stubTransaction(manager);
+      await revokeSessions({ userId: "user-1" }, SessionRevokeReason.SIGNOUT);
       expect(tokenRepo.update.called).to.equal(false);
     });
   });
 
-  describe("revokeSessionForRefreshToken() revokes the session a refresh token belongs to", () => {
-    it("should do nothing when the token is empty", async () => {
-      const find = sinon.stub(RefreshTokenEntity, "findOneBy");
-      const result = await revokeSessionForRefreshToken("");
-      expect(result).to.equal(undefined);
-      expect(find.called).to.equal(false);
-    });
-
-    it("should do nothing when the token does not exist", async () => {
-      sinon.stub(RefreshTokenEntity, "findOneBy").resolves(null);
-      const transaction = stubTransaction({});
-      await revokeSessionForRefreshToken("raw");
-      expect(transaction.called).to.equal(false);
-    });
-
-    it("should find the token by its hash and revoke its session", async () => {
+  describe("isSessionRevoked() backs the auth middleware", () => {
+    it("should report a revoked session as revoked", async () => {
       const find = sinon
-        .stub(RefreshTokenEntity, "findOneBy")
-        .resolves(makeRefreshToken({ sessionId: "s9" }));
-      const sessionRepo = fakeRepo();
-      const manager = fakeManager(
-        new Map<unknown, any>([
-          [SessionEntity, sessionRepo],
-          [RefreshTokenEntity, fakeRepo()],
-        ]),
-      );
-      stubTransaction(manager);
-
-      await revokeSessionForRefreshToken("raw");
-
-      expect(find.firstCall.args[0]).to.deep.equal({ value: hashToken("raw") });
-      expect(sessionRepo.queryBuilder.where.firstCall.args[0]).to.deep.equal({
-        id: "s9",
-        revoked: false,
+        .stub(SessionEntity, "findOne")
+        .resolves(makeSession({ revokedAt: new Date() }));
+      expect(await isSessionRevoked("session-1")).to.equal(true);
+      expect(find.firstCall.args[0]).to.deep.equal({
+        select: { id: true, revokedAt: true },
+        where: { id: "session-1" },
       });
+    });
+
+    it("should report a missing session as revoked", async () => {
+      sinon.stub(SessionEntity, "findOne").resolves(null);
+      expect(await isSessionRevoked("session-1")).to.equal(true);
+    });
+
+    it("should report an active session as not revoked", async () => {
+      sinon
+        .stub(SessionEntity, "findOne")
+        .resolves(makeSession({ revokedAt: null } as any));
+      expect(await isSessionRevoked("session-1")).to.equal(false);
     });
   });
 
   describe("prepareLoginToken() starts a new login session and issues its tokens", () => {
-    it("should lock the user row, revoke the old session, create a 30 day session and return new tokens", async () => {
+    it("should lock the user row, replace the old session, store the device and return new tokens", async () => {
+      stubConfigDefaults();
+      stubRedisPipeline();
       const clock = sinon.useFakeTimers(new Date("2026-01-01T00:00:00Z"));
       const userRepo = fakeRepo();
       const sessionRepo = fakeRepo(
-        fakeQueryBuilder({ execute: { raw: [{ id: "old-session" }] } }),
+        fakeQueryBuilder({
+          execute: { raw: [{ id: "old-session", user_id: "user-1" }] },
+        }),
       );
       sessionRepo.save.callsFake(async (s) => ({ ...s, id: "new-session" }));
       const tokenRepo = fakeRepo();
@@ -254,32 +280,37 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
           [UserEntity, userRepo],
           [SessionEntity, sessionRepo],
           [RefreshTokenEntity, tokenRepo],
+          [DeviceTokenEntity, fakeRepo()],
         ]),
       );
       stubTransaction(manager);
 
-      const result = await prepareLoginToken(makeUser());
+      const result = await prepareLoginToken(makeUser(), {
+        deviceId: "pixel-8",
+        platform: ClientPlatform.ANDROID,
+        ipAddress: "10.0.0.1",
+      });
 
       expect(userRepo.queryBuilder.setLock.firstCall.args[0]).to.equal(
         "pessimistic_write",
       );
-      expect(userRepo.queryBuilder.setLock.calledBefore(sessionRepo.queryBuilder.update))
-        .to.equal(true);
-      expect(tokenRepo.update.firstCall.args[0].sessionId.value).to.deep.equal([
-        "old-session",
-      ]);
+      expect(
+        sessionRepo.queryBuilder.set.firstCall.args[0].revokeReason,
+      ).to.equal(SessionRevokeReason.REPLACED);
 
       const expectedExpiry = new Date(clock.now + 30 * DAY_MS);
-      expect(sessionRepo.save.firstCall.args[0]).to.deep.equal({
+      expect(sessionRepo.save.firstCall.args[0]).to.deep.include({
         userId: "user-1",
+        deviceId: "pixel-8",
+        platform: ClientPlatform.ANDROID,
+        ipAddress: "10.0.0.1",
         expiresAt: expectedExpiry,
       });
       expect(tokenRepo.save.firstCall.args[0]).to.deep.equal({
         value: hashToken(result.refreshToken),
         sessionId: "new-session",
       });
-      expect(result.refreshTokenExpiresAt).to.deep.equal(expectedExpiry);
-      expect(result.refreshToken).to.match(/^[A-Za-z0-9_-]{43}$/);
+      expect(result.platform).to.equal(ClientPlatform.ANDROID);
       expect(verifyToken({ token: result.accessToken })).to.include({
         userId: "user-1",
         sessionId: "new-session",

@@ -13,7 +13,9 @@ export const errorHandler = (
 ) => {
   let error;
 
-  if (err instanceof RouteError || err instanceof IntegrationError) {
+  if (err instanceof RouteError) {
+    error = { code: err.code, message: err.message, statusCode: err.statusCode };
+  } else if (err instanceof IntegrationError) {
     error = { message: err.message, statusCode: err.statusCode };
   } else if (err instanceof SyntaxError) {
     error = { message: "Invalid JSON payload", statusCode: 400 };

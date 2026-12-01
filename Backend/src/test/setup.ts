@@ -1,8 +1,6 @@
 process.env.NODE_ENV = "TEST";
 process.env.JWT_ACCESS_TOKEN_SECRET = "test-jwt-secret-0123456789abcdef";
-process.env.JWT_ACCESS_TOKEN_TTL_IN_MINUTES = "15";
-process.env.REFRESH_TOKEN_TTL_DAYS = "30";
-process.env.OTP_TTL_SECONDS = "300";
+process.env.KYC_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 process.env.REDIS_URL = "redis://127.0.0.1:6399";
 
 import chai from "chai";

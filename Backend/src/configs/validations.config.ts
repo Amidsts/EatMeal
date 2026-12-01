@@ -28,8 +28,11 @@ const envSchema = Joi.object({
     then: Joi.optional().allow(""),
     otherwise: Joi.required(),
   }),
-  JWT_ACCESS_TOKEN_TTL_IN_MINUTES: Joi.string().allow("").optional(),
-  REFRESH_TOKEN_TTL_DAYS: Joi.number().integer().positive().default(30),
+  KYC_ENCRYPTION_KEY: Joi.string().base64().when("NODE_ENV", {
+    is: DEVELOPMENT,
+    then: Joi.optional().allow(""),
+    otherwise: Joi.required(),
+  }),
 
   MAILGUN_API_KEY: requiredOutsideLocal(Joi.string()),
   MAILGUN_DOMAIN: requiredOutsideLocal(Joi.string()),
@@ -37,12 +40,12 @@ const envSchema = Joi.object({
   MAILGUN_BASE_URL: requiredOutsideLocal(Joi.string()),
 
   REDIS_URL: Joi.string().default("redis://localhost:6379"),
-  OTP_TTL_SECONDS: Joi.number().integer().positive().default(300),
   ADMIN_SEED_EMAIL: Joi.string().allow("").default(""),
+  ADMIN_SEED_PHONE: Joi.string().allow("").default(""),
+  WEB_APP_URL: Joi.string().allow("").default("http://localhost:3001"),
 
   PAYSTACK_SECRET_KEY: requiredOutsideLocal(Joi.string()),
   PAYSTACK_PREFERRED_BANK: Joi.string().default("test-bank"),
-
 
   OTEL_ENABLED: Joi.boolean().default(false),
   OTEL_EXPORTER_OTLP_ENDPOINT: Joi.string().allow("").optional(),

@@ -40,12 +40,17 @@ export class InternalError extends BaseError {
  */
 export class RouteError extends BaseError {
   readonly statusCode: HttpCode;
+  readonly code?: string;
 
-  constructor(message: string, httpCode?: HttpCode) {
+  constructor(
+    { message, code }: { message: string; code?: string },
+    httpCode?: HttpCode,
+  ) {
     super(message);
 
     this.name = "RouteError";
     this.statusCode = httpCode || 422;
+    this.code = code;
   }
 }
 /**

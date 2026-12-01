@@ -40,7 +40,10 @@ export async function initiateWalletFunding({
 }> {
   if (![PaymentMethod.USSD, PaymentMethod.CARD].includes(paymentMethod)) {
     throw new RouteError(
-      "Bank transfer funding happens by transferring directly to your Nuban.",
+      {
+        message:
+          "Bank transfer funding happens by transferring directly to your Nuban.",
+      },
       400,
     );
   }
@@ -50,7 +53,7 @@ export async function initiateWalletFunding({
     WALLET_FUNDING_INIT_LOCK_MS,
   );
   if (lockExists) {
-    throw new RouteError(errors.WALLET_FUNDING_IN_PROGRESS, 400);
+    throw new RouteError({ message: errors.WALLET_FUNDING_IN_PROGRESS }, 400);
   }
 
   try {

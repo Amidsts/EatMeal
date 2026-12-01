@@ -20,7 +20,7 @@ export async function addReview({
   const cook = await getUser(cookId);
 
   if (user.id === cook.id) {
-    const error = new RouteError("Users cannot review themselves");
+    const error = new RouteError({ message: "Users cannot review themselves" });
     logger.error("Users cannot review themselves", { userId, cookId, error });
     throw error;
   }

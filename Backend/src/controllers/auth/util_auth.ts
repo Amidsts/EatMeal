@@ -1,33 +1,42 @@
 import { createHash, randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import {
+  ClientPlatform,
   JwtTokenAudience,
   JwtTokenPayload,
 } from "controllers/users/types_users";
 import appConfig from "configs";
 import { IToken } from "utils/types";
-import { RouteError } from "configs/errors";
+import { InternalError } from "configs/errors";
 import { errors } from "utils/errors";
 import { UserEntity } from "models/users/users.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { SessionEntity } from "models/session/session.entity";
+import {
+  SessionDevice,
+  SessionRevokeReason,
+} from "models/session/session.types";
 import { AppDataSource } from "models/datasource";
-import { EntityManager, In, IsNull } from "typeorm";
+import { In, IsNull } from "typeorm";
+import { getNumberConfig } from "controllers/config";
+import { ConfigKeys } from "controllers/config/configKeys";
+import createLogger, { ModuleType } from "utils/logger";
 
-const {
-  jwtAccessTokenTtlInMinutes,
-  jwtAccessTokenSecret,
-  refreshTokenTtlDays,
-} = appConfig;
+const logger = createLogger(ModuleType.Util, "AUTH");
+
+const { jwtAccessTokenSecret } = appConfig;
 
 const JWT_ISSUER = "eatMeal";
 
-export function generateAccessToken({
+export async function generateAccessToken({
   data,
-  expiresIn = jwtAccessTokenTtlInMinutes,
   audience = JwtTokenAudience.WEB_USERS,
   secret = jwtAccessTokenSecret,
-}: JwtTokenPayload): string {
+}: JwtTokenPayload): Promise<string> {
+  const expiresIn = await getNumberConfig(
+    ConfigKeys.AUTH_ACCESS_TOKEN_TTL_SECONDS,
+    15 * 60,
+  );
   return jwt.sign(data, secret, {
     algorithm: "HS256",
     expiresIn: expiresIn as any,
@@ -54,27 +63,42 @@ export function verifyToken({
 
 export function generateRefreshToken() {
   const token = randomBytes(32).toString("base64url");
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const tokenHash = hashToken(token);
 
   return { token, tokenHash };
+}
+
+export function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 export async function getUser(userId: string) {
   const user = await UserEntity.findOneBy({ id: userId });
   if (!user) {
-    throw new RouteError(errors.ACCOUNT_NOT_FOUND, 404);
+    throw new InternalError(errors.ACCOUNT_NOT_FOUND);
   }
   return user;
 }
 
-export async function prepareLoginToken(user: UserEntity) {
+export type SessionTokens = {
+  accessToken: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: Date;
+  platform: ClientPlatform;
+};
+
+export async function prepareLoginToken(
+  user: UserEntity,
+  device: SessionDevice,
+): Promise<SessionTokens> {
   const { token: newRefreshToken, tokenHash } = generateRefreshToken();
-  const expiresAt = new Date(
-    Date.now() + refreshTokenTtlDays * 24 * 60 * 60 * 1000,
+  const sessionTtlDays = await getNumberConfig(
+    ConfigKeys.AUTH_SESSION_TTL_DAYS,
+    30,
   );
+  const expiresAt = new Date(Date.now() + sessionTtlDays * 24 * 60 * 60 * 1000);
 
   const session = await AppDataSource.transaction(async (manager) => {
-    // serialise concurrent logins for the same user
     await manager
       .getRepository(UserEntity)
       .createQueryBuilder("user")
@@ -82,11 +106,19 @@ export async function prepareLoginToken(user: UserEntity) {
       .where("user.id = :id", { id: user.id })
       .getOne();
 
-    await revokeActiveSessions({ userId: user.id }, manager);
+    await revokeSessions({ userId: user.id }, SessionRevokeReason.REPLACED);
 
-    const session = await manager
-      .getRepository(SessionEntity)
-      .save({ userId: user.id, expiresAt });
+    const session = await manager.getRepository(SessionEntity).save({
+      userId: user.id,
+      deviceId: device?.deviceId,
+      deviceName: device?.deviceName,
+      platform: device?.platform as ClientPlatform,
+      appVersion: device?.appVersion,
+      ipAddress: device?.ipAddress,
+      userAgent: device?.userAgent,
+      expiresAt,
+      lastUsedAt: new Date(),
+    });
     await manager
       .getRepository(RefreshTokenEntity)
       .save({ value: tokenHash, sessionId: session.id });
@@ -94,63 +126,51 @@ export async function prepareLoginToken(user: UserEntity) {
     return session;
   });
 
-  const accessToken = generateAccessToken({
-    data: {
-      userId: user.id,
-      sessionId: session.id,
-    },
-  });
-
   return {
-    accessToken,
+    accessToken: await generateAccessToken({
+      data: { userId: user.id, sessionId: session.id },
+    }),
     refreshToken: newRefreshToken,
     refreshTokenExpiresAt: session.expiresAt,
+    platform: session.platform,
   };
 }
 
-export async function revokeSessionForRefreshToken(token: string) {
-  if (!token) return;
-
-  const refreshToken = await RefreshTokenEntity.findOneBy({
-    value: hashToken(token),
-  });
-  if (!refreshToken) return;
-
-  await revokeActiveSessions({ id: refreshToken.sessionId });
-}
-
-export function hashToken(token: string) {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-export async function revokeActiveSessions(
-  criteria: { userId: string } | { id: string },
-  manager?: EntityManager,
+export async function revokeSessions(
+  criteria: { userId?: string; id?: string },
+  reason: SessionRevokeReason,
 ) {
   const value = "userId" in criteria ? criteria.userId : criteria.id;
-  if (!value) return;
+  if (!value)
+    throw new InternalError("cannot revoke session with invalid criteria");
 
-  if (!manager) {
-    return AppDataSource.transaction((txManager) =>
-      revokeActiveSessions(criteria, txManager),
-    );
-  }
+  await AppDataSource.transaction(async (manager) => {
+    const result = await manager
+      .getRepository(SessionEntity)
+      .createQueryBuilder()
+      .update()
+      .set({ revokedAt: () => "now()", revokeReason: reason })
+      .where({ ...criteria, revokedAt: IsNull() })
+      .returning(["id"])
+      .execute();
 
-  const sessionRepo = manager.getRepository(SessionEntity);
+    const rows: { id: string }[] = result.raw;
+    if (!rows.length) return;
 
-  const result = await sessionRepo
-    .createQueryBuilder()
-    .update()
-    .set({ revoked: true })
-    .where({ ...criteria, revoked: false })
-    .returning(["id"])
-    .execute();
+    const ids = rows.map((row) => row.id);
+    await manager
+      .getRepository(RefreshTokenEntity)
+      .update(
+        { sessionId: In(ids), usedAt: IsNull() },
+        { usedAt: () => "now()" },
+      );
+  });
+}
 
-  const sessionIds: string[] = result.raw.map((row: { id: string }) => row.id);
-  if (!sessionIds.length) return;
-
-  await manager.getRepository(RefreshTokenEntity).update(
-    { sessionId: In(sessionIds), usedAt: IsNull() },
-    { usedAt: () => "now()" },
-  );
+export async function isSessionRevoked(sessionId: string): Promise<boolean> {
+  const session = await SessionEntity.findOne({
+    select: { id: true, revokedAt: true },
+    where: { id: sessionId },
+  });
+  return !session || session.revokedAt !== null;
 }

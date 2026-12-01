@@ -37,7 +37,7 @@ export async function requestPayout({
     DEFAULT_PAYOUT_MIN_AMOUNT,
   );
   if (compareMoney(payoutAmount, minAmount) < 0) {
-    throw new RouteError(errors.PAYOUT_BELOW_MINIMUM(minAmount), 400);
+    throw new RouteError({ message: errors.PAYOUT_BELOW_MINIMUM(minAmount) }, 400);
   }
 
   const reference = `payout_${idempotencyKey}`;
@@ -46,7 +46,7 @@ export async function requestPayout({
     `payout:${userId}`,
   );
   if (lockExists) {
-    throw new RouteError(errors.PAYOUT_IN_PROGRESS, 400);
+    throw new RouteError({ message: errors.PAYOUT_IN_PROGRESS }, 400);
   }
 
   let payout: Payouts;
@@ -54,7 +54,7 @@ export async function requestPayout({
     const existing = await Payouts.getPayout({ reference });
     if (existing) {
       if (existing.userId !== userId) {
-        throw new RouteError(errors.IDEMPOTENCY_KEY_REUSED, 409);
+        throw new RouteError({ message: errors.IDEMPOTENCY_KEY_REUSED }, 409);
       }
       logger.info("duplicate payout request, returning existing", {
         userId,
@@ -67,7 +67,7 @@ export async function requestPayout({
 
     const recipientCode = await getPayoutRecipientCode(userId);
     if (!recipientCode) {
-      throw new RouteError(errors.PAYOUT_ACCOUNT_MISSING, 400);
+      throw new RouteError({ message: errors.PAYOUT_ACCOUNT_MISSING }, 400);
     }
 
     ({ payout } = await Payouts.insertData({
@@ -166,7 +166,7 @@ async function checkDailyLimit(userId: string, amount: string): Promise<void> {
 
   const withdrawnToday = await Payouts.getDailyTotal(userId);
   if (compareMoney(addMoney(withdrawnToday, amount), dailyLimit) > 0) {
-    throw new RouteError(errors.PAYOUT_DAILY_LIMIT_EXCEEDED, 400);
+    throw new RouteError({ message: errors.PAYOUT_DAILY_LIMIT_EXCEEDED }, 400);
   }
 }
 

@@ -1,20 +1,24 @@
 import { expect } from "chai";
-import { minutesToTimespan, resolveJwtSecret } from "configs";
+import { resolveDevSecret, resolveJwtSecret } from "configs";
 import { validateEnv } from "configs/validations.config";
 
-describe("minutesToTimespan() converts a config value into a jsonwebtoken expiry string", () => {
-  it("should append 'm' when the value is a bare number of minutes", () => {
-    expect(minutesToTimespan("15", 30)).to.equal("15m");
+describe("resolveDevSecret() picks a secret that only DEVELOPMENT may default", () => {
+  it("should return the env value when set", () => {
+    expect(
+      resolveDevSecret({ NODE_ENV: "PRODUCTION", KYC_ENCRYPTION_KEY: "s" }, "KYC_ENCRYPTION_KEY", "dev"),
+    ).to.equal("s");
   });
 
-  it("should return the value unchanged when it already has a unit (e.g. 1h, 15m)", () => {
-    expect(minutesToTimespan("1h", 15)).to.equal("1h");
-    expect(minutesToTimespan("15m", 30)).to.equal("15m");
+  it("should fall back to the dev value only in DEVELOPMENT", () => {
+    expect(
+      resolveDevSecret({ NODE_ENV: "DEVELOPMENT" }, "KYC_ENCRYPTION_KEY", "dev"),
+    ).to.equal("dev");
   });
 
-  it("should use the default minutes when the value is undefined or blank", () => {
-    expect(minutesToTimespan(undefined, 15)).to.equal("15m");
-    expect(minutesToTimespan("  ", 15)).to.equal("15m");
+  it("should throw outside DEVELOPMENT when the secret is missing", () => {
+    expect(() =>
+      resolveDevSecret({ NODE_ENV: "STAGING" }, "KYC_ENCRYPTION_KEY", "dev"),
+    ).to.throw(/KYC_ENCRYPTION_KEY/);
   });
 });
 
@@ -28,6 +32,7 @@ describe("validateEnv() validates process.env at boot", () => {
     MAILGUN_APP_FROM_EMAIL: "app@example.com",
     MAILGUN_BASE_URL: "https://api.mailgun.net",
     PAYSTACK_SECRET_KEY: "sk_live",
+    KYC_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
   };
 
   it("should accept a complete production environment and apply defaults", () => {

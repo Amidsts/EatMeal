@@ -13,7 +13,7 @@ export const rateLimitByEmail =
   async (req: Request, _res: Response, next: NextFunction) => {
     try {
       const email = req.body?.email as string | undefined;
-      if (!email) throw new RouteError(errors.INVALID_CREDENTIAL, 400);
+      if (!email) throw new RouteError({ message: errors.EMAIL_REQUIRED }, 400);
 
       const key = redisKeys.emailRateLimitKey(email, scope);
 
@@ -22,7 +22,7 @@ export const rateLimitByEmail =
 
       if (count > maxRequests) {
         logger.info("email rate limit exceeded", { scope, email, count });
-        throw new RouteError(errors.TOO_MANY_REQUESTS, 429);
+        throw new RouteError({ message: errors.TOO_MANY_REQUESTS }, 429);
       }
 
       next();

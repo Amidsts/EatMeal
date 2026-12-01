@@ -119,7 +119,7 @@ router.post(
     const { amount } = req.body;
     const idempotencyKey = req.headers["idempotency-key"] as string | undefined;
     if (!idempotencyKey) {
-      throw new RouteError(errors.IDEMPOTENCY_KEY_REQUIRED, 400);
+      throw new RouteError({ message: errors.IDEMPOTENCY_KEY_REQUIRED }, 400);
     }
 
     const result = await requestPayout({ userId, amount, idempotencyKey });

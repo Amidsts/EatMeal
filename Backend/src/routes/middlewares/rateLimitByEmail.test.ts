@@ -32,8 +32,8 @@ describe("rateLimitByEmail() limits requests per email address using a Redis cou
 
     const next = await run(5, 60);
 
-    expect(incr.calledOnceWith(`rl:email:otp:verify:${EMAIL}`)).to.equal(true);
-    expect(expire.calledOnceWith(`rl:email:otp:verify:${EMAIL}`, 60)).to.equal(
+    expect(incr.calledOnceWith(`rl:otp:verify:${EMAIL}`)).to.equal(true);
+    expect(expire.calledOnceWith(`rl:otp:verify:${EMAIL}`, 60)).to.equal(
       true,
     );
     expect(next.calledOnceWithExactly()).to.equal(true);
@@ -73,7 +73,7 @@ describe("rateLimitByEmail() limits requests per email address using a Redis cou
     const err = next.firstCall.args[0];
     expect(err).to.be.instanceOf(RouteError);
     expect(err.statusCode).to.equal(400);
-    expect(err.message).to.equal(errors.INVALID_CREDENTIAL);
+    expect(err.message).to.equal(errors.EMAIL_REQUIRED);
     expect(incr.called).to.equal(false);
   });
 

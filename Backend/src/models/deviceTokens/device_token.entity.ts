@@ -51,6 +51,8 @@ export class DeviceTokenEntity extends BaseEntity {
     const devicesTokens = await this.getRepository()
       .createQueryBuilder("dt")
       .select(["dt.token"])
+      .where("dt.is_deleted = false")
+      .orderBy("dt.id", "ASC")
       .limit(limit)
       .offset(offset)
       .getMany();

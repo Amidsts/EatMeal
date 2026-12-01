@@ -1,6 +1,9 @@
 import { LocationEntity } from "models/location/location.entity";
 import { formatLocationFromCoords } from "configs/locationLibray/openStreetMap";
-import { UserLocationEntity } from "models/userLocations/user_location.entity";
+import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
+import { fromGeoPoint } from "models/address/address.types";
+import { getCustomerDefaultAddress } from "controllers/addresses/util_addresses";
+import { errors } from "utils/errors";
 import { InternalError, RouteError } from "configs/errors";
 import createLogger, { ModuleType } from "utils/logger";
 import { handlePaginate } from "utils";
@@ -77,16 +80,6 @@ export async function getLocation(latitude: number, longitude: number) {
   };
 }
 
-export async function getUserLocation(userId: string) {
-  const userLocation = await UserLocationEntity.getLocationByUserId(userId);
-  if (!userLocation) {
-    logger.error("user location not found", { userId });
-    throw new RouteError("User location not found");
-  }
-
-  return userLocation;
-}
-
 // export async function isWithinRadius(
 //   userId: string,
 //   latitude: number,
@@ -128,20 +121,21 @@ export const getCooks = async ({
   lng?: number;
   count?: number;
 }) => {
-  const user = await getUser(userId);
-
-  const location = await UserLocationEntity.getLocationByUserId(user.id);
-  if (!location) {
-    const error = new InternalError("Invalid location cordinates for user");
-    logger.info("Invalid location cordinates for user", { userId });
-    throw error;
+  if (lat === undefined || lng === undefined) {
+    const address = await getCustomerDefaultAddress(userId);
+    if (!address) {
+      logger.info("no coordinates and no default address", { userId });
+      throw new RouteError(errors.ADDRESS_NOT_FOUND, 400);
+    }
+    ({ latitude: lat, longitude: lng } = fromGeoPoint(address.location));
   }
 
   logger.info("retrieving cooks by location", { userId, lat, lng, count });
-  lat = lat || location.latitude;
-  lng = lng || location.longitude;
-  const cooks = await LocationEntity.getCooksByLocation(lat, lng, count);
-  return cooks;
+  return CookProfileEntity.findNearbyCooks({
+    latitude: lat,
+    longitude: lng,
+    limit: count,
+  });
 };
 
 async function backfillLocationAddress(

@@ -25,7 +25,7 @@ export async function addBankAccount({
 
   const user = await getUser(userId);
   if (!PAYOUT_ROLES.includes(user.role)) {
-    throw new RouteError("Only cooks and riders can add a payout account", 403);
+    throw new RouteError({ message: "Only cooks and riders can add a payout account" }, 403);
   }
 
   const { provider, handler } = await getProviderHandler();
@@ -36,7 +36,7 @@ export async function addBankAccount({
   });
   if (!recipient) {
     logger.info("bank account could not be resolved", { userId, bankCode });
-    throw new RouteError(errors.BANK_ACCOUNT_NOT_RESOLVED, 400);
+    throw new RouteError({ message: errors.BANK_ACCOUNT_NOT_RESOLVED }, 400);
   }
 
   try {
@@ -63,7 +63,7 @@ export async function addBankAccount({
     return bankAccount;
   } catch (error: any) {
     if (error?.code === "23505") {
-      throw new RouteError("A bank account update is already in progress", 409);
+      throw new RouteError({ message: "A bank account update is already in progress" }, 409);
     }
     throw error;
   }
@@ -73,6 +73,6 @@ export async function getActiveBankAccount(
   userId: string,
 ): Promise<BankAccountEntity> {
   const bankAccount = await BankAccountEntity.getActiveBankAccount(userId);
-  if (!bankAccount) throw new RouteError(errors.BANK_ACCOUNT_NOT_FOUND, 404);
+  if (!bankAccount) throw new RouteError({ message: errors.BANK_ACCOUNT_NOT_FOUND }, 404);
   return bankAccount;
 }

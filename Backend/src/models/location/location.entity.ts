@@ -1,6 +1,3 @@
-import { MealEntity } from "models/meal/meal.entity";
-import { UserLocationEntity } from "models/userLocations/user_location.entity";
-import { UserEntity } from "models/users/users.entity";
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -91,36 +88,5 @@ export class LocationEntity extends BaseEntity {
   ): Promise<LocationEntity | null> {
     await this.getRepository().update(criteria, data);
     return this.findOne({ where: criteria });
-  }
-
-  static async getCooksByLocation(
-    latitude: number,
-    longitude: number,
-    count: number = 5,
-  ) {
-    const cooks = await this.getRepository()
-      .createQueryBuilder("location")
-      .innerJoin(UserLocationEntity, "ul", "ul.location_id = location.id")
-      .innerJoin(UserEntity, "user", "user.id = ul.user_id")
-      .innerJoin(MealEntity, "meal", "meal.cook_id = user.id")
-      .select([
-        "user.id AS id",
-        "user.full_name AS cook_fullName",
-        "location.city AS city",
-        "location.state AS state",
-        "location.country AS country",
-      ])
-      .where(
-        `ST_DistanceSphere(
-          ST_MakePoint(location.longitude::float8, location.latitude::float8),
-          ST_MakePoint(:longitude::float8, :latitude::float8)
-        ) <= :radius`,
-        { latitude, longitude, radius: 5000 },
-      )
-      .andWhere("user.role = 'COOK'")
-      .limit(count)
-      .getRawMany();
-    //join reviews  table to get average rating for each cook
-    return cooks;
   }
 }

@@ -8,7 +8,6 @@ import {
   FindOptionsWhere,
 } from "typeorm";
 import { QuantityUnit } from "./types_meal_entity";
-import { UserLocationEntity } from "models/userLocations/user_location.entity";
 import { Currency } from "utils/types";
 
 @Entity({ name: "meals" })
@@ -63,7 +62,6 @@ export class MealEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamp with time zone" })
   updatedAt: Date;
 
-
   static async createMeal(data: Partial<MealEntity>): Promise<MealEntity> {
     return this.getRepository().save(data);
   }
@@ -113,24 +111,5 @@ export class MealEntity extends BaseEntity {
 
   static async getMealById(mealId: string): Promise<MealEntity | null> {
     return this.getRepository().findOneBy({ id: mealId });
-  }
-
-  //get all meals in the mealId array, join user table to get cook details, join user location to get location details
-  static async getMealsByIdsWithDetails(
-    mealIds: string[],
-  ): Promise<MealEntity[]> {
-    const meals = await this.getRepository()
-      .createQueryBuilder("meal")
-      .innerJoinAndSelect("meal.cook", "cook", "cook.id = meal.cookId")
-      .innerJoinAndSelect(UserLocationEntity, "ul", "ul.userId = cook.id")
-      .innerJoinAndSelect(
-        "ul.location",
-        "location",
-        "location.id = ul.locationId",
-      )
-      .where("meal.id IN (:...mealIds)", { mealIds })
-      .getRawMany();
-
-    return meals;
   }
 }

@@ -17,14 +17,14 @@ export function validateOrderReadyForDispatch(
   order: OrderEntity | null,
   cookId: string,
 ) {
-  if (!order) throw new RouteError(errors.ORDER_NOT_FOUND, 404);
+  if (!order) throw new RouteError({ message: errors.ORDER_NOT_FOUND }, 404);
 
   if (order.status === OrderStatus.AWAITING_PICKUP) return;
   if (![OrderStatus.PAID, OrderStatus.PREPARING].includes(order.status)) {
-    throw new RouteError(errors.ORDER_STATUS_NOT_ALLOWED("dispatch"), 400);
+    throw new RouteError({ message: errors.ORDER_STATUS_NOT_ALLOWED("dispatch") }, 400);
   }
   if (order.cookId !== cookId) {
-    throw new RouteError(errors.ORDER_NOT_OWNED_BY_COOK);
+    throw new RouteError({ message: errors.ORDER_NOT_OWNED_BY_COOK });
   }
 }
 
@@ -33,16 +33,16 @@ export function validateOfferBelongsToRider(
   riderId: string,
 ): asserts offer is DeliveryOfferEntity {
   if (!offer || offer.riderId !== riderId) {
-    throw new RouteError(errors.OFFER_NOT_FOUND, 404);
+    throw new RouteError({ message: errors.OFFER_NOT_FOUND }, 404);
   }
 }
 
 export function validateOfferCanBeAccepted(offer: DeliveryOfferEntity): void {
   if (offer.outcome === DeliveryOfferOutcome.EXPIRED) {
-    throw new RouteError(errors.OFFER_EXPIRED);
+    throw new RouteError({ message: errors.OFFER_EXPIRED });
   }
   if (offer.outcome === DeliveryOfferOutcome.DECLINED) {
-    throw new RouteError(errors.OFFER_DECLINED);
+    throw new RouteError({ message: errors.OFFER_DECLINED });
   }
 }
 
@@ -50,14 +50,14 @@ export function validateDeliveryIsOffering(
   delivery: DeliveryEntity | null,
 ) {
   if (delivery?.status !== DeliveryStatus.OFFERING) {
-    throw new RouteError(errors.UNABLE_TO_UPDATE_DELIVERY_OFFERING("offering"));
+    throw new RouteError({ message: errors.UNABLE_TO_UPDATE_DELIVERY_OFFERING("offering") });
   }
 }
 
 export function validateDeliveryExists(
   delivery: DeliveryEntity | null,
 ) {
-  if (!delivery) throw new RouteError(errors.DELIVERY_NOT_FOUND, 404);
+  if (!delivery) throw new RouteError({ message: errors.DELIVERY_NOT_FOUND }, 404);
 }
 
 export function validateDeliveryTransition(
@@ -67,21 +67,18 @@ export function validateDeliveryTransition(
   to: DeliveryStatus,
 ) {
   if (!delivery || delivery.assignedRiderId !== riderId) {
-    throw new RouteError(errors.DELIVERY_NOT_FOUND, 404);
+    throw new RouteError({ message: errors.DELIVERY_NOT_FOUND }, 404);
   }
 
   if (delivery.status !== to && !from.includes(delivery.status)) {
-    throw new RouteError(
-      errors.DELIVERY_ILLEGAL_TRANSITION(delivery.status),
-      400,
-    );
+    throw new RouteError({ message: errors.DELIVERY_ILLEGAL_TRANSITION(delivery.status) }, 400);
   }
 }
 
 export function validateOrderExists(
   order: OrderEntity | null,
 ) {
-  if (!order) throw new RouteError(errors.ORDER_NOT_FOUND);
+  if (!order) throw new RouteError({ message: errors.ORDER_NOT_FOUND });
 }
 
 export function validateOrderPendingFund(
@@ -106,5 +103,5 @@ export function validateOrderPendingFund(
     orderId: order.id,
     pendingFundStatus: pendingFund?.status,
   });
-  throw new RouteError(errors.DELIVERY_ESCROW_MISMATCH, 400);
+  throw new RouteError({ message: errors.DELIVERY_ESCROW_MISMATCH }, 400);
 }

@@ -1,10 +1,7 @@
-import { UserEntity } from "models/users/users.entity";
-import { OnboardingStep } from "controllers/onboarding/types_onboarding";
-
-export interface VerifyOtpResponse {
-  user: UserEntity;
-  onboardingSteps: OnboardingStep[];
-  accessToken: string;
-  refreshToken: string;
-  refreshTokenExpiresAt;
+export enum OtpPurpose {
+  AUTH = "AUTH",
+  EMAIL_CHANGE = "EMAIL_CHANGE",
+  PAYOUT = "PAYOUT",
+  BANK_CHANGE = "BANK_CHANGE",
+  ACCOUNT_DELETION = "ACCOUNT_DELETION",
 }

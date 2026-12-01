@@ -1,4 +1,6 @@
-import geolib from "geolib";
+import { UserEntity } from "models/users/users.entity";
+import { UserStatus } from "controllers/users/types_users";
+import * as geolib from "geolib";
 import { AppDataSource } from "models/datasource";
 import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryStatus } from "models/delivery/delivery.types";
@@ -175,7 +177,9 @@ export async function findDispatchRiders(
   const ridersQuery = AppDataSource.manager
     .getRepository(RiderAvailabilityEntity)
     .createQueryBuilder("rider")
-    .where("rider.online = true")
+    .innerJoin(UserEntity, "user", "user.id = rider.rider_id")
+    .where("user.status = :activeStatus", { activeStatus: UserStatus.ACTIVE })
+    .andWhere("rider.online = true")
     .andWhere("rider.active_delivery_id IS NULL")
     .andWhere("rider.latitude BETWEEN :minLat AND :maxLat", {
       minLat: q.pickupLat - latDelta,

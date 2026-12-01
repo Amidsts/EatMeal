@@ -1,11 +1,12 @@
 import { UserEntity } from "models/users/users.entity";
-import { AuthEntity } from "models/auth/auth.entity";
 import { MealEntity } from "models/meal/meal.entity";
 import { ReviewEntity } from "models/reviews/review.entity";
-import { UserLocationEntity } from "models/userLocations/user_location.entity";
-import { LocationEntity } from "models/location/location.entity";
-import { LoginOption } from "models/auth/auth.entity";
-import { UserRole } from "controllers/users/types_users";
+import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
+import { CustomerProfileEntity } from "models/customerProfile/customer_profile.entity";
+import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
+import { toGeoPoint } from "models/address/address.types";
+import { UserRole, UserStatus } from "controllers/users/types_users";
+import { phoneNumberSchema } from "routes/validations/phone";
 import { QuantityUnit } from "models/meal/types_meal_entity";
 import { Currency } from "utils/types";
 import createLogger, { ModuleType } from "utils/logger";
@@ -491,6 +492,12 @@ const COOK_SEEDS = [
   },
 ];
 
+function toE164(phoneNumber: string): string {
+  const { value, error } = phoneNumberSchema.validate(phoneNumber);
+  if (error) throw new Error(`invalid seed phone ${phoneNumber}`);
+  return value;
+}
+
 export async function seedCooks() {
   const existingCooks = await UserEntity.count({
     where: { role: UserRole.COOK },
@@ -498,6 +505,7 @@ export async function seedCooks() {
   if (existingCooks > 0) return;
 
   logger.info("No cooks found — seeding mock cook data...", {});
+  const now = new Date();
 
   // Create a seed reviewer user once — all cook reviews are left by this user
   let reviewer = await UserEntity.findOneBy({ email: "reviewer@eatmeal.dev" });
@@ -506,60 +514,45 @@ export async function seedCooks() {
       email: "reviewer@eatmeal.dev",
       firstName: "Seed",
       lastName: "Reviewer",
-      fullName: "Seed Reviewer",
+      phoneNumber: toE164("08000000001"),
       role: UserRole.CUSTOMER,
-      isComplete: true,
+      status: UserStatus.ACTIVE,
+      emailVerifiedAt: now,
+      activatedAt: now,
     });
-    await AuthEntity.createAuth({
-      userId: reviewer.id,
-      lastLoginOption: LoginOption.EMAIL,
-    });
+    await CustomerProfileEntity.insert({ userId: reviewer.id });
   }
 
   for (const seed of COOK_SEEDS) {
-    // 1. Create user
     const [firstName, ...rest] = seed.fullName.split(" ");
     const user = await UserEntity.createUser({
       email: seed.email,
       firstName,
       lastName: rest.join(" "),
-      fullName: seed.fullName,
-      bio: seed.bio,
-      avatar: seed.avatar,
-      phoneNumber: seed.phoneNumber,
-      phoneNumberCountryCode: seed.phoneNumberCountryCode,
+      phoneNumber: toE164(seed.phoneNumber),
       role: UserRole.COOK,
-      isComplete: true,
+      status: UserStatus.ACTIVE,
+      emailVerifiedAt: now,
+      activatedAt: now,
     });
 
-    // 2. Create auth record
-    await AuthEntity.createAuth({
+    await CookProfileEntity.insert({
       userId: user.id,
-      lastLoginOption: LoginOption.EMAIL,
+      kitchenName: `${firstName}'s Kitchen`,
+      bio: seed.bio,
+      pickupLine1: seed.location.city,
+      pickupArea: seed.location.city,
+      pickupCity: seed.location.city,
+      pickupState: seed.location.state,
+      pickupLocation: toGeoPoint(seed.location.latitude, seed.location.longitude),
+      profileCompletedAt: now,
+      verifiedAt: now,
     });
-
-    // 3. Find or create location
-    let location = await LocationEntity.findByCoordinates(
-      seed.location.latitude,
-      seed.location.longitude,
-    );
-    if (!location) {
-      location = await LocationEntity.createLocation({
-        latitude: seed.location.latitude,
-        longitude: seed.location.longitude,
-        city: seed.location.city,
-        state: seed.location.state,
-        country: seed.location.country,
-      });
-    }
-
-    // 4. Link user to location
-    await UserLocationEntity.getRepository().save({
+    await AccountBalanceEntity.createUserAccountBalance({
       userId: user.id,
-      locationId: location.id,
+      currency: Currency.NGN,
     });
 
-    // 5. Create meals
     for (const meal of seed.meals) {
       await MealEntity.createMeal({
         cookId: user.id,
@@ -577,7 +570,6 @@ export async function seedCooks() {
       });
     }
 
-    // 6. Create reviews
     for (const review of seed.reviews) {
       await ReviewEntity.createReview({
         userId: reviewer.id,

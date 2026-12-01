@@ -23,7 +23,7 @@ export const validateInput =
         .map((d) => d.message)
         .join(", ")
         .replace(/"/g, "");
-      return next(new RouteError(message, 400));
+      return next(new RouteError({ message: message }, 400));
     }
 
     req[fieldType] = value;

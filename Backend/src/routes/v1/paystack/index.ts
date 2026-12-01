@@ -25,7 +25,7 @@ router.post(
       _next: NextFunction,
     ) => {
       if (!req.rawBody) {
-        throw new RouteError("Invalid webhook event", 401);
+        throw new RouteError({ message: "Invalid webhook event" }, 401);
       }
 
       const signature = req.headers["x-paystack-signature"];

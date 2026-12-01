@@ -2,9 +2,10 @@ import createLogger, { ModuleType } from "utils/logger";
 import { UserEntity } from "models/users/users.entity";
 import { FavouritesEntity } from "models/favourites/favourites.entity";
 import { RouteError } from "configs/errors";
-import { UserRole } from "./types_users";
+import { UserRole, UserStatus } from "./types_users";
 import { getUser } from "controllers/auth/util_auth";
-import { getPendingOnboardingSteps } from "controllers/onboarding";
+import { getOnboardingStepsFor } from "controllers/onboarding";
+import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Controller, "USERS");
 
@@ -12,14 +13,12 @@ export async function getUserProfile(userId: string) {
   logger.info("retrieving user profile", { userId });
 
   const user = await getUser(userId);
-  return { user, onboardingSteps: getPendingOnboardingSteps(user) };
+  return { user, onboardingSteps: await getOnboardingStepsFor(user) };
 }
 
 export async function updateUserProfile(
   userId: string,
-  data: Partial<
-    Pick<UserEntity, "firstName" | "lastName" | "phone" | "avatar">
-  >,
+  data: Partial<Pick<UserEntity, "firstName" | "lastName" | "phoneNumber">>,
 ) {
   logger.info("update user profile request", {
     userId,
@@ -27,8 +26,14 @@ export async function updateUserProfile(
   });
 
   await getUser(userId);
-  const user = await UserEntity.updateUser({ id: userId }, data);
-  return user;
+  try {
+    return await UserEntity.updateUser({ id: userId }, data);
+  } catch (error: any) {
+    if (error?.code === "23505") {
+      throw new RouteError(errors.AUTH_PHONE_TAKEN, 409);
+    }
+    throw error;
+  }
 }
 
 export async function addFavouriteCook(userId: string, cookId: string) {
@@ -36,8 +41,8 @@ export async function addFavouriteCook(userId: string, cookId: string) {
 
   const [_user, cook] = await Promise.all([getUser(userId), getUser(cookId)]);
 
-  if (cook.role !== UserRole.COOK) {
-    const error = new RouteError("The specified user is not a cook");
+  if (cook.role !== UserRole.COOK || cook.status !== UserStatus.ACTIVE) {
+    const error = new RouteError({ message: "The specified user is not a cook" });
     logger.info("specified user is not a cook", { cookId, error });
     throw error;
   }
@@ -61,7 +66,7 @@ export async function removeFavouriteCook(userId: string, cookId: string) {
     { isDeleted: true },
   );
   if (!deleted) {
-    const error = new RouteError("Favourite cook not found");
+    const error = new RouteError({ message: "Favourite cook not found" });
     logger.info("favourite cook not found", { userId, cookId, error });
     throw error;
   }

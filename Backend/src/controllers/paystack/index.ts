@@ -25,7 +25,7 @@ export function verifyPaystackSignature(
     .digest("hex");
 
   if (hash !== signature) {
-    throw new RouteError("Invalid webhook event", 401);
+    throw new RouteError({ message: "Invalid webhook event" }, 401);
   }
 }
 

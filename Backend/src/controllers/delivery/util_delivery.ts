@@ -50,11 +50,9 @@ export async function assertEarningWalletExists(
     currency: currency ?? "NGN",
   });
   if (!accountBalance) {
-    throw new RouteError(
-      type === WalletType.COOK
+    throw new RouteError({ message: type === WalletType.COOK
         ? errors.COOK_EARNING_WALLET_REQUIRED
-        : errors.RIDER_EARNING_WALLET_REQUIRED,
-      400,
+        : errors.RIDER_EARNING_WALLET_REQUIRED }, 400
     );
   }
 }

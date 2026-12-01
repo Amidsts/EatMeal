@@ -1,6 +1,6 @@
 import { expect } from "chai";
 import { RouteError } from "configs/errors";
-import { UserRole } from "controllers/users/types_users";
+import { UserRole, UserStatus } from "controllers/users/types_users";
 import { ensureUserIs } from "./ensureUserIs";
 import { fakeNext, fakeReq, fakeRes } from "test/helpers/express";
 
@@ -19,14 +19,14 @@ describe("ensureUserIs() only lets users with the required role through", () => 
 
       it(`should call next() without an error when the user is a ${role}`, () => {
         const next = fakeNext();
-        ensureUserIs(role)(fakeReq({ userId: "u1", role }), fakeRes(), next);
+        ensureUserIs(role)(fakeReq({ userId: "u1", role, status: UserStatus.ACTIVE }), fakeRes(), next);
         expect(next.calledOnceWithExactly()).to.equal(true);
       });
 
       for (const other of [null, undefined, ...Object.values(UserRole).filter((r) => r !== role)]) {
         it(`should pass a 403 RouteError "${message}" to next() when the role is ${String(other)}`, () => {
           const next = fakeNext();
-          ensureUserIs(role)(fakeReq({ userId: "u1", role: other }), fakeRes(), next);
+          ensureUserIs(role)(fakeReq({ userId: "u1", role: other, status: UserStatus.ACTIVE }), fakeRes(), next);
           expect(next.calledOnce).to.equal(true);
           const err = next.firstCall.args[0];
           expect(err).to.be.instanceOf(RouteError);
@@ -44,7 +44,7 @@ describe("ensureUserIs(...roles) allows any of several roles", () => {
   for (const role of [UserRole.COOK, UserRole.RIDER]) {
     it(`should call next() without an error when the user is a ${role}`, () => {
       const next = fakeNext();
-      guard(fakeReq({ userId: "u1", role }), fakeRes(), next);
+      guard(fakeReq({ userId: "u1", role, status: UserStatus.ACTIVE }), fakeRes(), next);
       expect(next.calledOnceWithExactly()).to.equal(true);
     });
   }

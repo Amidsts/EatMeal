@@ -6,21 +6,10 @@ import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import { revokeUserSessions } from "controllers/admin";
 import {
-  adminGetKycSubmission,
-  getKycSubmissions,
-  approveKycSubmission,
-  rejectKycSubmission,
-} from "controllers/kyc";
-import {
   createInvitation,
   listInvitations,
   revokeInvitation,
 } from "controllers/admin/invitations";
-import {
-  listKycSubmissionsQuerySchema,
-  rejectKycSubmissionSchema,
-  submissionIdParamSchema,
-} from "routes/v1/kyc/validation.kyc";
 import {
   getConfigEntry,
   listConfigEntries,
@@ -82,50 +71,6 @@ router.put(
       adminId: req.userId,
     });
     res.json(result);
-  }),
-);
-
-router.get(
-  "/kyc/submissions",
-  validateInput(listKycSubmissionsQuerySchema, "query"),
-  asyncWrapper(async (req: IRequest, res: Response) => {
-    const { status, page, per_page } = req.query as Record<string, any>;
-    res.json(
-      await getKycSubmissions({
-        status,
-        page: page && Number(page),
-        perPage: per_page && Number(per_page),
-      }),
-    );
-  }),
-);
-
-router.get(
-  "/kyc/submissions/:submissionId",
-  validateInput(submissionIdParamSchema, "params"),
-  asyncWrapper(async (req: IRequest, res: Response) => {
-    res.json(await adminGetKycSubmission(req.userId, req.params.submissionId));
-  }),
-);
-
-router.post(
-  "/kyc/submissions/:submissionId/approve",
-  validateInput(submissionIdParamSchema, "params"),
-  asyncWrapper(async (req: IRequest, res: Response) => {
-    res.json(await approveKycSubmission(req.userId, req.params.submissionId));
-  }),
-);
-
-router.post(
-  "/kyc/submissions/:submissionId/reject",
-  validateInput(submissionIdParamSchema, "params"),
-  validateInput(rejectKycSubmissionSchema),
-  asyncWrapper(async (req: IRequest, res: Response) => {
-    res.json(
-      await rejectKycSubmission(req.userId, req.params.submissionId, {
-        note: req.body.note,
-      }),
-    );
   }),
 );
 

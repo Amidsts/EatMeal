@@ -85,7 +85,7 @@ flowchart LR
 | `controllers/*` | Business rules per domain: auth, otp, users, locations, meal, carts, orders, wallet, paystack, providers, delivery, reviews, featureFlag, deviceToken. |
 | `models/*` | TypeORM entities with static `Partial<Entity>` helpers; atomic SQL helpers for money (`debitBalance`, `creditBalance`) and idempotent inserts (`insertData` = `INSERT … ON CONFLICT DO NOTHING`). |
 | `workers/*` | `paystack.ts` (webhook processing), `orders.ts` (payment-deadline expiry sweep), `delivery.ts` (dispatch, offer expiry, outbox relay every 10 s, dispatch sweep every 30 s), `notification.ts` (disabled). |
-| `jobs/one-off` | `populateLocation` (from `locations.csv`), `seedCooks` — run at server start. |
+| `jobs/one-off` | `seedBaseNgn`, `seedAdmin`, `seedCooks` (dev only) — run via `pnpm seed`. |
 | `configs/*` | Provider clients, redis keys/Lua, redlock, app config, error catalogue. |
 
 **Sync vs async**

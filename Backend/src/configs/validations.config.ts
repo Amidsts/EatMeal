@@ -28,11 +28,6 @@ const envSchema = Joi.object({
     then: Joi.optional().allow(""),
     otherwise: Joi.required(),
   }),
-  KYC_ENCRYPTION_KEY: Joi.string().base64().when("NODE_ENV", {
-    is: DEVELOPMENT,
-    then: Joi.optional().allow(""),
-    otherwise: Joi.required(),
-  }),
 
   MAILGUN_API_KEY: requiredOutsideLocal(Joi.string()),
   MAILGUN_DOMAIN: requiredOutsideLocal(Joi.string()),

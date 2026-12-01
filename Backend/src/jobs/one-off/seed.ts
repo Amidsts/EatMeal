@@ -1,7 +1,6 @@
 import appConfig from "configs";
 import { createDbConnection, closeDbConnection } from "models/dbConnection";
 import createLogger, { ModuleType } from "utils/logger";
-import { populateLocation } from "./populateLocation";
 import { seedBaseNgn } from "./seedBaseNgn";
 import { seedAdmin } from "./seedAdmin";
 
@@ -11,7 +10,6 @@ const logger = createLogger(ModuleType.Job, "Seed");
 (async () => {
   await createDbConnection();
 
-  await populateLocation();
   await seedBaseNgn();
   await seedAdmin();
   if (appConfig.isDev) {

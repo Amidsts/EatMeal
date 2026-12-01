@@ -1,5 +1,4 @@
 // import {
-//   getAllLocations,
 //   getCooks,
 //   getLocation,
 // } from "controllers/locations";
@@ -7,7 +6,6 @@
 // import { validateInput } from "routes/middlewares/validateInput";
 // import { asyncWrapper } from "utils/helpers";
 // import {
-//   getAllLocationsSchema,
 //   getCooksByLocationSchema,
 //   getLocationSchema,
 // } from "./validation.location";
@@ -15,20 +13,6 @@
 // import { validateJwtToken } from "routes/middlewares";
 
 // const router = Router();
-
-// router.get(
-//   "/all",
-//   validateInput(getAllLocationsSchema, "query"),
-//   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-//     const { page, per_page } = req.query;
-
-//     const result = await getAllLocations({
-//       page: Number(page),
-//       per_page: Number(per_page),
-//     });
-//     res.json(result);
-//   }),
-// );
 
 // router.get(
 //   "/",

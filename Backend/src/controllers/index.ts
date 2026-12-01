@@ -4,7 +4,6 @@ export * from "./auth";
 export * from "./onboarding";
 export * from "./bankAccounts";
 export * from "./addresses";
-export * from "./kyc";
 export * from "./admin/invitations";
 export * from "./users/profiles";
 export * from "./users/emailChange";

@@ -4,25 +4,14 @@ import {
   CreateDateColumn,
   Entity,
   FindOptionsWhere,
-  Index,
-  JoinColumn,
-  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
-import { UserEntity } from "models/users/users.entity";
 
-@Index("IDX_bank_accounts_active_user", ["userId"], {
-  unique: true,
-  where: `"is_active" = true`,
-})
 @Entity({ name: "bank_accounts" })
 export class BankAccountEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
-
-  @Column({ name: "user_id", type: "text" })
-  userId: string;
 
   @Column({ name: "bank_code", type: "varchar", length: 20 })
   bankCode: string;
@@ -48,14 +37,20 @@ export class BankAccountEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt: Date;
 
-  @ManyToOne(() => UserEntity, { onDelete: "CASCADE" })
-  @JoinColumn({ name: "user_id", referencedColumnName: "id" })
-  user: UserEntity;
-
   static async getActiveBankAccount(
     userId: string,
   ): Promise<BankAccountEntity | null> {
-    return this.findOne({ where: { userId, isActive: true } });
+    return this.getRepository()
+      .createQueryBuilder("bankAccount")
+      .innerJoin(
+        "linked_accounts",
+        "linked",
+        "linked.bank_account_id = bankAccount.id",
+      )
+      .where("linked.user_id = :userId", { userId })
+      .andWhere("bankAccount.is_active = true")
+      .orderBy("bankAccount.created_at", "DESC")
+      .getOne();
   }
 
   static async getBankAccount(

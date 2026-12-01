@@ -15,11 +15,6 @@ export const getLocationSchema = Joi.object({
   }),
 });
 
-export const getAllLocationsSchema = Joi.object({
-  page: Joi.number().integer().min(1).default(1),
-  per_page: Joi.number().integer().min(1).max(100).default(20),
-});
-
 export const getCooksByLocationSchema = Joi.object({
   lat: Joi.number().optional().min(-90).max(90).messages({
     "number.base": "Latitude must be a number",

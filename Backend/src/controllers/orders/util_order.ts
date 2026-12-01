@@ -6,10 +6,6 @@ import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { MealEntity } from "models/meal/meal.entity";
 import { DeliveryOption } from "models/meal/types_meal_entity";
-import {
-  formatAddress,
-  getCustomerDefaultAddress,
-} from "controllers/addresses/util_addresses";
 import { OrderEntity } from "models/orders/order.entity";
 import {
   CANCELLABLE_ORDER_STATUSES,
@@ -130,13 +126,6 @@ export function computeOrderTotals(
   return { subTotal, serviceFee, total };
 }
 
-export async function getDefaultDeliveryAddress(
-  customerId: string,
-): Promise<string | null> {
-  const address = await getCustomerDefaultAddress(customerId);
-  return address ? formatAddress(address) : null;
-}
-
 export async function prepareOrderDetails({
   customerId,
   cartItems,
@@ -156,8 +145,9 @@ export async function prepareOrderDetails({
   total: string;
 }> {
   const resolvedDeliveryOption = deliveryOption ?? DeliveryOption.DELIVERY;
-  const resolvedAddress =
-    (await getDefaultDeliveryAddress(customerId)) ?? deliveryAddress;
+  // TODO: default address was removed; decide how an order picks its delivery
+  // address (e.g. addressId on the order). Client-supplied text only for now.
+  const resolvedAddress = deliveryAddress;
   if (!resolvedAddress) {
     throw new RouteError({ message: "Please provide a delivery address." }, 400);
   }

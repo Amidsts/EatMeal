@@ -35,7 +35,6 @@ Everything that must be in place before the Backend can be tested end to end, wi
   - delivery completion fails (REVENUE / ESCROW).
 
   Add a seed job or migration that inserts one row per type: `user_id = '<TYPE>_NGN'`, `type = '<TYPE>'`, `currency = 'NGN'`, `balance = 0`.
-- [ ] `locations` populated. `populateLocation` runs on server start from `locations.csv`.
 - [ ] `seedCooks` also runs on server start. It creates cooks and meals but **no cook wallets**, so seeded cooks cannot mark orders ready until they call `POST /v1/wallet`.
 
 ## 4. Test actors

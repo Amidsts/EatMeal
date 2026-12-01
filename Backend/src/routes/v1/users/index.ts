@@ -7,7 +7,6 @@ import {
   getUserProfile,
   listAddresses,
   requestEmailChange,
-  setDefaultAddress,
   updateAddress,
   updateCookProfile,
   updateRiderProfile,
@@ -17,7 +16,6 @@ import {
 import { UserRole } from "controllers/users/types_users";
 import { Router, Response, NextFunction } from "express";
 import {
-  ensureUserIs,
   ensureUserIsOnboarding,
   validateJwtToken,
 } from "routes/middlewares";
@@ -78,11 +76,8 @@ router.post(
   }),
 );
 
-const customer = ensureUserIs(UserRole.CUSTOMER);
-
 router.get(
   "/addresses",
-  customer,
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     res.json({ addresses: await listAddresses(req.userId) });
   }),
@@ -90,7 +85,6 @@ router.get(
 
 router.post(
   "/addresses",
-  customer,
   validateInput(createAddressSchema),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     res.status(201).json(await createAddress(req.userId, req.body));
@@ -99,7 +93,6 @@ router.post(
 
 router.get(
   "/addresses/:addressId",
-  customer,
   validateInput(addressIdParamSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     res.json(await getAddress(req.userId, req.params.addressId));
@@ -108,7 +101,6 @@ router.get(
 
 router.patch(
   "/addresses/:addressId",
-  customer,
   validateInput(addressIdParamSchema, "params"),
   validateInput(updateAddressSchema),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
@@ -118,20 +110,10 @@ router.patch(
 
 router.delete(
   "/addresses/:addressId",
-  customer,
   validateInput(addressIdParamSchema, "params"),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     await deleteAddress(req.userId, req.params.addressId);
     res.sendStatus(204);
-  }),
-);
-
-router.post(
-  "/addresses/:addressId/default",
-  customer,
-  validateInput(addressIdParamSchema, "params"),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    res.json(await setDefaultAddress(req.userId, req.params.addressId));
   }),
 );
 

@@ -10,6 +10,7 @@ import {
   UpdateDateColumn,
 } from "typeorm";
 import { UserEntity } from "models/users/users.entity";
+import { Country } from "utils/types";
 import { GeoPoint } from "./address.types";
 
 @Index("IDX_addresses_user_active", ["userId"], { where: `"deleted_at" IS NULL` })
@@ -39,8 +40,8 @@ export class AddressEntity extends BaseEntity {
   @Column({ name: "state", type: "varchar", length: 80 })
   state: string;
 
-  @Column({ name: "country", type: "char", length: 2, default: "NG" })
-  country: string;
+  @Column({ name: "country", type: "char", length: 2, default: Country.NG })
+  country: Country;
 
   @Column({ name: "landmark", type: "varchar", length: 160, nullable: true })
   landmark: string;

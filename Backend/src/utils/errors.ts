@@ -138,23 +138,6 @@ export const errors = {
     message: "Address not found",
     code: "4018",
   },
-  KYC_NOT_EDITABLE: {
-    message: "This submission can no longer be edited",
-    code: "4019",
-  },
-  KYC_DOCUMENTS_MISSING: (missing: string[]) => ({
-    message: `Missing required information: ${missing.join(", ")}`,
-    code: "4020",
-  }),
-  KYC_ALREADY_APPROVED: {
-    message: "You are already verified",
-    code: "4022",
-  },
-  KYC_SUBMISSION_NOT_FOUND: "Verification submission not found",
-  KYC_SUBMISSION_IN_PROGRESS:
-    "You already have an open verification submission",
-  KYC_NOT_PENDING: "This submission is not awaiting review",
-  KYC_UPDATE_IN_PROGRESS: "Your verification is being updated, please try again",
   INVITATION_INVALID: {
     message: "This invitation is invalid or has expired",
     code: "4023",

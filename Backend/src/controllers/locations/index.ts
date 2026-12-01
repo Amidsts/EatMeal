@@ -1,51 +1,14 @@
-import { LocationEntity } from "models/location/location.entity";
 import { formatLocationFromCoords } from "configs/locationLibray/openStreetMap";
 import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
-import { fromGeoPoint } from "models/address/address.types";
-import { getCustomerDefaultAddress } from "controllers/addresses/util_addresses";
 import { errors } from "utils/errors";
-import { InternalError, RouteError } from "configs/errors";
+import { RouteError } from "configs/errors";
 import createLogger, { ModuleType } from "utils/logger";
-import { handlePaginate } from "utils";
-import { getUser } from "controllers/auth/util_auth";
 
 const logger = createLogger(ModuleType.Controller, "LOCATIONS");
-
-export async function getAllLocations({
-  page,
-  per_page,
-}: {
-  page?: number;
-  per_page?: number;
-}) {
-  logger.info("retrieving all locations", { page, per_page });
-
-  const { skip, limit } = handlePaginate({ page, per_page });
-
-  let locations;
-  try {
-    locations = await LocationEntity.getLocationsGroupedByState({
-      skip,
-      limit,
-    });
-  } catch (error) {
-    logger.error("error retrieving all locations", { error });
-    throw error;
-  }
-
-  return locations;
-}
 
 //Locate me
 export async function getLocation(latitude: number, longitude: number) {
   logger.info("retrieving location by coordinates", { latitude, longitude });
-
-  let location = await LocationEntity.findByCoordinates(latitude, longitude);
-  if (location) {
-    const address =
-      location.address ?? (await backfillLocationAddress(location));
-    return { location: address };
-  }
 
   let res;
   try {
@@ -59,25 +22,7 @@ export async function getLocation(latitude: number, longitude: number) {
   }
 
   const { city, state, country, address } = res;
-  logger.info("formatted location from coordinates", {
-    city,
-    state,
-    country,
-    address,
-  });
-
-  location = await LocationEntity.createLocation({
-    latitude,
-    longitude,
-    city,
-    state,
-    country,
-    address,
-  });
-
-  return {
-    location: location.address ?? `${city}, ${state}, ${country}`,
-  };
+  return { location: address ?? `${city}, ${state}, ${country}` };
 }
 
 // export async function isWithinRadius(
@@ -121,13 +66,11 @@ export const getCooks = async ({
   lng?: number;
   count?: number;
 }) => {
+  // TODO: default address was removed; decide the fallback when no
+  // coordinates are sent (e.g. an addressId). Coordinates are required for now.
   if (lat === undefined || lng === undefined) {
-    const address = await getCustomerDefaultAddress(userId);
-    if (!address) {
-      logger.info("no coordinates and no default address", { userId });
-      throw new RouteError(errors.ADDRESS_NOT_FOUND, 400);
-    }
-    ({ latitude: lat, longitude: lng } = fromGeoPoint(address.location));
+    logger.info("no coordinates provided", { userId });
+    throw new RouteError(errors.ADDRESS_NOT_FOUND, 400);
   }
 
   logger.info("retrieving cooks by location", { userId, lat, lng, count });
@@ -137,29 +80,3 @@ export const getCooks = async ({
     limit: count,
   });
 };
-
-async function backfillLocationAddress(
-  location: LocationEntity,
-): Promise<string> {
-  logger.info("backfilling missing location address", {
-    locationId: location.id,
-  });
-
-  let res;
-  try {
-    res = await formatLocationFromCoords(
-      location.latitude.toString(),
-      location.longitude.toString(),
-    );
-  } catch (error) {
-    logger.error("error formatting location from coordinates", { error });
-    throw error;
-  }
-
-  const updated = await LocationEntity.updateLocation(
-    { id: location.id },
-    { address: res.address },
-  );
-
-  return updated?.address ?? res.address;
-}

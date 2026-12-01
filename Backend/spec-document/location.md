@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Partial — reverse geocode and nearby search built; forward geocode, location update, index and radius are proposed |
 | PRD | `product-requirement-documents/02-location-and-discovery.md` |
-| Code | `controllers/locations`, `routes/v1/location` (mounted at `/v1/locations`), `models/{location,userLocations}`, `configs/locationLibray/{openStreetMap,openCage}`, `jobs/one-off/populateLocation.ts` |
+| Code | `controllers/locations`, `routes/v1/location` (mounted at `/v1/locations`), `configs/locationLibray/{openStreetMap,openCage}` |
 | Source note | `Backend/location-based-system.md` |
 
 ### 1. Summary

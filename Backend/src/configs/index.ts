@@ -16,12 +16,6 @@ const appConfig = {
   synchronizeOrm: env.SYNCHRONIZE_ORM as boolean,
 
   jwtAccessTokenSecret: resolveJwtSecret(env),
-  kycEncryptionKey: resolveDevSecret(
-    env,
-    "KYC_ENCRYPTION_KEY",
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-  ),
-
   mailgunApiKey: env.MAILGUN_API_KEY as string,
   mailgunDomain: env.MAILGUN_DOMAIN as string,
   appEmail: env.MAILGUN_APP_FROM_EMAIL as string,

@@ -5,20 +5,20 @@ import { validateEnv } from "configs/validations.config";
 describe("resolveDevSecret() picks a secret that only DEVELOPMENT may default", () => {
   it("should return the env value when set", () => {
     expect(
-      resolveDevSecret({ NODE_ENV: "PRODUCTION", KYC_ENCRYPTION_KEY: "s" }, "KYC_ENCRYPTION_KEY", "dev"),
+      resolveDevSecret({ NODE_ENV: "PRODUCTION", SOME_SECRET: "s" }, "SOME_SECRET", "dev"),
     ).to.equal("s");
   });
 
   it("should fall back to the dev value only in DEVELOPMENT", () => {
     expect(
-      resolveDevSecret({ NODE_ENV: "DEVELOPMENT" }, "KYC_ENCRYPTION_KEY", "dev"),
+      resolveDevSecret({ NODE_ENV: "DEVELOPMENT" }, "SOME_SECRET", "dev"),
     ).to.equal("dev");
   });
 
   it("should throw outside DEVELOPMENT when the secret is missing", () => {
     expect(() =>
-      resolveDevSecret({ NODE_ENV: "STAGING" }, "KYC_ENCRYPTION_KEY", "dev"),
-    ).to.throw(/KYC_ENCRYPTION_KEY/);
+      resolveDevSecret({ NODE_ENV: "STAGING" }, "SOME_SECRET", "dev"),
+    ).to.throw(/SOME_SECRET/);
   });
 });
 
@@ -32,7 +32,6 @@ describe("validateEnv() validates process.env at boot", () => {
     MAILGUN_APP_FROM_EMAIL: "app@example.com",
     MAILGUN_BASE_URL: "https://api.mailgun.net",
     PAYSTACK_SECRET_KEY: "sk_live",
-    KYC_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
   };
 
   it("should accept a complete production environment and apply defaults", () => {

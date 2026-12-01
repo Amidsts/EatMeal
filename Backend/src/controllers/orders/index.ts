@@ -11,11 +11,7 @@ import {
 import { DeliveryOption } from "models/meal/types_meal_entity";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
-import {
-  getCookPickupPoint,
-  getCustomerDefaultAddress,
-} from "controllers/addresses/util_addresses";
-import { fromGeoPoint } from "models/address/address.types";
+import { getCookPickupPoint, LatLng } from "controllers/addresses/util_addresses";
 import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryStatus } from "models/delivery/delivery.types";
 import { getUser } from "controllers/auth/util_auth";
@@ -210,13 +206,10 @@ export async function payOrder(
 
 async function settlePayment(order: OrderEntity): Promise<void> {
   try {
-    const [cookLocation, customerAddress] = await Promise.all([
-      getCookPickupPoint(order.cookId),
-      getCustomerDefaultAddress(order.customerId),
-    ]);
-    const customerLocation = customerAddress
-      ? fromGeoPoint(customerAddress.location)
-      : null;
+    const cookLocation = await getCookPickupPoint(order.cookId);
+    // TODO: default address was removed; resolve the customer's drop-off point
+    // once orders carry an address. Delivery dropoff coords are null until then.
+    const customerLocation: LatLng | null = null;
 
     await AppDataSource.transaction(async (manager) => {
       await manager

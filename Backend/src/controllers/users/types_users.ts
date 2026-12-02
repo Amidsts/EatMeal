@@ -32,3 +32,8 @@ export enum UserRole {
   ADMIN = "ADMIN",
   SYSTEM = "SYSTEM",
 }
+
+export type KitchenInput = {
+  kitchenName?: string;
+  kitchenPhotoUrls?: string[];
+};

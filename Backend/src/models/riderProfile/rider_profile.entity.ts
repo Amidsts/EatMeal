@@ -3,41 +3,27 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
+  ManyToOne,
   OneToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
 import { UserEntity } from "models/users/users.entity";
-import { VehicleType } from "models/address/address.types";
+import { AddressEntity } from "models/address/address.entity";
 
 @Entity({ name: "rider_profiles" })
 export class RiderProfileEntity extends BaseEntity {
-  @PrimaryColumn({ name: "user_id", type: "text" })
+  @PrimaryGeneratedColumn("uuid")
+  id: string;
+
+  @Index("UQ_rider_profiles_user", { unique: true })
+  @Column({ name: "user_id", type: "text" })
   userId: string;
 
-  @Column({
-    name: "vehicle_type",
-    type: "varchar",
-    length: 40,
-    nullable: true,
-  })
-  vehicleType: VehicleType;
-
-  @Column({ name: "plate_number", type: "varchar", length: 20, nullable: true })
-  plateNumber: string;
-
-  @Column({ name: "service_city", type: "varchar", length: 80, nullable: true })
-  serviceCity: string;
-
-  @Column({ name: "profile_completed_at", type: "timestamptz", nullable: true })
-  profileCompletedAt: Date;
-
-  @Column({ name: "verified_at", type: "timestamptz", nullable: true })
-  verifiedAt: Date;
-
-  @Column({ name: "last_online_at", type: "timestamptz", nullable: true })
-  lastOnlineAt: Date;
+  @Column({ name: "address_id", type: "uuid", nullable: true })
+  addressId: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt: Date;
@@ -48,4 +34,8 @@ export class RiderProfileEntity extends BaseEntity {
   @OneToOne(() => UserEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
+
+  @ManyToOne(() => AddressEntity, { onDelete: "RESTRICT" })
+  @JoinColumn({ name: "address_id" })
+  address: AddressEntity;
 }

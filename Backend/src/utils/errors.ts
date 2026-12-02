@@ -130,13 +130,17 @@ export const errors = {
     code: "4016",
   }),
   ONBOARDING_PROFILE_NOT_FOUND: "Profile not found",
-  ADDRESS_OUTSIDE_SERVICE_AREA: {
-    message: "This address is outside our service area",
+  ADDRESS_NOT_SUPPORTED: {
+    message: "This address is out of scope",
     code: "4017",
   },
   ADDRESS_NOT_FOUND: {
     message: "Address not found",
     code: "4018",
+  },
+  KYC_UPLOAD_INVALID: {
+    message: "We could not use this file, please upload a JPEG, PNG, WEBP or PDF",
+    code: "4025",
   },
   INVITATION_INVALID: {
     message: "This invitation is invalid or has expired",

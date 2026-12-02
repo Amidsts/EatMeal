@@ -29,6 +29,29 @@ const appConfig = {
   paystackSecretKey: (env.PAYSTACK_SECRET_KEY as string) || "",
   paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK as string,
 
+  s3: {
+    bucket: (env.S3_BUCKET as string) || "",
+    region: env.S3_REGION as string,
+    endpoint: (env.S3_ENDPOINT as string) || undefined,
+    accessKeyId: (env.S3_ACCESS_KEY_ID as string) || "",
+    secretAccessKey: (env.S3_SECRET_ACCESS_KEY as string) || "",
+  },
+  kycUploadAllowedHosts: (env.KYC_UPLOAD_ALLOWED_HOSTS as string)
+    .split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean),
+  kycMaxUploadBytes: env.KYC_MAX_UPLOAD_BYTES as number,
+  kycEncryptionKey: resolveDevSecret(
+    env,
+    "KYC_ENCRYPTION_KEY",
+    // 32 zero bytes, dev/test only
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  ),
+
+  youverifyBaseUrl: (env.YOUVERIFY_BASE_URL as string).replace(/\/+$/, ""),
+  youverifyApiKey: (env.YOUVERIFY_API_KEY as string) || "",
+  youverifyWebhookSecret: (env.YOUVERIFY_WEBHOOK_SECRET as string) || "",
+
   otel: {
     enabled: env.OTEL_ENABLED as boolean,
     endpoint: (env.OTEL_EXPORTER_OTLP_ENDPOINT as string) || undefined,

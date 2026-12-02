@@ -4,7 +4,8 @@ import { ReviewEntity } from "models/reviews/review.entity";
 import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
 import { CustomerProfileEntity } from "models/customerProfile/customer_profile.entity";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
-import { toGeoPoint } from "models/address/address.types";
+import { AddressEntity } from "models/address/address.entity";
+import { AddressType } from "models/address/address.types";
 import { UserRole, UserStatus } from "controllers/users/types_users";
 import { phoneNumberSchema } from "routes/validations/phone";
 import { QuantityUnit } from "models/meal/types_meal_entity";
@@ -536,17 +537,21 @@ export async function seedCooks() {
       activatedAt: now,
     });
 
+    await AddressEntity.getRepository().save({
+      userId: user.id,
+      type: AddressType.KITCHEN_ADDRESS,
+      street: seed.location.city,
+      city: seed.location.city,
+      state: seed.location.state,
+      country: "NG",
+      latitude: seed.location.latitude,
+      longitude: seed.location.longitude,
+      formattedAddress: `${seed.location.city}, ${seed.location.state}, Nigeria`,
+    });
     await CookProfileEntity.insert({
       userId: user.id,
       kitchenName: `${firstName}'s Kitchen`,
       bio: seed.bio,
-      pickupLine1: seed.location.city,
-      pickupArea: seed.location.city,
-      pickupCity: seed.location.city,
-      pickupState: seed.location.state,
-      pickupLocation: toGeoPoint(seed.location.latitude, seed.location.longitude),
-      profileCompletedAt: now,
-      verifiedAt: now,
     });
     await AccountBalanceEntity.createUserAccountBalance({
       userId: user.id,

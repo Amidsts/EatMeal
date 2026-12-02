@@ -1,13 +1,8 @@
 import {
-  createAddress,
-  deleteAddress,
-  getAddress,
   getCookProfile,
   getRiderProfile,
   getUserProfile,
-  listAddresses,
   requestEmailChange,
-  updateAddress,
   updateCookProfile,
   updateRiderProfile,
   updateUserProfile,
@@ -23,12 +18,9 @@ import { validateInput } from "routes/middlewares/validateInput";
 import { asyncWrapper } from "utils/helpers";
 import { IRequest } from "utils/types";
 import {
-  addressIdParamSchema,
   cookProfileSchema,
-  createAddressSchema,
   requestEmailChangeSchema,
   riderProfileSchema,
-  updateAddressSchema,
   updateUserProfileSchema,
   verifyEmailChangeSchema,
 } from "./validation.users";
@@ -77,47 +69,6 @@ router.post(
 );
 
 router.get(
-  "/addresses",
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    res.json({ addresses: await listAddresses(req.userId) });
-  }),
-);
-
-router.post(
-  "/addresses",
-  validateInput(createAddressSchema),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    res.status(201).json(await createAddress(req.userId, req.body));
-  }),
-);
-
-router.get(
-  "/addresses/:addressId",
-  validateInput(addressIdParamSchema, "params"),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    res.json(await getAddress(req.userId, req.params.addressId));
-  }),
-);
-
-router.patch(
-  "/addresses/:addressId",
-  validateInput(addressIdParamSchema, "params"),
-  validateInput(updateAddressSchema),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    res.json(await updateAddress(req.userId, req.params.addressId, req.body));
-  }),
-);
-
-router.delete(
-  "/addresses/:addressId",
-  validateInput(addressIdParamSchema, "params"),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    await deleteAddress(req.userId, req.params.addressId);
-    res.sendStatus(204);
-  }),
-);
-
-router.get(
   "/cook_profile",
   ensureUserIsOnboarding(UserRole.COOK),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
@@ -142,13 +93,13 @@ router.get(
   }),
 );
 
-router.put(
-  "/rider_profile",
-  ensureUserIsOnboarding(UserRole.RIDER),
-  validateInput(riderProfileSchema),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    res.json(await updateRiderProfile(req.userId, req.body));
-  }),
-);
+// router.put(
+//   "/rider_profile",
+//   ensureUserIsOnboarding(UserRole.RIDER),
+//   validateInput(riderProfileSchema),
+//   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
+//     res.json(await updateRiderProfile(req.userId, req.body));
+//   }),
+// );
 
 export default router;

@@ -16,3 +16,8 @@ export enum VehicleType {
   MOTORCYCLE = "MOTORCYCLE",
   CAR = "CAR",
 }
+
+export enum AddressType {
+  HOME_ADDRESS = "HOME_ADDRESS",
+  KITCHEN_ADDRESS = "KITCHEN_ADDRESS",
+}

@@ -1,96 +1,45 @@
 import { RouteError } from "configs/errors";
 import { AddressEntity } from "models/address/address.entity";
-import { toGeoPoint } from "models/address/address.types";
-import { IsNull } from "typeorm";
+import { AddressType } from "models/address/address.types";
+import { RiderProfileEntity } from "models/riderProfile/rider_profile.entity";
+import { UserRole } from "controllers/users/types_users";
+import { getUser } from "controllers/auth/util_auth";
+import { getArrayConfig } from "controllers/config";
+import { ConfigKeys } from "controllers/config/configKeys";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
-import { assertInServiceArea } from "./util_service_area";
-
-export * from "./util_addresses";
+import { createAddressParams } from "./types_addresses";
 
 const logger = createLogger(ModuleType.Controller, "ADDRESSES");
 
-export type AddressInput = {
-  label: string;
-  line1: string;
-  line2?: string | null;
-  area: string;
-  city: string;
-  state: string;
-  landmark?: string | null;
-  latitude: number;
-  longitude: number;
-  contactPhone?: string | null;
-  deliveryInstructions?: string | null;
-};
+export async function createAddress(params: createAddressParams) {
+  logger.info("save address request", { ...params });
 
-function addressNotFound() {
-  return new RouteError(errors.ADDRESS_NOT_FOUND, 404);
-}
-
-function toColumns(input: Partial<AddressInput>): Partial<AddressEntity> {
-  const { latitude, longitude, ...rest } = input;
-  return {
-    ...rest,
-    ...(latitude !== undefined && longitude !== undefined
-      ? { location: toGeoPoint(latitude, longitude) }
-      : {}),
-  };
-}
-
-export async function listAddresses(userId: string) {
-  return AddressEntity.find({
-    where: { userId, deletedAt: IsNull() },
-    order: { createdAt: "ASC" },
-  });
-}
-
-export async function getAddress(userId: string, addressId: string) {
-  const address = await AddressEntity.findOneBy({
-    id: addressId,
-    userId,
-    deletedAt: IsNull(),
-  });
-  if (!address) throw addressNotFound();
-  return address;
-}
-
-export async function createAddress(userId: string, input: AddressInput) {
-  logger.info("create address request", { userId });
-  await assertInServiceArea(input.latitude, input.longitude);
-
-  const address = await AddressEntity.getRepository().save({
-    ...toColumns(input),
-    userId,
-  });
-  return getAddress(userId, address.id);
-}
-
-export async function updateAddress(
-  userId: string,
-  addressId: string,
-  input: Partial<AddressInput>,
-) {
-  logger.info("update address request", { userId, addressId });
-  if (input.latitude !== undefined && input.longitude !== undefined) {
-    await assertInServiceArea(input.latitude, input.longitude);
+  const supportedCountries = await getArrayConfig<string>(
+    ConfigKeys.ADDRESS_SUPPORTED_COUNTRIES,
+    ["NG"],
+  );
+  const country = params.country.trim().toUpperCase();
+  if (!supportedCountries.includes(country)) {
+    logger.info("address country not supported", { country });
+    throw new RouteError(errors.ADDRESS_NOT_SUPPORTED, 422);
   }
 
-  const result = await AddressEntity.update(
-    { id: addressId, userId, deletedAt: IsNull() },
-    toColumns(input),
-  );
-  if (result.affected !== 1) throw addressNotFound();
+  const { userId } = params;
+  const user = await getUser(userId);
 
-  return getAddress(userId, addressId);
-}
+  const existingAddress = await AddressEntity.findOneBy({ userId });
+  const address = await AddressEntity.save({
+    ...params,
+    id: existingAddress?.id,
+    type:
+      user.role === UserRole.COOK
+        ? AddressType.KITCHEN_ADDRESS
+        : AddressType.HOME_ADDRESS,
+  });
 
-export async function deleteAddress(userId: string, addressId: string) {
-  logger.info("delete address request", { userId, addressId });
-
-  const result = await AddressEntity.update(
-    { id: addressId, userId, deletedAt: IsNull() },
-    { deletedAt: new Date() },
-  );
-  if (result.affected !== 1) throw addressNotFound();
+  if (user.role === UserRole.RIDER) {
+    await RiderProfileEntity.update({ userId }, { addressId: address.id });
+  }
+  return address;
 }

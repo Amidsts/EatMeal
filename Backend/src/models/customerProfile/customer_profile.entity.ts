@@ -3,16 +3,22 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   OneToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
 import { UserEntity } from "models/users/users.entity";
 
 @Entity({ name: "customer_profiles" })
 export class CustomerProfileEntity extends BaseEntity {
-  @PrimaryColumn({ name: "user_id", type: "text" })
+  @PrimaryGeneratedColumn("uuid")
+  id: string;
+
+  // one profile per user
+  @Index("UQ_customer_profiles_user", { unique: true })
+  @Column({ name: "user_id", type: "text" })
   userId: string;
 
   @Column({ name: "dietary_preferences", type: "text", array: true, default: "{}" })

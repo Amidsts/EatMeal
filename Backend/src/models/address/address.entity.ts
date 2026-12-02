@@ -5,34 +5,27 @@ import {
   Entity,
   Index,
   JoinColumn,
-  ManyToOne,
+  OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
 import { UserEntity } from "models/users/users.entity";
-import { Country } from "utils/types";
-import { GeoPoint } from "./address.types";
+import { AddressType } from "./address.types";
 
-@Index("IDX_addresses_user_active", ["userId"], { where: `"deleted_at" IS NULL` })
 @Entity({ name: "addresses" })
 export class AddressEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
+  @Index("UQ_addresses_user", { unique: true })
   @Column({ name: "user_id", type: "text" })
   userId: string;
 
-  @Column({ name: "label", type: "varchar", length: 40 })
-  label: string;
+  @Column({ name: "type", type: "varchar", length: 40 })
+  type: AddressType;
 
-  @Column({ name: "line1", type: "varchar", length: 160 })
-  line1: string;
-
-  @Column({ name: "line2", type: "varchar", length: 160, nullable: true })
-  line2: string;
-
-  @Column({ name: "area", type: "varchar", length: 80 })
-  area: string;
+  @Column({ name: "street", type: "varchar", length: 160 })
+  street: string;
 
   @Column({ name: "city", type: "varchar", length: 80 })
   city: string;
@@ -40,32 +33,17 @@ export class AddressEntity extends BaseEntity {
   @Column({ name: "state", type: "varchar", length: 80 })
   state: string;
 
-  @Column({ name: "country", type: "char", length: 2, default: Country.NG })
-  country: Country;
+  @Column({ name: "country", type: "varchar", length: 80 })
+  country: string;
 
-  @Column({ name: "landmark", type: "varchar", length: 160, nullable: true })
-  landmark: string;
+  @Column({ name: "latitude", type: "double precision" })
+  latitude: number;
 
-  @Index("IDX_addresses_location", { spatial: true })
-  @Column({
-    name: "location",
-    type: "geography",
-    spatialFeatureType: "Point",
-    srid: 4326,
-  })
-  location: GeoPoint;
+  @Column({ name: "longitude", type: "double precision" })
+  longitude: number;
 
-  @Column({ name: "contact_phone", type: "varchar", length: 16, nullable: true })
-  contactPhone: string;
-
-  @Column({ name: "delivery_instructions", type: "text", nullable: true })
-  deliveryInstructions: string;
-
-  @Column({ name: "last_used_at", type: "timestamptz", nullable: true })
-  lastUsedAt: Date;
-
-  @Column({ name: "deleted_at", type: "timestamptz", nullable: true })
-  deletedAt: Date;
+  @Column({ name: "formatted_address", type: "text" })
+  formattedAddress: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt: Date;
@@ -73,7 +51,7 @@ export class AddressEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt: Date;
 
-  @ManyToOne(() => UserEntity, { onDelete: "CASCADE" })
+  @OneToOne(() => UserEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
 }

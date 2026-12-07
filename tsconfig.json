@@ -1,7 +1,6 @@
 {
   "compilerOptions": {
     "target": "es2020",
-    "incremental": true,
     "module": "commonjs",
     "rootDir": "./src",
     "noEmit": true,
@@ -16,7 +15,18 @@
     "skipLibCheck": true,
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
-    "baseUrl": "./src",
+    "paths": {
+      "configs": ["./src/configs"],
+      "configs/*": ["./src/configs/*"],
+      "controllers": ["./src/controllers"],
+      "controllers/*": ["./src/controllers/*"],
+      "models/*": ["./src/models/*"],
+      "routes/*": ["./src/routes/*"],
+      "test/*": ["./src/test/*"],
+      "utils": ["./src/utils"],
+      "utils/*": ["./src/utils/*"],
+      "workers/*": ["./src/workers/*"]
+    },
     "rootDirs": [],
     "strictPropertyInitialization": false
   },

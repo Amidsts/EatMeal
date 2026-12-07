@@ -14,8 +14,8 @@ import { UserEntity } from "models/users/users.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { SessionEntity } from "models/session/session.entity";
 import { SessionRevokeReason } from "models/session/session.types";
-import { refreshToken, selectRole, signIn, signUp, verifyAuthOtp } from "./index";
-import { fakeManager, fakeRepo, stubTransaction } from "test/helpers/db";
+import { selectRole, signIn, signUp, verifyAuthOtp } from "./index";
+import { refreshToken } from "./refreshToken";
 import { makeRefreshToken, makeSession, makeUser } from "test/helpers/fixtures";
 import { stubConfigDefaults } from "test/helpers/stubs";
 
@@ -289,28 +289,23 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         .resolves(makeRefreshToken({ session: makeSession() } as any));
       sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
       sinon.stub(utilAuth, "generateAccessToken").resolves("new-access");
-      const tokenRepo = fakeRepo();
-      const sessionRepo = fakeRepo();
-      stubTransaction(
-        fakeManager(
-          new Map<unknown, any>([
-            [RefreshTokenEntity, tokenRepo],
-            [SessionEntity, sessionRepo],
-          ]),
-        ),
-      );
+      const claimToken = sinon
+        .stub(RefreshTokenEntity, "update")
+        .resolves({ affected: 1, raw: [], generatedMaps: [] });
+      const insertToken = sinon.stub(RefreshTokenEntity, "insert");
+      const updateSession: sinon.SinonStub = sinon.stub(SessionEntity, "update");
 
       const result = await refreshToken("raw");
 
-      const [claimWhere] = tokenRepo.update.firstCall.args;
+      const [claimWhere] = claimToken.firstCall.args as any[];
       expect(claimWhere.id).to.equal("rt-1");
       expect(claimWhere.usedAt.type).to.equal("isNull");
-      expect(tokenRepo.insert.firstCall.args[0]).to.deep.equal({
+      expect(insertToken.firstCall.args[0]).to.deep.equal({
         value: utilAuth.hashToken(result.refreshToken),
         sessionId: "session-1",
       });
       const expectedExpiry = new Date(clock.now + 30 * 24 * 60 * 60 * 1000);
-      expect(sessionRepo.update.firstCall.args[1].expiresAt).to.deep.equal(
+      expect(updateSession.firstCall.args[1].expiresAt).to.deep.equal(
         expectedExpiry,
       );
       expect(result.refreshTokenExpiresAt).to.deep.equal(expectedExpiry);
@@ -323,54 +318,41 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         .stub(RefreshTokenEntity, "findOne")
         .resolves(makeRefreshToken({ session: makeSession() } as any));
       sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
-      const tokenRepo = fakeRepo();
-      tokenRepo.update.resolves({ affected: 0 });
-      stubTransaction(
-        fakeManager(
-          new Map<unknown, any>([
-            [RefreshTokenEntity, tokenRepo],
-            [SessionEntity, fakeRepo()],
-          ]),
-        ),
-      );
+      sinon
+        .stub(RefreshTokenEntity, "update")
+        .resolves({ affected: 0, raw: [], generatedMaps: [] });
+      const insertToken = sinon.stub(RefreshTokenEntity, "insert");
 
       const err = await refreshToken("raw").catch((e) => e);
       expect(err.code).to.equal("4008");
       expect(revoke.firstCall.args[1]).to.equal(
         SessionRevokeReason.REUSE_DETECTED,
       );
+      expect(insertToken.called).to.equal(false);
     });
   });
 
   describe("selectRole() makes the one-time role choice (02 §6.4)", () => {
-    let userRepo: ReturnType<typeof fakeRepo>;
-    let customerRepo: ReturnType<typeof fakeRepo>;
-    let cookRepo: ReturnType<typeof fakeRepo>;
-    let riderRepo: ReturnType<typeof fakeRepo>;
+    let updateUser: sinon.SinonStub;
+    let insertCustomer: sinon.SinonStub;
+    let insertCook: sinon.SinonStub;
+    let insertRider: sinon.SinonStub;
     let createBalance: sinon.SinonStub;
     let acquire: sinon.SinonStub;
     let getUser: sinon.SinonStub;
     let release: sinon.SinonStub;
-    let manager: ReturnType<typeof fakeManager>;
 
     function givenUser(user: UserEntity) {
       getUser.onFirstCall().resolves(user);
-      userRepo = fakeRepo();
-      manager = fakeManager(
-        new Map<unknown, any>([
-          [UserEntity, userRepo],
-          [CustomerProfileEntity, customerRepo],
-          [CookProfileEntity, cookRepo],
-          [RiderProfileEntity, riderRepo],
-        ]),
-      );
-      return stubTransaction(manager);
     }
 
     beforeEach(() => {
-      customerRepo = fakeRepo();
-      cookRepo = fakeRepo();
-      riderRepo = fakeRepo();
+      updateUser = sinon
+        .stub(UserEntity, "update")
+        .resolves({ affected: 1, raw: [], generatedMaps: [] });
+      insertCustomer = sinon.stub(CustomerProfileEntity, "insert");
+      insertCook = sinon.stub(CookProfileEntity, "insert");
+      insertRider = sinon.stub(RiderProfileEntity, "insert");
       createBalance = sinon
         .stub(AccountBalanceEntity, "createUserAccountBalance")
         .resolves({} as AccountBalanceEntity);
@@ -384,22 +366,21 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
     const rolePending = () =>
       makeUser({ role: null, status: UserStatus.ROLE_PENDING });
 
-    it("should make a CUSTOMER ACTIVE, create the customer profile and provision an NGN balance in the same transaction", async () => {
+    it("should make a CUSTOMER ACTIVE, create the customer profile and provision an NGN balance", async () => {
       givenUser(rolePending());
 
       await selectRole({ userId: "user-1", role: UserRole.CUSTOMER });
 
       expect(acquire.firstCall.args[0]).to.equal("onboarding:select_role:user-1");
-      const [where, set] = userRepo.update.firstCall.args;
+      const [where, set] = updateUser.firstCall.args;
       expect(where.id).to.equal("user-1");
       expect(where.status).to.equal(UserStatus.ROLE_PENDING);
       expect(where.role.type).to.equal("isNull");
       expect(set).to.include({ role: UserRole.CUSTOMER, status: UserStatus.ACTIVE });
       expect(set.activatedAt).to.be.instanceOf(Date);
-      expect(customerRepo.insert.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
+      expect(insertCustomer.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
       expect(createBalance.firstCall.args).to.deep.equal([
         { userId: "user-1", currency: "NGN" },
-        manager,
       ]);
       expect(release.calledOnceWithExactly("lock" as any)).to.equal(true);
     });
@@ -409,33 +390,32 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
       await selectRole({ userId: "user-1", role: UserRole.COOK });
 
-      const set = userRepo.update.firstCall.args[1];
+      const set = updateUser.firstCall.args[1];
       expect(set).to.include({ role: UserRole.COOK, status: UserStatus.PENDING_VERIFICATION });
       expect(set).to.not.have.property("activatedAt");
-      expect(cookRepo.insert.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
+      expect(insertCook.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
       expect(createBalance.calledOnce).to.equal(true);
     });
 
     it("should create an empty rider profile for a RIDER", async () => {
       givenUser(rolePending());
       await selectRole({ userId: "user-1", role: UserRole.RIDER });
-      expect(riderRepo.insert.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
+      expect(insertRider.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
     });
 
     for (const role of [UserRole.ADMIN, UserRole.SYSTEM]) {
-      it(`should reject ${role} with ONBOARDING_ROLE_NOT_ALLOWED before opening a transaction`, async () => {
-        const transaction = stubTransaction({});
+      it(`should reject ${role} with ONBOARDING_ROLE_NOT_ALLOWED before writing anything`, async () => {
         const err = await selectRole({ userId: "user-1", role }).catch((e) => e);
 
         expect(err).to.be.instanceOf(RouteError);
         expect(err.code).to.equal("4014");
-        expect(transaction.called).to.equal(false);
+        expect(updateUser.called).to.equal(false);
         expect(createBalance.called).to.equal(false);
       });
     }
 
-    it("should return 409 ONBOARDING_ROLE_ALREADY_SET on a second attempt without opening a transaction", async () => {
-      const transaction = givenUser(
+    it("should return 409 ONBOARDING_ROLE_ALREADY_SET on a second attempt without writing anything", async () => {
+      givenUser(
         makeUser({ role: UserRole.CUSTOMER, status: UserStatus.ACTIVE }),
       );
 
@@ -444,31 +424,29 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       expect(err).to.be.instanceOf(RouteError);
       expect(err.statusCode).to.equal(409);
       expect(err.code).to.equal("4013");
-      expect(userRepo.update.called).to.equal(false);
+      expect(updateUser.called).to.equal(false);
       expect(createBalance.called).to.equal(false);
-      expect(transaction.called).to.equal(false);
       expect(release.calledOnce).to.equal(true);
     });
 
     it("should return 409 ONBOARDING_ROLE_SELECTION_IN_PROGRESS while another selection holds the lock", async () => {
       acquire.resolves({ acquiredRedlock: undefined as any, lockExists: true });
-      const transaction = stubTransaction({});
 
       const err = await selectRole({ userId: "user-1", role: UserRole.COOK }).catch((e) => e);
 
       expect(err).to.be.instanceOf(RouteError);
       expect(err.statusCode).to.equal(409);
-      expect(transaction.called).to.equal(false);
+      expect(updateUser.called).to.equal(false);
     });
 
     it("should return 409 ONBOARDING_ROLE_ALREADY_SET when the conditional update matches no row", async () => {
       givenUser(rolePending());
-      userRepo.update.resolves({ affected: 0, raw: [] });
+      updateUser.resolves({ affected: 0, raw: [] });
 
       const err = await selectRole({ userId: "user-1", role: UserRole.COOK }).catch((e) => e);
 
       expect(err.code).to.equal("4013");
-      expect(cookRepo.insert.called).to.equal(false);
+      expect(insertCook.called).to.equal(false);
       expect(createBalance.called).to.equal(false);
       expect(release.calledOnce).to.equal(true);
     });

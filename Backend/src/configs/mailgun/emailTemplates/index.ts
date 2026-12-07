@@ -16,10 +16,17 @@ export async function sendOtpEmail(
     <p>Best regards,<br/>The eatMeal Team</p>
   `;
 
+  if (appConfig.isDev) {
+    console.log({ html });
+    return;
+  }
   await sendMail({ to: email, subject, html });
 }
 
-export async function sendEmailChangedNotice(oldEmail: string, newEmail: string) {
+export async function sendEmailChangedNotice(
+  oldEmail: string,
+  newEmail: string,
+) {
   const html = `
     <p>Hi there,</p>
     <p>The email on your eatMeal account was changed to ${newEmail}.</p>
@@ -27,7 +34,15 @@ export async function sendEmailChangedNotice(oldEmail: string, newEmail: string)
     <p>Best regards,<br/>The eatMeal Team</p>
   `;
 
-  await sendMail({ to: oldEmail, subject: "Your eatMeal email was changed", html });
+  if (appConfig.isDev) {
+    console.log({ html });
+    return;
+  }
+  await sendMail({
+    to: oldEmail,
+    subject: "Your eatMeal email was changed",
+    html,
+  });
 }
 
 export async function sendInvitationEmail(
@@ -44,5 +59,9 @@ export async function sendInvitationEmail(
     <p>If you were not expecting this, please ignore this email.</p>
   `;
 
+  if (appConfig.isDev) {
+    console.log({ html });
+    return;
+  }
   await sendMail({ to: email, subject: "Your eatMeal admin invitation", html });
 }

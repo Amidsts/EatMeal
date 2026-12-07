@@ -101,6 +101,7 @@ export const errors = {
     message: "Session expired. Please login again",
     code: "4008",
   },
+  AUTH_LOGIN_IN_PROGRESS: "A login is already in progress, please try again",
   AUTH_ACCOUNT_DEACTIVATED: {
     message: "Your account has been deactivated",
     code: "4011",

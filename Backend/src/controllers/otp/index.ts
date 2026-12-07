@@ -4,14 +4,12 @@ import { redisKeys } from "configs/redis/keys";
 import { sendOtpEmail } from "configs/mailgun/emailTemplates";
 import { ConfigKeys } from "controllers/config/configKeys";
 import { getNumberConfig } from "controllers/config";
-import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
 import { generateOtp } from "./util_otp";
 import { OtpPurpose } from "./types_otp";
 
 export * from "./types_otp";
 
-const logger = createLogger(ModuleType.Controller, "OTP");
 
 export async function sendOtp({
   purpose,
@@ -21,9 +19,8 @@ export async function sendOtp({
   sendTo: string;
 }): Promise<void> {
   const ttlSeconds = await getNumberConfig(ConfigKeys.OTP_TTL_SECONDS, 60);
-  const otpKey = redisKeys.otpKey(purpose, sendTo);
   const code = generateOtp();
-
+  const otpKey = redisKeys.otpKey(purpose, sendTo);
   await redisClient.set(otpKey, code, "EX", ttlSeconds);
 
   try {

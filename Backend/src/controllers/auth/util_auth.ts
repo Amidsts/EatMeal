@@ -1,28 +1,30 @@
-import { createHash, randomBytes } from "crypto";
+import { createHash } from "crypto";
 import jwt from "jsonwebtoken";
 import {
   ClientPlatform,
   JwtTokenAudience,
   JwtTokenPayload,
+  UserRole,
 } from "controllers/users/types_users";
 import appConfig from "configs";
 import { IToken } from "utils/types";
-import { InternalError } from "configs/errors";
+import { InternalError, RouteError } from "configs/errors";
+import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { errors } from "utils/errors";
 import { UserEntity } from "models/users/users.entity";
+import { CustomerProfileEntity } from "models/customerProfile/customer_profile.entity";
+import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
+import { RiderProfileEntity } from "models/riderProfile/rider_profile.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { SessionEntity } from "models/session/session.entity";
 import {
   SessionDevice,
   SessionRevokeReason,
 } from "models/session/session.types";
-import { AppDataSource } from "models/datasource";
 import { In, IsNull } from "typeorm";
 import { getNumberConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
-import createLogger, { ModuleType } from "utils/logger";
-
-const logger = createLogger(ModuleType.Util, "AUTH");
+import { generateRefreshToken } from "./refreshToken";
 
 const { jwtAccessTokenSecret } = appConfig;
 
@@ -61,13 +63,6 @@ export function verifyToken({
   }) as IToken;
 }
 
-export function generateRefreshToken() {
-  const token = randomBytes(32).toString("base64url");
-  const tokenHash = hashToken(token);
-
-  return { token, tokenHash };
-}
-
 export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -78,6 +73,20 @@ export async function getUser(userId: string) {
     throw new InternalError(errors.ACCOUNT_NOT_FOUND);
   }
   return user;
+}
+
+export async function createUserProfile(userId: string, role: UserRole) {
+  switch (role) {
+    case UserRole.CUSTOMER:
+      await CustomerProfileEntity.insert({ userId });
+      break;
+    case UserRole.COOK:
+      await CookProfileEntity.insert({ userId });
+      break;
+    case UserRole.RIDER:
+      await RiderProfileEntity.insert({ userId });
+      break;
+  }
 }
 
 export type SessionTokens = {
@@ -91,24 +100,25 @@ export async function prepareLoginToken(
   user: UserEntity,
   device: SessionDevice,
 ): Promise<SessionTokens> {
-  const { token: newRefreshToken, tokenHash } = generateRefreshToken();
-  const sessionTtlDays = await getNumberConfig(
-    ConfigKeys.AUTH_SESSION_TTL_DAYS,
-    30,
+  const { acquiredRedlock, lockExists } = await acquireRedlock(
+    `auth:login:${user.id}`,
   );
-  const expiresAt = new Date(Date.now() + sessionTtlDays * 24 * 60 * 60 * 1000);
+  if (lockExists) {
+    throw new RouteError({ message: errors.AUTH_LOGIN_IN_PROGRESS }, 409);
+  }
 
-  const session = await AppDataSource.transaction(async (manager) => {
-    await manager
-      .getRepository(UserEntity)
-      .createQueryBuilder("user")
-      .setLock("pessimistic_write")
-      .where("user.id = :id", { id: user.id })
-      .getOne();
+  try {
+    const { token: newRefreshToken, tokenHash } = generateRefreshToken();
+    const sessionTtlDays = await getNumberConfig(
+      ConfigKeys.AUTH_SESSION_TTL_DAYS,
+      30,
+    );
+    const expiresAt = new Date(
+      Date.now() + sessionTtlDays * 24 * 60 * 60 * 1000,
+    );
 
     await revokeSessions({ userId: user.id }, SessionRevokeReason.REPLACED);
-
-    const session = await manager.getRepository(SessionEntity).save({
+    const session = await SessionEntity.save({
       userId: user.id,
       deviceId: device?.deviceId,
       deviceName: device?.deviceName,
@@ -119,21 +129,22 @@ export async function prepareLoginToken(
       expiresAt,
       lastUsedAt: new Date(),
     });
-    await manager
-      .getRepository(RefreshTokenEntity)
-      .save({ value: tokenHash, sessionId: session.id });
+    await RefreshTokenEntity.save({
+      value: tokenHash,
+      sessionId: session.id,
+    });
 
-    return session;
-  });
-
-  return {
-    accessToken: await generateAccessToken({
-      data: { userId: user.id, sessionId: session.id },
-    }),
-    refreshToken: newRefreshToken,
-    refreshTokenExpiresAt: session.expiresAt,
-    platform: session.platform,
-  };
+    return {
+      accessToken: await generateAccessToken({
+        data: { userId: user.id, sessionId: session.id },
+      }),
+      refreshToken: newRefreshToken,
+      refreshTokenExpiresAt: session.expiresAt,
+      platform: session.platform,
+    };
+  } finally {
+    await releaseRedlock(acquiredRedlock);
+  }
 }
 
 export async function revokeSessions(
@@ -144,27 +155,21 @@ export async function revokeSessions(
   if (!value)
     throw new InternalError("cannot revoke session with invalid criteria");
 
-  await AppDataSource.transaction(async (manager) => {
-    const result = await manager
-      .getRepository(SessionEntity)
-      .createQueryBuilder()
-      .update()
-      .set({ revokedAt: () => "now()", revokeReason: reason })
-      .where({ ...criteria, revokedAt: IsNull() })
-      .returning(["id"])
-      .execute();
+  const result = await SessionEntity.createQueryBuilder()
+    .update()
+    .set({ revokedAt: () => "now()", revokeReason: reason })
+    .where({ ...criteria, revokedAt: IsNull() })
+    .returning(["id"])
+    .execute();
 
-    const rows: { id: string }[] = result.raw;
-    if (!rows.length) return;
+  const rows: { id: string }[] = result.raw;
+  if (!rows.length) return;
 
-    const ids = rows.map((row) => row.id);
-    await manager
-      .getRepository(RefreshTokenEntity)
-      .update(
-        { sessionId: In(ids), usedAt: IsNull() },
-        { usedAt: () => "now()" },
-      );
-  });
+  const ids = rows.map((row) => row.id);
+  await RefreshTokenEntity.update(
+    { sessionId: In(ids), usedAt: IsNull() },
+    { usedAt: () => "now()" },
+  );
 }
 
 export async function isSessionRevoked(sessionId: string): Promise<boolean> {

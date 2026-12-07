@@ -8,17 +8,8 @@ import {
   UpdateDateColumn,
   BaseEntity,
   FindOptionsWhere,
-  Check,
 } from "typeorm";
 
-@Check(
-  "CHK_users_phone_required",
-  `"role" = 'SYSTEM' OR "phone_number" IS NOT NULL`,
-)
-@Check(
-  "CHK_users_role_after_role_pending",
-  `"status" IN ('EMAIL_UNVERIFIED', 'ROLE_PENDING', 'DEACTIVATED') OR "role" IS NOT NULL`,
-)
 @Entity({ name: "users" })
 export class UserEntity extends BaseEntity {
   @PrimaryColumn({ type: "text" })

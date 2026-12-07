@@ -1,7 +1,5 @@
 import { Router, Request, Response, NextFunction } from "express";
 import {
-  acceptInvitationSchema,
-  invitationTokenParamSchema,
   emailOnlySchema,
   refreshTokenSchema,
   selectRoleSchema,
@@ -12,8 +10,6 @@ import { validateInput } from "routes/middlewares/validateInput";
 import { validateJwtToken } from "routes/middlewares";
 import { rateLimitByEmail } from "routes/middlewares/rateLimitByEmail";
 import {
-  acceptInvitation,
-  getInvitationByToken,
   refreshToken,
   resendOtp,
   selectRole,
@@ -31,21 +27,8 @@ import {
   clearRefreshTokenCookie,
   readRefreshToken,
 } from "utils/cookies";
-import { SessionDevice } from "models/session/session.types";
 
 const router = Router();
-
-const VERIFICATION_PENDING = {
-  message: "If the email can receive a code, one has been sent",
-};
-
-function sessionDevice(req: Request): SessionDevice {
-  return {
-    ...req.body.device,
-    ipAddress: req.ip ?? null,
-    userAgent: req.get("user-agent") ?? null,
-  };
-}
 
 router.post(
   "/signup",
@@ -55,7 +38,9 @@ router.post(
     const { firstName, lastName, email, phoneNumber } = req.body;
 
     await signUp({ firstName, lastName, email, phoneNumber });
-    res.status(202).json({ message: "A verification code has been sent to your email" });
+    res
+      .status(202)
+      .json({ message: "A verification code has been sent to your email" });
   }),
 );
 
@@ -65,7 +50,9 @@ router.post(
   rateLimitByEmail("signin", 5),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     await signIn(req.body.email);
-    res.status(202).json(VERIFICATION_PENDING);
+    res
+      .status(202)
+      .json({ message: "A verification code has been sent to your email" });
   }),
 );
 
@@ -75,7 +62,16 @@ router.post(
   rateLimitByEmail("verify", 10),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const { email, code } = req.body;
-    const result = await verifyAuthOtp({ email, code, device: sessionDevice(req) });
+
+    const result = await verifyAuthOtp({
+      email,
+      code,
+      device: {
+        ...req.body.device,
+        ipAddress: req.ip ?? null,
+        userAgent: req.get("user-agent") ?? null,
+      },
+    });
     res.json(applySessionResponse(res, result));
   }),
 );
@@ -86,7 +82,22 @@ router.post(
   rateLimitByEmail("resend", 5),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     await resendOtp(req.body.email);
-    res.status(202).json(VERIFICATION_PENDING);
+    res
+      .status(202)
+      .json({ message: "A verification code has been sent to your email" });
+  }),
+);
+
+router.post(
+  "/role",
+  validateJwtToken,
+  validateInput(selectRoleSchema),
+  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
+    const result = await selectRole({
+      userId: req.userId,
+      role: req.body.role,
+    });
+    res.status(201).json(result);
   }),
 );
 
@@ -118,38 +129,28 @@ router.post(
   }),
 );
 
-router.post(
-  "/role",
-  validateJwtToken,
-  validateInput(selectRoleSchema),
-  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-    const result = await selectRole({ userId: req.userId, role: req.body.role });
-    res.status(201).json(result);
-  }),
-);
+// router.get(
+//   "/admin_invitations/:token",
+//   validateInput(invitationTokenParamSchema, "params"),
+//   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
+//     res.json(await getInvitationByToken(req.params.token));
+//   }),
+// );
 
-router.get(
-  "/admin_invitations/:token",
-  validateInput(invitationTokenParamSchema, "params"),
-  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    res.json(await getInvitationByToken(req.params.token));
-  }),
-);
-
-router.post(
-  "/admin_invitations/accept",
-  validateInput(acceptInvitationSchema),
-  asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    const { token, firstName, lastName, phoneNumber } = req.body;
-    const result = await acceptInvitation({
-      token,
-      firstName,
-      lastName,
-      phoneNumber,
-      device: sessionDevice(req),
-    });
-    res.status(201).json(applySessionResponse(res, result));
-  }),
-);
+// router.post(
+//   "/admin_invitations/accept",
+//   validateInput(acceptInvitationSchema),
+//   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
+//     const { token, firstName, lastName, phoneNumber } = req.body;
+//     const result = await acceptInvitation({
+//       token,
+//       firstName,
+//       lastName,
+//       phoneNumber,
+//       device: sessionDevice(req),
+//     });
+//     res.status(201).json(applySessionResponse(res, result));
+//   }),
+// );
 
 export default router;

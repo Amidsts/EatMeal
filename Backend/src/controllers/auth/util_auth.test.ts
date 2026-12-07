@@ -2,7 +2,8 @@ import { expect } from "chai";
 import sinon from "sinon";
 import jwt, { TokenExpiredError } from "jsonwebtoken";
 import { createHash } from "crypto";
-import { RouteError } from "configs/errors";
+import { InternalError, RouteError } from "configs/errors";
+import * as redlockConfig from "configs/redlock";
 import { errors } from "utils/errors";
 import {
   ClientPlatform,
@@ -10,14 +11,12 @@ import {
   UserRole,
   UserStatus,
 } from "controllers/users/types_users";
-import { DeviceTokenEntity } from "models/deviceTokens/device_token.entity";
 import { SessionRevokeReason } from "models/session/session.types";
 import { UserEntity } from "models/users/users.entity";
 import { SessionEntity } from "models/session/session.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import {
   generateAccessToken,
-  generateRefreshToken,
   getUser,
   hashToken,
   isSessionRevoked,
@@ -25,12 +24,8 @@ import {
   revokeSessions,
   verifyToken,
 } from "./util_auth";
-import {
-  fakeManager,
-  fakeQueryBuilder,
-  fakeRepo,
-  stubTransaction,
-} from "test/helpers/db";
+import { generateRefreshToken } from "./refreshToken";
+import { fakeQueryBuilder } from "test/helpers/db";
 import { makeSession, makeUser } from "test/helpers/fixtures";
 import {
   stubConfigDefaults,
@@ -173,67 +168,56 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
   });
 
   describe("revokeSessions() revokes sessions and burns refresh tokens", () => {
-    function setup(revoked: { id: string; user_id: string }[]) {
-      const sessionRepo = fakeRepo(
-        fakeQueryBuilder({ execute: { raw: revoked } }),
-      );
-      const tokenRepo = fakeRepo();
-      const deviceRepo = fakeRepo();
-      const manager = fakeManager(
-        new Map<unknown, any>([
-          [SessionEntity, sessionRepo],
-          [RefreshTokenEntity, tokenRepo],
-          [DeviceTokenEntity, deviceRepo],
-        ]),
-      );
-      return { sessionRepo, tokenRepo, deviceRepo, manager };
+    function setup(revoked: { id: string }[]) {
+      const queryBuilder = fakeQueryBuilder({ execute: { raw: revoked } });
+      const createQueryBuilder = sinon
+        .stub(SessionEntity, "createQueryBuilder")
+        .returns(queryBuilder as any);
+      const updateTokens = sinon.stub(RefreshTokenEntity, "update");
+      return { queryBuilder, createQueryBuilder, updateTokens };
     }
 
     beforeEach(() => stubConfigDefaults());
 
-    it("should do nothing when the userId or session id is empty", async () => {
-      const transaction = stubTransaction({});
-      await revokeSessions({ userId: "" }, SessionRevokeReason.SIGNOUT);
-      expect(transaction.called).to.equal(false);
+    it("should throw without writing when the userId or session id is empty", async () => {
+      const { createQueryBuilder } = setup([]);
+      const err = await revokeSessions(
+        { userId: "" },
+        SessionRevokeReason.SIGNOUT,
+      ).catch((e) => e);
+
+      expect(err).to.be.instanceOf(InternalError);
+      expect(createQueryBuilder.called).to.equal(false);
     });
 
-    it("should run in its own transaction", async () => {
-      const { manager, sessionRepo } = setup([]);
-      const transaction = stubTransaction(manager);
+    it("should only revoke sessions that are still active", async () => {
+      const { queryBuilder } = setup([]);
 
       await revokeSessions({ userId: "user-1" }, SessionRevokeReason.SIGNOUT);
 
-      expect(transaction.calledOnce).to.equal(true);
-      const where = sessionRepo.queryBuilder.where.firstCall.args[0];
+      const where = queryBuilder.where.firstCall.args[0];
       expect(where.userId).to.equal("user-1");
       expect(where.revokedAt.type).to.equal("isNull");
     });
 
     it("should record the reason and burn unused refresh tokens", async () => {
-      const { manager, sessionRepo, tokenRepo } = setup([
-        { id: "s1", user_id: "user-1" },
-      ]);
-      stubTransaction(manager);
-      const ids = await revokeSessions(
-        { id: "s1" },
-        SessionRevokeReason.REUSE_DETECTED,
-      );
+      const { queryBuilder, updateTokens } = setup([{ id: "s1" }]);
 
-      expect(ids).to.deep.equal(["s1"]);
-      const set = sessionRepo.queryBuilder.set.firstCall.args[0];
+      await revokeSessions({ id: "s1" }, SessionRevokeReason.REUSE_DETECTED);
+
+      const set = queryBuilder.set.firstCall.args[0];
       expect(set.revokedAt()).to.equal("now()");
       expect(set.revokeReason).to.equal(SessionRevokeReason.REUSE_DETECTED);
 
-      const [tokenWhere, tokenSet] = tokenRepo.update.firstCall.args;
+      const [tokenWhere, tokenSet] = updateTokens.firstCall.args as any[];
       expect(tokenWhere.sessionId.value).to.deep.equal(["s1"]);
       expect(tokenSet.usedAt()).to.equal("now()");
     });
 
     it("should touch nothing else when no session was revoked", async () => {
-      const { manager, tokenRepo } = setup([]);
-      stubTransaction(manager);
+      const { updateTokens } = setup([]);
       await revokeSessions({ userId: "user-1" }, SessionRevokeReason.SIGNOUT);
-      expect(tokenRepo.update.called).to.equal(false);
+      expect(updateTokens.called).to.equal(false);
     });
   });
 
@@ -263,27 +247,32 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
   });
 
   describe("prepareLoginToken() starts a new login session and issues its tokens", () => {
-    it("should lock the user row, replace the old session, store the device and return new tokens", async () => {
+    const device = { deviceId: "pixel-8", platform: ClientPlatform.ANDROID };
+    let acquire: sinon.SinonStub;
+    let release: sinon.SinonStub;
+
+    beforeEach(() => {
+      acquire = sinon
+        .stub(redlockConfig, "acquireRedlock")
+        .resolves({ acquiredRedlock: "lock" as any, lockExists: false });
+      release = sinon.stub(redlockConfig, "releaseRedlock").resolves(true);
+    });
+
+    it("should hold the login lock, replace the old session, store the device and return new tokens", async () => {
       stubConfigDefaults();
       stubRedisPipeline();
       const clock = sinon.useFakeTimers(new Date("2026-01-01T00:00:00Z"));
-      const userRepo = fakeRepo();
-      const sessionRepo = fakeRepo(
-        fakeQueryBuilder({
-          execute: { raw: [{ id: "old-session", user_id: "user-1" }] },
-        }),
-      );
-      sessionRepo.save.callsFake(async (s) => ({ ...s, id: "new-session" }));
-      const tokenRepo = fakeRepo();
-      const manager = fakeManager(
-        new Map<unknown, any>([
-          [UserEntity, userRepo],
-          [SessionEntity, sessionRepo],
-          [RefreshTokenEntity, tokenRepo],
-          [DeviceTokenEntity, fakeRepo()],
-        ]),
-      );
-      stubTransaction(manager);
+      const queryBuilder = fakeQueryBuilder({
+        execute: { raw: [{ id: "old-session" }] },
+      });
+      sinon
+        .stub(SessionEntity, "createQueryBuilder")
+        .returns(queryBuilder as any);
+      sinon.stub(RefreshTokenEntity, "update");
+      const saveSession = sinon
+        .stub(SessionEntity, "save")
+        .callsFake(async (s: any) => ({ ...s, id: "new-session" }));
+      const saveToken = sinon.stub(RefreshTokenEntity, "save");
 
       const result = await prepareLoginToken(makeUser(), {
         deviceId: "pixel-8",
@@ -291,22 +280,21 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
         ipAddress: "10.0.0.1",
       });
 
-      expect(userRepo.queryBuilder.setLock.firstCall.args[0]).to.equal(
-        "pessimistic_write",
+      expect(acquire.firstCall.args[0]).to.equal("auth:login:user-1");
+      expect(release.calledOnceWithExactly("lock" as any)).to.equal(true);
+      expect(queryBuilder.set.firstCall.args[0].revokeReason).to.equal(
+        SessionRevokeReason.REPLACED,
       );
-      expect(
-        sessionRepo.queryBuilder.set.firstCall.args[0].revokeReason,
-      ).to.equal(SessionRevokeReason.REPLACED);
 
       const expectedExpiry = new Date(clock.now + 30 * DAY_MS);
-      expect(sessionRepo.save.firstCall.args[0]).to.deep.include({
+      expect(saveSession.firstCall.args[0]).to.deep.include({
         userId: "user-1",
         deviceId: "pixel-8",
         platform: ClientPlatform.ANDROID,
         ipAddress: "10.0.0.1",
         expiresAt: expectedExpiry,
       });
-      expect(tokenRepo.save.firstCall.args[0]).to.deep.equal({
+      expect(saveToken.firstCall.args[0]).to.deep.equal({
         value: hashToken(result.refreshToken),
         sessionId: "new-session",
       });
@@ -315,6 +303,30 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
         userId: "user-1",
         sessionId: "new-session",
       });
+    });
+
+    it("should return 409 AUTH_LOGIN_IN_PROGRESS while another login holds the lock", async () => {
+      acquire.resolves({ acquiredRedlock: undefined as any, lockExists: true });
+      const saveSession = sinon.stub(SessionEntity, "save");
+
+      const err = await prepareLoginToken(makeUser(), device).catch((e) => e);
+
+      expect(err).to.be.instanceOf(RouteError);
+      expect(err.statusCode).to.equal(409);
+      expect(err.message).to.equal(errors.AUTH_LOGIN_IN_PROGRESS);
+      expect(saveSession.called).to.equal(false);
+    });
+
+    it("should release the lock when the login fails", async () => {
+      stubConfigDefaults();
+      sinon
+        .stub(SessionEntity, "createQueryBuilder")
+        .throws(new Error("db down"));
+
+      const err = await prepareLoginToken(makeUser(), device).catch((e) => e);
+
+      expect(err.message).to.equal("db down");
+      expect(release.calledOnceWithExactly("lock" as any)).to.equal(true);
     });
   });
 });

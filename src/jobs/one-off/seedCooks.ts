@@ -2,7 +2,6 @@ import { UserEntity } from "models/users/users.entity";
 import { MealEntity } from "models/meal/meal.entity";
 import { ReviewEntity } from "models/reviews/review.entity";
 import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
-import { CustomerProfileEntity } from "models/customerProfile/customer_profile.entity";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { AddressEntity } from "models/address/address.entity";
 import { AddressType } from "models/address/address.types";
@@ -521,7 +520,6 @@ export async function seedCooks() {
       emailVerifiedAt: now,
       activatedAt: now,
     });
-    await CustomerProfileEntity.insert({ userId: reviewer.id });
   }
 
   for (const seed of COOK_SEEDS) {

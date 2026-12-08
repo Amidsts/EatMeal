@@ -82,7 +82,7 @@ export const errors = {
     code: "4001",
   },
   AUTH_PHONE_TAKEN: {
-    message: "This phone number is already in use",
+    message: "This phone number is already taken",
     code: "4002",
   },
   OTP_INVALID: {

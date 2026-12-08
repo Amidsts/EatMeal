@@ -7,7 +7,7 @@ import { generateOtp } from "./util_otp";
 import { stubConfigDefaults } from "test/helpers/stubs";
 
 const EMAIL = "ada@example.com";
-const OTP_KEY = `SIGNUP:${EMAIL}`;
+const OTP_KEY = `AUTH:${EMAIL}`;
 
 describe("OTP service that issues and consumes one-time codes", () => {
   beforeEach(() => stubConfigDefaults());
@@ -30,7 +30,7 @@ describe("OTP service that issues and consumes one-time codes", () => {
     });
 
     it("should store the code under purpose and email for 60s and email it", async () => {
-      await sendOtp({ purpose: OtpPurpose.SIGNUP, sendTo: EMAIL });
+      await sendOtp({ purpose: OtpPurpose.AUTH, sendTo: EMAIL });
 
       const [to, code, ttlSeconds] = send.firstCall.args;
       expect(to).to.equal(EMAIL);
@@ -39,8 +39,8 @@ describe("OTP service that issues and consumes one-time codes", () => {
     });
 
     it("should replace an earlier code when issued again", async () => {
-      await sendOtp({ purpose: OtpPurpose.SIGNUP, sendTo: EMAIL });
-      await sendOtp({ purpose: OtpPurpose.SIGNUP, sendTo: EMAIL });
+      await sendOtp({ purpose: OtpPurpose.AUTH, sendTo: EMAIL });
+      await sendOtp({ purpose: OtpPurpose.AUTH, sendTo: EMAIL });
 
       expect(set.callCount).to.equal(2);
       expect(send.callCount).to.equal(2);
@@ -51,7 +51,7 @@ describe("OTP service that issues and consumes one-time codes", () => {
       send.rejects(new Error("mailgun down"));
       const del = sinon.stub(redisClient, "del").resolves(1);
 
-      const err = await sendOtp({ purpose: OtpPurpose.SIGNUP, sendTo: EMAIL }).catch(
+      const err = await sendOtp({ purpose: OtpPurpose.AUTH, sendTo: EMAIL }).catch(
         (e) => e,
       );
 
@@ -63,7 +63,7 @@ describe("OTP service that issues and consumes one-time codes", () => {
 
   describe("verifyOtp() verifies and deletes a code", () => {
     const consume = (code: string) =>
-      verifyOtp({ purpose: OtpPurpose.SIGNUP, sendTo: EMAIL, code });
+      verifyOtp({ purpose: OtpPurpose.AUTH, sendTo: EMAIL, code });
 
     it("should delete the code when it matches", async () => {
       sinon.stub(redisClient, "get").resolves("123456");

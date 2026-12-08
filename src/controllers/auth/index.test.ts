@@ -7,7 +7,6 @@ import { OtpPurpose } from "controllers/otp";
 import * as utilAuth from "./util_auth";
 import * as redlockConfig from "configs/redlock";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
-import { CustomerProfileEntity } from "models/customerProfile/customer_profile.entity";
 import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
 import { RiderProfileEntity } from "models/riderProfile/rider_profile.entity";
 import { UserEntity } from "models/users/users.entity";
@@ -49,7 +48,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       phoneNumber: PHONE,
     };
 
-    it("should create an EMAIL_UNVERIFIED user and send a SIGNUP code for a new email", async () => {
+    it("should create an EMAIL_UNVERIFIED user and send an AUTH code for a new email", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(null);
       const create = sinon.stub(UserEntity, "createUser").resolves(makeUser());
 
@@ -57,7 +56,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
       expect(create.firstCall.args[0]).to.deep.equal(input);
       expect(issue.firstCall.args[0]).to.deep.equal({
-        purpose: OtpPurpose.SIGNUP,
+        purpose: OtpPurpose.AUTH,
         sendTo: EMAIL,
       });
     });
@@ -91,19 +90,26 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
     it("should throw ACCOUNT_EXISTS when a concurrent sign-up inserted the email first", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(null);
-      sinon.stub(UserEntity, "createUser").rejects({ code: "23505" });
+      sinon
+        .stub(UserEntity, "createUser")
+        .rejects({ code: "23505", constraint: "UQ_users_email" });
 
       const err = await signUp(input).catch((e) => e);
 
+      expect(err).to.be.instanceOf(RouteError);
+      expect(err.statusCode).to.equal(409);
       expect(err.code).to.equal("4001");
       expect(issue.called).to.equal(false);
     });
     it("should throw AUTH_PHONE_TAKEN when the phone number belongs to another account", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(null);
-      sinon.stub(UserEntity, "createUser").rejects({ code: "23505" });
+      sinon
+        .stub(UserEntity, "createUser")
+        .rejects({ code: "23505", constraint: "UQ_users_phone_number" });
 
       const err = await signUp(input).catch((e) => e);
 
+      expect(err).to.be.instanceOf(RouteError);
       expect(err.statusCode).to.equal(409);
       expect(err.code).to.equal("4002");
       expect(issue.called).to.equal(false);
@@ -111,7 +117,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
   });
 
   describe("verifyAuthOtp() for an EMAIL_UNVERIFIED account", () => {
-    it("should consume the SIGNUP code, move the user to ROLE_PENDING and start a session", async () => {
+    it("should consume the AUTH code, move the user to ROLE_PENDING and start a session", async () => {
       const find = sinon.stub(UserEntity, "findOneBy");
       find.resolves(makeUser({ status: UserStatus.EMAIL_UNVERIFIED }));
       sinon
@@ -127,7 +133,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       });
 
       expect(consume.firstCall.args[0]).to.deep.equal({
-        purpose: OtpPurpose.SIGNUP,
+        purpose: OtpPurpose.AUTH,
         sendTo: EMAIL,
         code: "123456",
       });
@@ -142,7 +148,6 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       expect(set.status).to.equal(UserStatus.ROLE_PENDING);
       expect(set.emailVerifiedAt).to.be.instanceOf(Date);
       expect(login.firstCall.args[1]).to.equal(DEVICE);
-      expect(result.onboardingSteps).to.deep.equal([{ step: "CHOOSE_ROLE" }]);
       expect(result.accessToken).to.equal("access");
     });
 
@@ -179,20 +184,20 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       expect(issue.called).to.equal(false);
     });
 
-    it("should send a SIGNIN code for an active account", async () => {
+    it("should send an AUTH code for an active account", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
       await signIn(EMAIL);
       await flush();
-      expect(issue.firstCall.args[0].purpose).to.equal(OtpPurpose.SIGNIN);
+      expect(issue.firstCall.args[0].purpose).to.equal(OtpPurpose.AUTH);
     });
 
-    it("should send a SIGNUP code to an unverified account so it can finish sign-up", async () => {
+    it("should send an AUTH code to an unverified account so it can finish sign-up", async () => {
       sinon
         .stub(UserEntity, "findOneBy")
         .resolves(makeUser({ status: UserStatus.EMAIL_UNVERIFIED }));
       await signIn(EMAIL);
       await flush();
-      expect(issue.firstCall.args[0].purpose).to.equal(OtpPurpose.SIGNUP);
+      expect(issue.firstCall.args[0].purpose).to.equal(OtpPurpose.AUTH);
     });
 
     it("should swallow a send error instead of surfacing it", async () => {
@@ -216,9 +221,8 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         device: DEVICE,
       });
 
-      expect(consume.firstCall.args[0].purpose).to.equal(OtpPurpose.SIGNIN);
+      expect(consume.firstCall.args[0].purpose).to.equal(OtpPurpose.AUTH);
       expect(update.called).to.equal(false);
-      expect(result.onboardingSteps).to.deep.equal([]);
     });
 
     it("should refuse a DEACTIVATED account with 403", async () => {
@@ -239,7 +243,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
     let revoke: sinon.SinonStub;
 
     beforeEach(() => {
-      revoke = sinon.stub(utilAuth, "revokeSessions").resolves([]);
+      revoke = sinon.stub(utilAuth, "revokeSessions").resolves();
     });
 
     it("should revoke the session with REUSE_DETECTED and throw SESSION_EXPIRED for a used token", async () => {
@@ -282,11 +286,12 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       expect(revoke.firstCall.args[1]).to.equal(SessionRevokeReason.EXPIRED);
     });
 
-    it("should claim the old token, store the new one and slide the session expiry", async () => {
-      const clock = sinon.useFakeTimers(new Date("2026-01-01T00:00:00Z"));
+    it("should claim the old token, store the new one and keep the session expiry", async () => {
+      sinon.useFakeTimers(new Date("2026-01-01T00:00:00Z"));
+      const session = makeSession({ expiresAt: new Date("2026-01-20T00:00:00Z") });
       sinon
         .stub(RefreshTokenEntity, "findOne")
-        .resolves(makeRefreshToken({ session: makeSession() } as any));
+        .resolves(makeRefreshToken({ session } as any));
       sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
       sinon.stub(utilAuth, "generateAccessToken").resolves("new-access");
       const claimToken = sinon
@@ -304,11 +309,8 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         value: utilAuth.hashToken(result.refreshToken),
         sessionId: "session-1",
       });
-      const expectedExpiry = new Date(clock.now + 30 * 24 * 60 * 60 * 1000);
-      expect(updateSession.firstCall.args[1].expiresAt).to.deep.equal(
-        expectedExpiry,
-      );
-      expect(result.refreshTokenExpiresAt).to.deep.equal(expectedExpiry);
+      expect(updateSession.firstCall.args[1]).to.not.have.property("expiresAt");
+      expect(result.refreshTokenExpiresAt).to.deep.equal(session.expiresAt);
       expect(result.accessToken).to.equal("new-access");
       expect(result.platform).to.equal(ClientPlatform.ANDROID);
     });
@@ -334,7 +336,6 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
   describe("selectRole() makes the one-time role choice (02 §6.4)", () => {
     let updateUser: sinon.SinonStub;
-    let insertCustomer: sinon.SinonStub;
     let insertCook: sinon.SinonStub;
     let insertRider: sinon.SinonStub;
     let createBalance: sinon.SinonStub;
@@ -342,17 +343,22 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
     let getUser: sinon.SinonStub;
     let release: sinon.SinonStub;
 
-    function givenUser(user: UserEntity) {
-      getUser.onFirstCall().resolves(user);
+    // before: the user as first read; after: the user re-read once the update ran
+    function givenUser(before: UserEntity, after?: UserEntity) {
+      getUser.onFirstCall().resolves(before);
+      if (after) getUser.onSecondCall().resolves(after);
     }
 
     beforeEach(() => {
       updateUser = sinon
         .stub(UserEntity, "update")
         .resolves({ affected: 1, raw: [], generatedMaps: [] });
-      insertCustomer = sinon.stub(CustomerProfileEntity, "insert");
-      insertCook = sinon.stub(CookProfileEntity, "insert");
-      insertRider = sinon.stub(RiderProfileEntity, "insert");
+      insertCook = sinon
+        .stub(CookProfileEntity, "createOrIgnore")
+        .resolves({} as CookProfileEntity);
+      insertRider = sinon
+        .stub(RiderProfileEntity, "createOrIgnore")
+        .resolves({} as RiderProfileEntity);
       createBalance = sinon
         .stub(AccountBalanceEntity, "createUserAccountBalance")
         .resolves({} as AccountBalanceEntity);
@@ -366,7 +372,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
     const rolePending = () =>
       makeUser({ role: null, status: UserStatus.ROLE_PENDING });
 
-    it("should make a CUSTOMER ACTIVE, create the customer profile and provision an NGN balance", async () => {
+    it("should make a CUSTOMER ACTIVE and provision an NGN balance without a profile", async () => {
       givenUser(rolePending());
 
       await selectRole({ userId: "user-1", role: UserRole.CUSTOMER });
@@ -378,7 +384,8 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       expect(where.role.type).to.equal("isNull");
       expect(set).to.include({ role: UserRole.CUSTOMER, status: UserStatus.ACTIVE });
       expect(set.activatedAt).to.be.instanceOf(Date);
-      expect(insertCustomer.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
+      expect(insertCook.called).to.equal(false);
+      expect(insertRider.called).to.equal(false);
       expect(createBalance.firstCall.args).to.deep.equal([
         { userId: "user-1", currency: "NGN" },
       ]);
@@ -386,7 +393,10 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
     });
 
     it("should leave a COOK in PENDING_VERIFICATION with an empty cook profile and a balance", async () => {
-      givenUser(rolePending());
+      givenUser(
+        rolePending(),
+        makeUser({ role: UserRole.COOK, status: UserStatus.PENDING_VERIFICATION }),
+      );
 
       await selectRole({ userId: "user-1", role: UserRole.COOK });
 
@@ -398,7 +408,10 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
     });
 
     it("should create an empty rider profile for a RIDER", async () => {
-      givenUser(rolePending());
+      givenUser(
+        rolePending(),
+        makeUser({ role: UserRole.RIDER, status: UserStatus.PENDING_VERIFICATION }),
+      );
       await selectRole({ userId: "user-1", role: UserRole.RIDER });
       expect(insertRider.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
     });
@@ -439,8 +452,25 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       expect(updateUser.called).to.equal(false);
     });
 
-    it("should return 409 ONBOARDING_ROLE_ALREADY_SET when the conditional update matches no row", async () => {
-      givenUser(rolePending());
+    it("should finish provisioning without updating the user when retried with the same role", async () => {
+      const cook = makeUser({
+        role: UserRole.COOK,
+        status: UserStatus.PENDING_VERIFICATION,
+      });
+      givenUser(cook);
+
+      const result = await selectRole({ userId: "user-1", role: UserRole.COOK });
+
+      expect(result).to.equal(cook);
+      expect(updateUser.called).to.equal(false);
+      expect(insertCook.firstCall.args[0]).to.deep.equal({ userId: "user-1" });
+      expect(createBalance.calledOnce).to.equal(true);
+      expect(release.calledOnce).to.equal(true);
+    });
+
+    it("should return 409 ONBOARDING_ROLE_ALREADY_SET when a concurrent request set another role first", async () => {
+      // conditional update matches no row; the re-read shows the winner's role
+      givenUser(rolePending(), makeUser({ role: UserRole.CUSTOMER }));
       updateUser.resolves({ affected: 0, raw: [] });
 
       const err = await selectRole({ userId: "user-1", role: UserRole.COOK }).catch((e) => e);

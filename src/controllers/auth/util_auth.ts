@@ -12,7 +12,6 @@ import { InternalError, RouteError } from "configs/errors";
 import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { errors } from "utils/errors";
 import { UserEntity } from "models/users/users.entity";
-import { CustomerProfileEntity } from "models/customerProfile/customer_profile.entity";
 import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
 import { RiderProfileEntity } from "models/riderProfile/rider_profile.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
@@ -77,14 +76,11 @@ export async function getUser(userId: string) {
 
 export async function createUserProfile(userId: string, role: UserRole) {
   switch (role) {
-    case UserRole.CUSTOMER:
-      await CustomerProfileEntity.insert({ userId });
-      break;
     case UserRole.COOK:
-      await CookProfileEntity.insert({ userId });
+      await CookProfileEntity.createOrIgnore({ userId });
       break;
     case UserRole.RIDER:
-      await RiderProfileEntity.insert({ userId });
+      await RiderProfileEntity.createOrIgnore({ userId });
       break;
   }
 }

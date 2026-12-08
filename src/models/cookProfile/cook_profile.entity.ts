@@ -3,7 +3,6 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  Index,
   JoinColumn,
   OneToOne,
   PrimaryGeneratedColumn,
@@ -16,14 +15,23 @@ export class CookProfileEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Index("UQ_cook_profiles_user", { unique: true })
-  @Column({ name: "user_id", type: "text" })
+  @Column({ name: "user_id", type: "text", unique: true })
   userId: string;
 
-  @Column({ name: "kitchen_name", type: "varchar", length: 120, nullable: true })
+  @Column({
+    name: "kitchen_name",
+    type: "varchar",
+    length: 120,
+    nullable: true,
+  })
   kitchenName: string;
 
-  @Column({ name: "kitchen_photo_urls", type: "text", array: true, default: "{}" })
+  @Column({
+    name: "kitchen_photo_urls",
+    type: "text",
+    array: true,
+    default: "{}",
+  })
   kitchenPhotoUrls: string[];
 
   @Column({ name: "bio", type: "text", nullable: true })
@@ -41,6 +49,22 @@ export class CookProfileEntity extends BaseEntity {
   @OneToOne(() => UserEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
+
+  static async createOrIgnore({
+    userId,
+  }: {
+    userId: string;
+  }): Promise<CookProfileEntity> {
+    await this.getRepository()
+      .createQueryBuilder()
+      .insert()
+      .into(CookProfileEntity)
+      .values({ userId })
+      .orIgnore()
+      .execute();
+
+    return (await this.findOneBy({ userId }))!;
+  }
 
   // TODO(kyc): repoint to addresses — pickup_* columns moved to addresses (KITCHEN_ADDRESS) via kitchen_address_id
   // static async findNearbyCooks({

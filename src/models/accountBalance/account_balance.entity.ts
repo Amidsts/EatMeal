@@ -7,16 +7,25 @@ import {
   ManyToOne,
   JoinColumn,
   EntityManager,
+  PrimaryGeneratedColumn,
+  Index,
 } from "typeorm";
 import { UserEntity } from "models/users/users.entity";
+import { Currency } from "utils/types";
 
 @Entity({ name: "account_balances" })
+@Index("UQ_account_balances_user_currency", ["userId", "currency"], {
+  unique: true,
+})
 export class AccountBalanceEntity extends BaseEntity {
-  @Column({ name: "user_id", type: "text", primary: true })
+  @PrimaryGeneratedColumn("uuid")
+  id: string;
+
+  @Column({ name: "user_id", type: "varchar" })
   userId: string;
 
-  @Column({ name: "currency", type: "varchar", length: 3, primary: true })
-  currency: string;
+  @Column({ name: "currency", type: "varchar" })
+  currency: Currency;
 
   @Column({
     name: "balance",
@@ -26,9 +35,6 @@ export class AccountBalanceEntity extends BaseEntity {
     default: 0,
   })
   balance: string;
-
-  @Column({ name: "version", type: "bigint", default: 0 })
-  version: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -40,14 +46,13 @@ export class AccountBalanceEntity extends BaseEntity {
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
 
-  /** Insert; if the (userId, currency) row exists keep it. Returns the stored row. */
   static async createUserAccountBalance(
     {
       userId,
       currency,
     }: {
       userId: string;
-      currency: string;
+      currency: Currency;
     },
     manager?: EntityManager,
   ): Promise<AccountBalanceEntity> {

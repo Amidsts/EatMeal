@@ -47,7 +47,7 @@ export async function assertEarningWalletExists(
   // wallet == account_balances row, created by createNuban (TEA-61 cutover)
   const accountBalance = await AccountBalanceEntity.findOneBy({
     userId,
-    currency: currency ?? "NGN",
+    currency: currency ?? Currency.NGN,
   });
   if (!accountBalance) {
     throw new RouteError({ message: type === WalletType.COOK

@@ -8,6 +8,7 @@ import {
   UpdateDateColumn,
   BaseEntity,
   FindOptionsWhere,
+  Index,
 } from "typeorm";
 
 @Entity({ name: "users" })
@@ -16,7 +17,8 @@ export class UserEntity extends BaseEntity {
   @Generated("uuid")
   id: string;
 
-  @Column({ name: "email", type: "citext", unique: true })
+  @Index("UQ_users_email", { unique: true, where: '"deleted_at" IS NULL' })
+  @Column({ name: "email", type: "varchar" })
   email: string;
 
   @Column({ name: "first_name", type: "varchar", length: 80 })
@@ -25,18 +27,19 @@ export class UserEntity extends BaseEntity {
   @Column({ name: "last_name", type: "varchar", length: 80 })
   lastName: string;
 
+  @Index("UQ_users_phone_number", {
+    unique: true,
+    where: '"deleted_at" IS NULL',
+  })
   @Column({
     name: "phone_number",
     type: "varchar",
-    nullable: true,
-    unique: true,
   })
   phoneNumber: string;
 
   @Column({
     name: "role",
     type: "varchar",
-    length: 40,
     nullable: true,
   })
   role: UserRole;
@@ -44,7 +47,6 @@ export class UserEntity extends BaseEntity {
   @Column({
     name: "status",
     type: "varchar",
-    length: 40,
     default: UserStatus.EMAIL_UNVERIFIED,
   })
   status: UserStatus;

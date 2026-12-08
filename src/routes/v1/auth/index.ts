@@ -89,7 +89,7 @@ router.post(
 );
 
 router.post(
-  "/role",
+  "/onboarding/role",
   validateJwtToken,
   validateInput(selectRoleSchema),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {

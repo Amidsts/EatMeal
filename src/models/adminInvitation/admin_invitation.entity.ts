@@ -27,13 +27,19 @@ export class AdminInvitationEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "email", type: "citext" })
+  @Column({ name: "email", type: "varchar" })
   email: string;
 
   @Column({ name: "invited_by", type: "text" })
   invitedBy: string;
 
-  @Column({ name: "token_hash", type: "char", length: 64, unique: true, select: false })
+  @Column({
+    name: "token_hash",
+    type: "char",
+    length: 64,
+    unique: true,
+    select: false,
+  })
   tokenHash: string;
 
   @Column({

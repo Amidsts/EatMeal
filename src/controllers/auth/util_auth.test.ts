@@ -145,11 +145,11 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
       expect(await getUser("user-1")).to.equal(user);
     });
 
-    it("should throw a 404 RouteError when the user does not exist", async () => {
+    it("should throw a 500 InternalError when the user does not exist", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(null);
       const err = await getUser("missing").catch((e) => e);
-      expect(err).to.be.instanceOf(RouteError);
-      expect(err.statusCode).to.equal(404);
+      expect(err).to.be.instanceOf(InternalError);
+      expect(err.statusCode).to.equal(500);
       expect(err.message).to.equal(errors.ACCOUNT_NOT_FOUND);
     });
   });

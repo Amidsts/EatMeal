@@ -4,6 +4,7 @@ import { AppDataSource } from "models/datasource";
 import { UserRole, UserStatus } from "controllers/users/types_users";
 import createLogger, { ModuleType } from "utils/logger";
 import { getBaseUserId } from "models/ledgerEntries/type";
+import { Currency } from "utils/types";
 
 const logger = createLogger(ModuleType.Job, "SeedBaseNgn");
 
@@ -33,7 +34,11 @@ export async function seedBaseNgn() {
       .createQueryBuilder()
       .insert()
       .into(AccountBalanceEntity)
-      .values({ userId: getBaseUserId("NGN"), currency: "NGN", balance: "0" })
+      .values({
+        userId: getBaseUserId(Currency.NGN),
+        currency: Currency.NGN,
+        balance: "0",
+      })
       .orIgnore()
       .execute();
   });

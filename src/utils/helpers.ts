@@ -18,11 +18,7 @@ export const axiosApi = async <T = any>(
 };
 
 export const asyncWrapper = <T extends Request>(
-  fn: (
-    req: T,
-    res: Response,
-    next: NextFunction,
-  ) => Promise<any>,
+  fn: (req: T, res: Response, next: NextFunction) => Promise<any>,
 ) => {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -32,3 +28,7 @@ export const asyncWrapper = <T extends Request>(
     }
   };
 };
+
+export function ToLowwercase(text: string) {
+  return text.toLowerCase();
+}

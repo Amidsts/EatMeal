@@ -3,7 +3,6 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  Index,
   JoinColumn,
   ManyToOne,
   OneToOne,
@@ -18,8 +17,7 @@ export class RiderProfileEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Index("UQ_rider_profiles_user", { unique: true })
-  @Column({ name: "user_id", type: "text" })
+  @Column({ name: "user_id", type: "text", unique: true })
   userId: string;
 
   @Column({ name: "address_id", type: "uuid", nullable: true })
@@ -38,4 +36,20 @@ export class RiderProfileEntity extends BaseEntity {
   @ManyToOne(() => AddressEntity, { onDelete: "RESTRICT" })
   @JoinColumn({ name: "address_id" })
   address: AddressEntity;
+
+  static async createOrIgnore({
+    userId,
+  }: {
+    userId: string;
+  }): Promise<RiderProfileEntity> {
+    await this.getRepository()
+      .createQueryBuilder()
+      .insert()
+      .into(RiderProfileEntity)
+      .values({ userId })
+      .orIgnore()
+      .execute();
+
+    return (await this.findOneBy({ userId }))!;
+  }
 }

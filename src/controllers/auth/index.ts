@@ -8,7 +8,6 @@ import {
 } from "models/session/session.types";
 import { IsNull } from "typeorm";
 import { UserRole, UserStatus } from "controllers/users/types_users";
-import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { Currency } from "utils/types";
 import {
@@ -18,6 +17,7 @@ import {
   revokeSessions,
 } from "./util_auth";
 import { errors } from "utils/errors";
+import { ToLowwercase } from "utils/helpers";
 
 const logger = createLogger(ModuleType.Controller, "AUTH");
 
@@ -34,19 +34,35 @@ export async function signUp({
 }) {
   logger.info("signup request", { email, firstName, lastName });
 
+  email = ToLowwercase(email);
   const existing = await UserEntity.findOneBy({ email });
   if (existing) {
     throw new RouteError(errors.ACCOUNT_EXISTS, 409);
   }
 
-  await UserEntity.createUser({ firstName, lastName, email, phoneNumber });
+  try {
+    await UserEntity.createUser({ firstName, lastName, email, phoneNumber });
+  } catch (error: any) {
+    if (error?.code === "23505") {
+      if (error.constraint === "UQ_users_phone_number") {
+        throw new RouteError(errors.AUTH_PHONE_TAKEN, 409);
+      }
+      throw new RouteError(errors.ACCOUNT_EXISTS, 409);
+    }
+    throw error;
+  }
 
-  await sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email });
+  sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email }).catch((error) =>
+    logger.info("otp not sent for signup", {
+      email,
+      error: error?.message,
+    }),
+  );
 }
 
 export async function signIn(email: string): Promise<void> {
   logger.info("signin request", { email });
-
+  email = ToLowwercase(email);
   const user = await UserEntity.findOneBy({ email });
   if (!user) {
     throw new RouteError({ message: errors.ACCOUNT_NOT_FOUND }, 404);
@@ -54,8 +70,9 @@ export async function signIn(email: string): Promise<void> {
   if (user.status === UserStatus.DEACTIVATED) {
     throw new RouteError(errors.AUTH_ACCOUNT_DEACTIVATED, 403);
   }
+
   sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email }).catch((error) =>
-    logger.info("otp not sent", {
+    logger.info("otp not sent for signin", {
       email,
       error: error?.message,
     }),
@@ -73,6 +90,7 @@ export async function verifyAuthOtp({
 }) {
   logger.info("auth otp verify request", { email });
 
+  email = ToLowwercase(email);
   const user = await UserEntity.findOneBy({ email });
   if (!user) {
     throw new RouteError(errors.OTP_INVALID, 400);
@@ -115,55 +133,40 @@ export async function selectRole({
     throw new RouteError(errors.ONBOARDING_ROLE_NOT_ALLOWED, 422);
   }
 
-  const { acquiredRedlock, lockExists } = await acquireRedlock(
-    `onboarding:select_role:${userId}`,
-  );
-  if (lockExists) {
-    throw new RouteError(
-      { message: errors.ONBOARDING_ROLE_SELECTION_IN_PROGRESS },
-      409,
-    );
-  }
+  let user = await getUser(userId);
 
-  try {
-    const user = await getUser(userId);
-    if (user.role || user.status !== UserStatus.ROLE_PENDING) {
-      logger.info("role already set", { userId, status: user.status });
-      throw new RouteError(errors.ONBOARDING_ROLE_ALREADY_SET, 409);
-    }
-
+  if (!user.role && user.status === UserStatus.ROLE_PENDING) {
     const nextStatus =
       role === UserRole.CUSTOMER
         ? UserStatus.ACTIVE
         : UserStatus.PENDING_VERIFICATION;
-    const now = new Date();
 
-    const updated = await UserEntity.update(
+    await UserEntity.update(
       { id: userId, status: UserStatus.ROLE_PENDING, role: IsNull() },
       {
-        role: role,
+        role,
         status: nextStatus,
-        ...(nextStatus === UserStatus.ACTIVE ? { activatedAt: now } : {}),
+        ...(nextStatus === UserStatus.ACTIVE && { activatedAt: new Date() }),
       },
     );
-    if (updated.affected !== 1) {
-      throw new RouteError(errors.ONBOARDING_ROLE_ALREADY_SET, 409);
-    }
-
-    await createUserProfile(userId, role);
-
-    await AccountBalanceEntity.createUserAccountBalance({
-      userId,
-      currency: Currency.NGN,
-    });
-
-    // TODO: emit account.role_selected / account.activated via outbox once notifications are built
-  } finally {
-    await releaseRedlock(acquiredRedlock);
+    user = await getUser(userId);
   }
 
-  const user = await getUser(userId);
-  return { user };
+  if (user.role !== role) {
+    logger.info("unmatch role selection", { user: user.role, role, userId });
+    throw new RouteError(errors.ONBOARDING_ROLE_ALREADY_SET, 409);
+  }
+
+  await Promise.all([
+    createUserProfile(userId, role),
+    AccountBalanceEntity.createUserAccountBalance({
+      userId,
+      currency: Currency.NGN,
+    }),
+  ]);
+
+  return user;
+  // TODO: emit account.role_selected / account.activated via outbox once notifications are built
 }
 
 export async function signOut(sessionId: string) {

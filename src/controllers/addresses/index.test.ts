@@ -1,11 +1,11 @@
 import { expect } from "chai";
-import sinon from "sinon";
+import sinon, { SinonStub } from "sinon";
 import { UserRole, UserStatus } from "controllers/users/types_users";
 import * as utilAuth from "controllers/auth/util_auth";
 import { AddressEntity } from "models/address/address.entity";
 import { AddressType } from "models/address/address.types";
-import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
-import { RiderProfileEntity } from "models/riderProfile/rider_profile.entity";
+import { KycSteps, KycStepStatus } from "models/kyc/kyc.types";
+import { KycStepEntity } from "models/kyc/kyc_step.entity";
 import {
   fakeManager,
   fakeRepo,
@@ -14,7 +14,7 @@ import {
 } from "test/helpers/db";
 import { makeUser } from "test/helpers/fixtures";
 import { stubConfigDefaults } from "test/helpers/stubs";
-import { createAddress } from "./index";
+import { createAddress, createDeliveryAddress } from "./index";
 
 const input = {
   street: "2 Trens Way",
@@ -26,100 +26,153 @@ const input = {
   formattedAddress: "2 Trens Way, Lagos, Nigeria",
 };
 
-describe("Single address per user (PUT /v1/address)", () => {
-  let addressRepo: FakeRepo;
-  let cookRepo: FakeRepo;
-  let riderRepo: FakeRepo;
+describe("KYC address: one per cook/rider, never overwritten", () => {
+  let txAddressRepo: FakeRepo;
+  let txStepRepo: FakeRepo;
+  let findStep: SinonStub;
 
   beforeEach(() => {
-    addressRepo = fakeRepo() as any;
-    addressRepo.save.callsFake(async (data) => ({ ...data, id: data.id ?? "address-1" }));
-    cookRepo = fakeRepo();
-    riderRepo = fakeRepo();
-    sinon.stub(AddressEntity, "getRepository").returns(addressRepo as any);
-    sinon.stub(CookProfileEntity, "update").callsFake(cookRepo.update as any);
-    sinon.stub(RiderProfileEntity, "update").callsFake(riderRepo.update as any);
+    txAddressRepo = fakeRepo();
+    txAddressRepo.save.callsFake(async (data) => ({
+      ...data,
+      id: "address-1",
+    }));
+    txStepRepo = fakeRepo();
+    stubTransaction(
+      fakeManager(
+        new Map<unknown, FakeRepo>([
+          [AddressEntity, txAddressRepo],
+          [KycStepEntity, txStepRepo],
+        ]),
+      ),
+    );
+    findStep = sinon.stub(KycStepEntity, "findOneBy").resolves(null);
     stubConfigDefaults();
   });
 
-  it("should store a cook's address as KITCHEN_ADDRESS", async () => {
-    sinon
-      .stub(utilAuth, "getUser")
-      .resolves(
-        makeUser({
-          role: UserRole.COOK,
-          status: UserStatus.PENDING_VERIFICATION,
-        }),
-      );
+  function stubUser(role: UserRole, status = UserStatus.PENDING_VERIFICATION) {
+    sinon.stub(utilAuth, "getUser").resolves(makeUser({ role, status }));
+  }
 
-    await createAddress({ userId: "user-1", ...input });
+  for (const [role, type] of [
+    [UserRole.COOK, AddressType.KITCHEN_ADDRESS],
+    [UserRole.RIDER, AddressType.HOME_ADDRESS],
+  ] as const) {
+    it(`should create a ${role}'s single ${type} and mark the ADDRESS step VERIFIED`, async () => {
+      stubUser(role);
 
-    expect(addressRepo.save.firstCall.args[0]).to.include({
-      userId: "user-1",
-      type: AddressType.KITCHEN_ADDRESS,
-      formattedAddress: input.formattedAddress,
+      const address = await createAddress({ userId: "user-1", ...input });
+
+      const values = txAddressRepo.save.firstCall.args[0];
+      expect(values).to.include({
+        userId: "user-1",
+        type,
+        street: input.street,
+      });
+      expect(values.id).to.equal(undefined);
+      expect(txStepRepo.save.firstCall.args[0]).to.deep.equal({
+        ownerId: "user-1",
+        step: KycSteps.ADDRESS,
+        stepId: "address-1",
+        status: KycStepStatus.VERIFIED,
+      });
+      expect(address.id).to.equal("address-1");
     });
-    expect(addressRepo.save.firstCall.args[0].id).to.equal(undefined);
-    // a cook's KITCHEN_ADDRESS is found by user id; nothing is linked on the profile
-    expect(cookRepo.update.called).to.equal(false);
+  }
+
+  it("should refuse a second address once the ADDRESS step is VERIFIED, without writing", async () => {
+    stubUser(UserRole.COOK);
+    findStep.resolves({
+      step: KycSteps.ADDRESS,
+      status: KycStepStatus.VERIFIED,
+    });
+
+    const err = await createAddress({ userId: "user-1", ...input }).catch(
+      (e) => e,
+    );
+
+    expect(err.statusCode).to.equal(409);
+    expect(err.code).to.equal("4030");
+    expect(err.message).to.equal("Address already verified for cook");
+    expect(txAddressRepo.save.called).to.equal(false);
+    expect(txStepRepo.save.called).to.equal(false);
   });
 
-  it("should store a rider's address as HOME_ADDRESS and link it", async () => {
-    sinon
-      .stub(utilAuth, "getUser")
-      .resolves(
-        makeUser({
-          role: UserRole.RIDER,
-          status: UserStatus.PENDING_VERIFICATION,
-        }),
-      );
+  it("should map a concurrent duplicate cook/rider address (unique violation) to 409", async () => {
+    stubUser(UserRole.RIDER);
+    txAddressRepo.save.rejects(
+      Object.assign(new Error("duplicate key"), { code: "23505" }),
+    );
 
-    await createAddress({ userId: "user-1", ...input });
+    const err = await createAddress({ userId: "user-1", ...input }).catch(
+      (e) => e,
+    );
 
-    expect(addressRepo.save.firstCall.args[0]).to.include({
-      type: AddressType.HOME_ADDRESS,
-    });
-    expect(riderRepo.update.firstCall.args[1]).to.deep.equal({
-      addressId: "address-1",
-    });
-  });
-
-  it("should let a customer save a HOME_ADDRESS at any time", async () => {
-    sinon
-      .stub(utilAuth, "getUser")
-      .resolves(
-        makeUser({ role: UserRole.CUSTOMER, status: UserStatus.ACTIVE }),
-      );
-
-    await createAddress({ userId: "user-1", ...input });
-
-    expect(addressRepo.save.firstCall.args[0]).to.include({
-      type: AddressType.HOME_ADDRESS,
-    });
+    expect(err.statusCode).to.equal(409);
+    expect(err.code).to.equal("4030");
+    expect(err.message).to.equal("Address already verified for rider");
+    expect(txStepRepo.save.called).to.equal(false);
   });
 
   it("should refuse a country not in ADDRESS_SUPPORTED_COUNTRIES (default NG)", async () => {
-    sinon
-      .stub(utilAuth, "getUser")
-      .resolves(makeUser({ role: UserRole.CUSTOMER, status: UserStatus.ACTIVE }));
+    stubUser(UserRole.COOK);
 
-    const err = await createAddress({ userId: "user-1", ...input, country: "GH" }).catch((e) => e);
+    const err = await createAddress({
+      userId: "user-1",
+      ...input,
+      country: "GH",
+    }).catch((e) => e);
 
     expect(err.statusCode).to.equal(422);
     expect(err.code).to.equal("4017");
-    expect(addressRepo.save.called).to.equal(false);
+    expect(txAddressRepo.save.called).to.equal(false);
+  });
+});
+
+describe("Customer delivery addresses: many per customer, no KYC", () => {
+  let saveStub: SinonStub;
+  let txStub: SinonStub;
+  let findStep: SinonStub;
+
+  beforeEach(() => {
+    saveStub = sinon
+      .stub(AddressEntity, "save")
+      .callsFake(async (data: any) => ({ ...data, id: "address-new" }));
+    txStub = stubTransaction(fakeManager(new Map()));
+    findStep = sinon.stub(KycStepEntity, "findOneBy").resolves(null);
+    stubConfigDefaults();
   });
 
-  it("should overwrite the existing address and let an ACTIVE cook change it", async () => {
-    sinon
-      .stub(utilAuth, "getUser")
-      .resolves(makeUser({ role: UserRole.COOK, status: UserStatus.ACTIVE }));
-    addressRepo.findOneBy.resolves({ id: "address-9", userId: "user-1" });
+  it("should insert a new DELIVERY_ADDRESS every time without touching KYC", async () => {
+    await createDeliveryAddress({ userId: "user-1", ...input });
+    const second = await createDeliveryAddress({
+      userId: "user-1",
+      ...input,
+      street: "5 New Rd",
+      country: " ng ",
+    });
 
-    const address = await createAddress({ userId: "user-1", ...input, street: "5 New Rd" });
-
-    expect(addressRepo.save.firstCall.args[0]).to.include({ id: "address-9", street: "5 New Rd" });
-    expect(address.id).to.equal("address-9");
+    expect(saveStub.callCount).to.equal(2);
+    expect(saveStub.firstCall.args[0]).to.include({
+      userId: "user-1",
+      type: AddressType.DELIVERY_ADDRESS,
+      country: "NG",
+    });
+    expect(saveStub.firstCall.args[0].id).to.equal(undefined);
+    expect(second).to.include({ street: "5 New Rd", country: "NG" });
+    expect(txStub.called).to.equal(false);
+    expect(findStep.called).to.equal(false);
   });
 
+  it("should refuse a country not in ADDRESS_SUPPORTED_COUNTRIES (default NG)", async () => {
+    const err = await createDeliveryAddress({
+      userId: "user-1",
+      ...input,
+      country: "GH",
+    }).catch((e) => e);
+
+    expect(err.statusCode).to.equal(422);
+    expect(err.code).to.equal("4017");
+    expect(saveStub.called).to.equal(false);
+  });
 });

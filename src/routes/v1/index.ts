@@ -15,6 +15,8 @@ import riderRoutes from "./rider";
 import nubanRoutes from "./nuban";
 import bankAccountRoutes from "./bankAccounts";
 import adminRoutes from "./admin";
+import kycRoutes from "./kyc";
+import diditWebhookRoutes from "./didit";
 
 const router = Router();
 
@@ -28,11 +30,13 @@ router.use("/reviews", reviewsRoutes);
 router.use("/meals", mealsRoutes);
 router.use("/orders", ordersRoutes);
 router.use("/webhook/paystack", paystackRoutes);
+router.use("/webhook/didit", diditWebhookRoutes);
 router.use("/wallet", walletRoutes);
 router.use("/cook", cookRoutes);
 router.use("/rider", riderRoutes);
 router.use("/nuban", nubanRoutes);
 router.use("/bank-accounts", bankAccountRoutes);
 router.use("/admin", adminRoutes);
+router.use("/kyc", kycRoutes);
 
 export { router as v1Routes };

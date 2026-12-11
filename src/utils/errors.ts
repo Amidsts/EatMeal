@@ -130,7 +130,6 @@ export const errors = {
     message: `This change is not allowed while you have ${reason}`,
     code: "4016",
   }),
-  ONBOARDING_PROFILE_NOT_FOUND: "Profile not found",
   ADDRESS_NOT_SUPPORTED: {
     message: "This address is out of scope",
     code: "4017",
@@ -139,9 +138,38 @@ export const errors = {
     message: "Address not found",
     code: "4018",
   },
+  ADDRESS_ALREADY_VERIFIED: (role: string) => ({
+    message: `Address already verified for ${role.toLowerCase()}`,
+    code: "4030",
+  }),
   KYC_UPLOAD_INVALID: {
-    message: "We could not use this file, please upload a JPEG, PNG, WEBP or PDF",
+    message:
+      "We could not use this file, please upload a JPEG, PNG, WEBP or PDF",
     code: "4025",
+  },
+  KYC_NOT_REQUIRED: {
+    message: "Operation not supported for your account",
+    code: "4026",
+  },
+  KYC_STEP_UNSUPPORTED: {
+    message: `Identity verification step is not supported`,
+    code: "4027",
+  },
+  KYC_STEP_IN_PROGRESS: {
+    message: "This step is already being submitted, please try again",
+    code: "4029",
+  },
+  KYC_ID_DOCUMENT_NOT_REJECTED: {
+    message: "A new ID document can only be submitted after the previous one is rejected",
+    code: "4031",
+  },
+  KITCHEN_PHOTOS_REQUIRED: {
+    message: "Please provide kitchen photos",
+    code: "4033",
+  },
+  KYC_IDENTITY_VERIFICATION_IN_PROGRESS: {
+    message: "Your identity verification is in progress, please try again shortly",
+    code: "4032",
   },
   INVITATION_INVALID: {
     message: "This invitation is invalid or has expired",

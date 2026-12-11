@@ -29,17 +29,11 @@ const appConfig = {
   paystackSecretKey: (env.PAYSTACK_SECRET_KEY as string) || "",
   paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK as string,
 
-  s3: {
-    bucket: (env.S3_BUCKET as string) || "",
-    region: env.S3_REGION as string,
-    endpoint: (env.S3_ENDPOINT as string) || undefined,
-    accessKeyId: (env.S3_ACCESS_KEY_ID as string) || "",
-    secretAccessKey: (env.S3_SECRET_ACCESS_KEY as string) || "",
+  gcs: {
+    bucket: (env.GCS_BUCKET as string) || "",
+    projectId: (env.GCS_PROJECT_ID as string) || "",
+    credentialsJson: (env.GCS_CREDENTIALS_JSON as string) || "",
   },
-  kycUploadAllowedHosts: (env.KYC_UPLOAD_ALLOWED_HOSTS as string)
-    .split(",")
-    .map((host) => host.trim().toLowerCase())
-    .filter(Boolean),
   kycMaxUploadBytes: env.KYC_MAX_UPLOAD_BYTES as number,
   kycEncryptionKey: resolveDevSecret(
     env,
@@ -48,9 +42,17 @@ const appConfig = {
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
   ),
 
-  youverifyBaseUrl: (env.YOUVERIFY_BASE_URL as string).replace(/\/+$/, ""),
-  youverifyApiKey: (env.YOUVERIFY_API_KEY as string) || "",
-  youverifyWebhookSecret: (env.YOUVERIFY_WEBHOOK_SECRET as string) || "",
+  didit: {
+    baseUrl: (env.DIDIT_BASE_URL as string).replace(/\/+$/, ""),
+    apiKey: (env.DIDIT_API_KEY as string) || "",
+    workflowId: (env.DIDIT_WORKFLOW_ID as string) || "",
+    webhookSecret: (env.DIDIT_WEBHOOK_SECRET as string) || "",
+    callbackUrl: (env.DIDIT_CALLBACK_URL as string) || "",
+    mediaHosts: (env.DIDIT_MEDIA_HOSTS as string)
+      .split(",")
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean),
+  },
 
   otel: {
     enabled: env.OTEL_ENABLED as boolean,

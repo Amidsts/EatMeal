@@ -11,13 +11,8 @@ export function fromGeoPoint(point: GeoPoint): { latitude: number; longitude: nu
   return { latitude, longitude };
 }
 
-export enum VehicleType {
-  BICYCLE = "BICYCLE",
-  MOTORCYCLE = "MOTORCYCLE",
-  CAR = "CAR",
-}
-
 export enum AddressType {
   HOME_ADDRESS = "HOME_ADDRESS",
   KITCHEN_ADDRESS = "KITCHEN_ADDRESS",
+  DELIVERY_ADDRESS = "DELIVERY_ADDRESS",
 }

@@ -5,55 +5,65 @@ import {
   Entity,
   Index,
   JoinColumn,
-  OneToOne,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
+import { IdDocumentType, KycProvider, KycStepStatus } from "models/kyc/kyc.types";
 import { UserEntity } from "models/users/users.entity";
-import { IdDocumentType, KycDocumentStatus, KycProvider } from "models/kyc/kyc.types";
+import { IdentitySessionMetadata } from "controllers/identityProviders/types_identityProviders";
+import { Country } from "utils/types";
 
 @Entity({ name: "id_documents" })
 export class IdDocumentEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Index("UQ_id_documents_user", { unique: true })
+  @Index("IDX_id_documents_user")
   @Column({ name: "user_id", type: "text" })
   userId: string;
 
-  @Column({ name: "doc_type", type: "varchar", length: 40 })
+  @Column({ name: "metadata", type: "jsonb", nullable: true })
+  metadata: IdentitySessionMetadata
+
+  @Index("UQ_id_documents_provider_session", { unique: true })
+  @Column({ name: "provider_session_id", type: "varchar" })
+  providerSessionId: string;
+
+  @Column({ name: "provider_status", type: "varchar" })
+  providerStatus: KycStepStatus;
+
+  @Column({ name: "last_event_at", type: "timestamptz", nullable: true })
+  lastEventAt: Date
+
+  @Column({ name: "doc_type", type: "varchar" })
   docType: IdDocumentType;
 
-  @Column({ name: "doc_front_url", type: "text" })
-  docFrontUrl: string;
+  @Column({ name: "doc_front_url", type: "text", nullable: true })
+  docFrontUrl: string
 
   @Column({ name: "doc_back_url", type: "text", nullable: true })
-  docBackUrl: string;
+  docBackUrl: string
 
-  @Column({ name: "issuing_country", type: "char", length: 2 })
-  issuingCountry: string;
+  @Column({ name: "portrait_url", type: "text", nullable: true })
+  portraitUrl: string
 
-  @Column({ name: "issued_on", type: "date", nullable: true })
-  issuedOn: string;
+  @Column({ name: "issuing_country", type: "char", nullable: true })
+  issuingCountry: Country
 
-  @Column({ name: "expires_on", type: "date", nullable: true })
-  expiresOn: string;
+  @Column({ name: "issued_on", type: "timestamptz", nullable: true })
+  issuedOn: Date
 
-  @Column({
-    name: "status",
-    type: "varchar",
-    length: 40,
-    default: KycDocumentStatus.PENDING,
-  })
-  status: KycDocumentStatus;
+  @Column({ name: "expires_on", type: "timestamptz", nullable: true })
+  expiresOn: Date
 
-  @Column({ name: "doc_number", type: "varchar", length: 40 })
-  docNumber: string;
+  @Column({ name: "doc_number", type: "varchar", nullable: true })
+  docNumber: string
 
-  @Column({ name: "doc_number_token", type: "bytea" })
-  docNumberToken: Buffer;
+  @Column({ name: "doc_number_token", type: "bytea", nullable: true })
+  docNumberToken: Buffer
 
-  @Column({ name: "provider", type: "varchar", length: 40 })
+  @Column({ name: "provider", type: "varchar" })
   provider: KycProvider;
 
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
@@ -62,7 +72,7 @@ export class IdDocumentEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt: Date;
 
-  @OneToOne(() => UserEntity, { onDelete: "CASCADE" })
+  @ManyToOne(() => UserEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
 }

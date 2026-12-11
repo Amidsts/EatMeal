@@ -1,9 +1,9 @@
 import { expect } from "chai";
 import {
-  assertIngestableUrl,
-  isAllowedUploadHost,
+  ensureSecureUrl,
+  isKnownMediaHost,
   isBlockedAddress,
-  sniffMimeType,
+  getMimeType,
 } from "./index";
 
 describe("Media ingestion guards (SSRF, file type)", () => {
@@ -32,12 +32,11 @@ describe("Media ingestion guards (SSRF, file type)", () => {
   });
 
   it("should match allowed hosts exactly or by *.suffix", () => {
-    const allowed = ["uploads.example.com", "*.tmpfiles.test"];
-    expect(isAllowedUploadHost("uploads.example.com", allowed)).to.equal(true);
-    expect(isAllowedUploadHost("a.tmpfiles.test", allowed)).to.equal(true);
-    expect(isAllowedUploadHost("evil-uploads.example.com", allowed)).to.equal(false);
-    expect(isAllowedUploadHost("tmpfiles.test.evil.com", allowed)).to.equal(false);
-    expect(isAllowedUploadHost("eviltmpfiles.test", allowed)).to.equal(false);
+    expect(isKnownMediaHost("uploads.example.com")).to.equal(true);
+    expect(isKnownMediaHost("a.tmpfiles.test")).to.equal(true);
+    expect(isKnownMediaHost("evil-uploads.example.com")).to.equal(false);
+    expect(isKnownMediaHost("tmpfiles.test.evil.com")).to.equal(false);
+    expect(isKnownMediaHost("eviltmpfiles.test")).to.equal(false);
   });
 
   it("should refuse non-https, credentials, unlisted hosts and literal IPs", () => {
@@ -48,20 +47,28 @@ describe("Media ingestion guards (SSRF, file type)", () => {
       "https://127.0.0.1/a.jpg",
       "not a url",
     ]) {
-      expect(() => assertIngestableUrl(url), url).to.throw().with.property("code", "4025");
+      expect(() => ensureSecureUrl(url), url)
+        .to.throw()
+        .with.property("code", "4025");
     }
-    expect(assertIngestableUrl("https://uploads.example.com/a.jpg").hostname).to.equal(
-      "uploads.example.com",
-    );
+    expect(
+      ensureSecureUrl("https://uploads.example.com/a.jpg").hostname,
+    ).to.equal("uploads.example.com");
   });
 
   it("should detect file type from magic bytes only", () => {
-    expect(sniffMimeType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).to.equal("image/jpeg");
+    expect(getMimeType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).to.equal(
+      "image/jpeg",
+    );
     expect(
-      sniffMimeType(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0])),
+      getMimeType(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]),
+      ),
     ).to.equal("image/png");
-    expect(sniffMimeType(Buffer.from("RIFF\0\0\0\0WEBPVP8 "))).to.equal("image/webp");
-    expect(sniffMimeType(Buffer.from("%PDF-1.7"))).to.equal("application/pdf");
-    expect(sniffMimeType(Buffer.from("<html><script>"))).to.equal(null);
+    expect(getMimeType(Buffer.from("RIFF\0\0\0\0WEBPVP8 "))).to.equal(
+      "image/webp",
+    );
+    expect(getMimeType(Buffer.from("%PDF-1.7"))).to.equal("application/pdf");
+    expect(getMimeType(Buffer.from("<html><script>"))).to.equal(null);
   });
 });

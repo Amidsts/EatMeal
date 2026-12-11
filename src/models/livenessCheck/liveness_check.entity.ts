@@ -4,33 +4,39 @@ import {
   CreateDateColumn,
   Entity,
   Index,
-  JoinColumn,
-  OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
-import { UserEntity } from "models/users/users.entity";
-import { KycDocumentStatus, KycProvider } from "models/kyc/kyc.types";
+import { KycProvider } from "models/kyc/kyc.types";
+import { IdentitySessionMetadata } from "controllers/identityProviders/types_identityProviders";
 
 @Entity({ name: "liveness_checks" })
 export class LivenessCheckEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "face_url", type: "text" })
-  faceUrl: string;
+  @Index("UQ_liveness_checks_user", { unique: true })
+  @Column({ name: "user_id", type: "text" })
+  userId: string;
 
-  @Index("UQ_liveness_checks_owner", { unique: true })
-  @Column({ name: "owner_id", type: "text" })
-  ownerId: string;
+  @Column({ name: "metadata", type: "jsonb", nullable: true })
+  metadata: IdentitySessionMetadata
 
-  @Column({
-    name: "status",
-    type: "varchar",
-    length: 40,
-    default: KycDocumentStatus.PENDING,
-  })
-  status: KycDocumentStatus;
+  @Index("UQ_liveness_checks_provider_session", { unique: true })
+  @Column({ name: "provider_session_id", type: "varchar" })
+  providerSessionId: string;
+
+  @Column({ name: "provider_status", type: "varchar" })
+  providerStatus: string;
+
+  @Column({ name: "last_event_at", type: "timestamptz", nullable: true })
+  lastEventAt: Date
+
+  @Column({ name: "face_url", type: "text", nullable: true })
+  faceUrl: string
+
+  @Column({ name: "score", type: "double precision", nullable: true })
+  score: number
 
   @Column({ name: "provider", type: "varchar", length: 40 })
   provider: KycProvider;
@@ -40,8 +46,4 @@ export class LivenessCheckEntity extends BaseEntity {
 
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt: Date;
-
-  @OneToOne(() => UserEntity, { onDelete: "CASCADE" })
-  @JoinColumn({ name: "owner_id" })
-  owner: UserEntity;
 }

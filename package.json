@@ -27,8 +27,7 @@
     "node": ">=22 <23"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1183.0",
-    "@aws-sdk/s3-request-presigner": "^3.1183.0",
+    "@google-cloud/storage": "^9.0.0",
     "axios": "^1.13.4",
     "bcrypt": "^5.1.1",
     "bullmq": "^5.69.3",

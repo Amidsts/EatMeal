@@ -5,7 +5,7 @@ import {
   Entity,
   Index,
   JoinColumn,
-  OneToOne,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
@@ -13,11 +13,15 @@ import { UserEntity } from "models/users/users.entity";
 import { AddressType } from "./address.types";
 
 @Entity({ name: "addresses" })
+@Index("UQ_addresses_user_kyc", ["userId"], {
+  unique: true,
+  where: `"type" IN ('KITCHEN_ADDRESS', 'HOME_ADDRESS')`,
+})
 export class AddressEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Index("UQ_addresses_user", { unique: true })
+  @Index("IDX_addresses_user")
   @Column({ name: "user_id", type: "text" })
   userId: string;
 
@@ -51,7 +55,7 @@ export class AddressEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt: Date;
 
-  @OneToOne(() => UserEntity, { onDelete: "CASCADE" })
+  @ManyToOne(() => UserEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
 }

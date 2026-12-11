@@ -32,12 +32,14 @@ describe("validateEnv() validates process.env at boot", () => {
     MAILGUN_APP_FROM_EMAIL: "app@example.com",
     MAILGUN_BASE_URL: "https://api.mailgun.net",
     PAYSTACK_SECRET_KEY: "sk_live",
-    S3_BUCKET: "eatmeal-kyc",
-    S3_ACCESS_KEY_ID: "access",
-    S3_SECRET_ACCESS_KEY: "secret",
+    GCS_BUCKET: "eatmeal-kyc",
+    GCS_PROJECT_ID: "eatmeal",
+    GCS_CREDENTIALS_JSON: "e30=",
     KYC_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    YOUVERIFY_API_KEY: "yv_live",
-    YOUVERIFY_WEBHOOK_SECRET: "yv_whsec",
+    DIDIT_API_KEY: "sk_live",
+    DIDIT_WORKFLOW_ID: "11111111-1111-1111-1111-111111111111",
+    DIDIT_WEBHOOK_SECRET: "didit_whsec",
+    DIDIT_CALLBACK_URL: "https://app.example.com/kyc/done",
   };
 
   it("should accept a complete production environment and apply defaults", () => {

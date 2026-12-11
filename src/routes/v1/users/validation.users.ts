@@ -1,6 +1,5 @@
 import Joi from "joi";
 import { phoneNumberSchema } from "routes/validations/phone";
-import { VehicleType } from "models/address/address.types";
 
 export const updateUserProfileSchema = Joi.object({
   firstName: Joi.string().trim().max(80),
@@ -25,10 +24,6 @@ export const cookProfileSchema = Joi.object({
 }).min(1);
 
 export const riderProfileSchema = Joi.object({
-  vehicleType: Joi.string()
-    .valid(...Object.values(VehicleType))
-    .allow(null),
-  // plate number moved to the KYC vehicle-documents step
   serviceCity: Joi.string().trim().max(80).allow(null),
 }).min(1);
 

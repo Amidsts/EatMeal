@@ -26,9 +26,9 @@ const guard =
   (req: Request, _res: Response, next: NextFunction) => {
     const { userId, role, status } = req as IRequest;
     if (!role || !allowedRoles.includes(role)) {
-      const message = `user is not allowed`;
+      const message = `unauthorised`;
       logger.info(message, { userId, role });
-      return next(new RouteError({ message: message }, 403));
+      return next(new RouteError({ message }, 403));
     }
 
     if (!status || !allowedStatuses.includes(status)) {

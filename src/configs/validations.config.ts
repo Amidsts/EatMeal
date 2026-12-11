@@ -42,13 +42,10 @@ const envSchema = Joi.object({
   PAYSTACK_SECRET_KEY: requiredOutsideLocal(Joi.string()),
   PAYSTACK_PREFERRED_BANK: Joi.string().default("test-bank"),
 
-  S3_BUCKET: requiredOutsideLocal(Joi.string()),
-  S3_REGION: Joi.string().default("us-east-1"),
-  S3_ENDPOINT: Joi.string().allow("").optional(), 
-  S3_ACCESS_KEY_ID: requiredOutsideLocal(Joi.string()),
-  S3_SECRET_ACCESS_KEY: requiredOutsideLocal(Joi.string()),
+  GCS_BUCKET: requiredOutsideLocal(Joi.string()),
+  GCS_PROJECT_ID: requiredOutsideLocal(Joi.string()),
+  GCS_CREDENTIALS_JSON: requiredOutsideLocal(Joi.string()),
 
-  KYC_UPLOAD_ALLOWED_HOSTS: Joi.string().allow("").default(""),
   KYC_MAX_UPLOAD_BYTES: Joi.number().integer().min(1).default(10 * 1024 * 1024),
   KYC_ENCRYPTION_KEY: Joi.string().when("NODE_ENV", {
     is: Joi.valid(DEVELOPMENT, TEST),
@@ -56,9 +53,12 @@ const envSchema = Joi.object({
     otherwise: Joi.required(),
   }),
 
-  YOUVERIFY_BASE_URL: Joi.string().default("https://api.sandbox.youverify.co"),
-  YOUVERIFY_API_KEY: requiredOutsideLocal(Joi.string()),
-  YOUVERIFY_WEBHOOK_SECRET: requiredOutsideLocal(Joi.string()),
+  DIDIT_BASE_URL: Joi.string().default("https://verification.didit.me"),
+  DIDIT_API_KEY: requiredOutsideLocal(Joi.string()),
+  DIDIT_WORKFLOW_ID: requiredOutsideLocal(Joi.string()),
+  DIDIT_WEBHOOK_SECRET: requiredOutsideLocal(Joi.string()),
+  DIDIT_CALLBACK_URL: requiredOutsideLocal(Joi.string()),
+  DIDIT_MEDIA_HOSTS: Joi.string().allow("").default(""),
 
   OTEL_ENABLED: Joi.boolean().default(false),
   OTEL_EXPORTER_OTLP_ENDPOINT: Joi.string().allow("").optional(),

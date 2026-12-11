@@ -7,3 +7,4 @@ export {
   enqueueOfferExpiry,
   enqueueDeliveryCompleted,
 } from "./deliveryQueue";
+export { diditQueue, enqueueDiditWebhookEvent } from "./diditQueue";

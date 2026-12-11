@@ -8,6 +8,7 @@ export function stubConfigDefaults() {
     number: sinon.stub(configCtrl, "getNumberConfig").callsFake(passThrough as any),
     boolean: sinon.stub(configCtrl, "getBooleanConfig").callsFake(passThrough as any),
     array: sinon.stub(configCtrl, "getArrayConfig").callsFake(passThrough as any),
+    string: sinon.stub(configCtrl, "getStringConfig").callsFake(passThrough as any),
   };
 }
 

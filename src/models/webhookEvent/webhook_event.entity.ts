@@ -7,6 +7,7 @@ import {
   Index,
   LessThan,
   IsNull,
+  Like,
 } from "typeorm";
 
 @Index(["eventId"], { unique: true })
@@ -22,7 +23,7 @@ export class WebhookEventEntity extends BaseEntity {
   eventType: string;
 
   @Column({ name: "payload", type: "jsonb" })
-  payload: Record<string, unknown>;
+  payload: {};
 
   @Column({
     name: "processed_at",
@@ -59,10 +60,15 @@ export class WebhookEventEntity extends BaseEntity {
 
   static async getStuckEvents(
     olderThanMinutes: number = 5,
+    eventTypePrefix?: string,
   ): Promise<WebhookEventEntity[]> {
     const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
     return this.find({
-      where: { processedAt: IsNull(), createdAt: LessThan(cutoff) },
+      where: {
+        processedAt: IsNull(),
+        createdAt: LessThan(cutoff),
+        ...(eventTypePrefix ? { eventType: Like(`${eventTypePrefix}%`) } : {}),
+      },
     });
   }
 }

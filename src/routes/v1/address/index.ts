@@ -11,7 +11,7 @@ import { addressSchema } from "./validation.address";
 // customer delivery addresses; cook/rider addresses go through PUT /v1/kyc/address
 const router = Router();
 
-router.use(validateJwtToken, ensureUserIs(UserRole.CUSTOMER));
+router.use(validateJwtToken);
 
 router.get(
   "/",
@@ -26,6 +26,7 @@ router.get(
 
 router.post(
   "/customer",
+  ensureUserIs(UserRole.CUSTOMER),
   validateInput(addressSchema),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     const address = await createDeliveryAddress({
@@ -36,4 +37,5 @@ router.post(
   }),
 );
 
+// TODO: PATCH /address/:addressId
 export default router;

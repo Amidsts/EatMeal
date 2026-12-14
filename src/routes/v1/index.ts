@@ -3,9 +3,9 @@ import authRoutes from "./auth";
 import kycRoutes from "./kyc";
 import diditWebhookRoutes from "./didit";
 import addressRoutes from "./address";
+import userRoutes from "./users";
 // import locationRoutes from "./location";
 // import deviceTokenRoutes from "./deviceToken";
-// import userRoutes from "./users";
 // import cartRoutes from "./carts";
 // import reviewsRoutes from "./reviews";
 // import mealsRoutes from "./meals";
@@ -22,22 +22,23 @@ import addressRoutes from "./address";
 const router = Router();
 
 router.use("/auth", authRoutes);
+router.use("/address", addressRoutes);
+router.use("/webhook/didit", diditWebhookRoutes);
+router.use("/kyc", kycRoutes);
+router.use("/users", userRoutes);
 // router.use("/locations", locationRoutes);
 // router.use("/device-token", deviceTokenRoutes);
-// router.use("/users", userRoutes);
-router.use("/address", addressRoutes);
 // router.use("/cart", cartRoutes);
 // router.use("/reviews", reviewsRoutes);
 // router.use("/meals", mealsRoutes);
 // router.use("/orders", ordersRoutes);
 // router.use("/webhook/paystack", paystackRoutes);
-router.use("/webhook/didit", diditWebhookRoutes);
 // router.use("/wallet", walletRoutes);
 // router.use("/cook", cookRoutes);
 // router.use("/rider", riderRoutes);
 // router.use("/nuban", nubanRoutes);
 // router.use("/bank-accounts", bankAccountRoutes);
 // router.use("/admin", adminRoutes);
-router.use("/kyc", kycRoutes);
+
 
 export { router as v1Routes };

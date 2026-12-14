@@ -1,5 +1,7 @@
 import createLogger, { ModuleType } from "utils/logger";
+import { SessionEntity } from "models/session/session.entity";
 import { UserEntity } from "models/users/users.entity";
+import { IsNull, MoreThan } from "typeorm";
 import { FavouritesEntity } from "models/favourites/favourites.entity";
 import { RouteError } from "configs/errors";
 import { UserRole, UserStatus } from "./types_users";
@@ -15,6 +17,19 @@ const logger = createLogger(ModuleType.Controller, "USERS");
 //   const user = await getUser(userId);
 //   return { user, onboardingSteps: await getOnboardingStepsFor(user) };
 // }
+
+export async function getUserSessions(userId: string) {
+  return SessionEntity.find({
+    select: {
+      id: true,
+      deviceName: true,
+      platform: true,
+      appVersion: true,
+      lastUsedAt: true,
+    },
+    where: { userId, revokedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+  });
+}
 
 export async function updateUserProfile(
   userId: string,

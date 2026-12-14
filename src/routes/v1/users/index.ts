@@ -1,7 +1,12 @@
+import { getUserSessions } from "controllers";
+import { getUser } from "controllers/auth/util_auth";
+import { Router, Response, NextFunction } from "express";
+import { validateJwtToken } from "routes/middlewares";
+import { asyncWrapper } from "utils/helpers";
+import { IRequest } from "utils/types";
 // import {
 //   getCookProfile,
 //   getRiderProfile,
-//   getUserProfile,
 //   requestEmailChange,
 //   updateCookProfile,
 //   updateRiderProfile,
@@ -9,14 +14,8 @@
 //   verifyEmailChange,
 // } from "controllers";
 // import { UserRole } from "controllers/users/types_users";
-// import { Router, Response, NextFunction } from "express";
-// import {
-//   ensureUserIsOnboarding,
-//   validateJwtToken,
-// } from "routes/middlewares";
+// import { ensureUserIsOnboarding } from "routes/middlewares";
 // import { validateInput } from "routes/middlewares/validateInput";
-// import { asyncWrapper } from "utils/helpers";
-// import { IRequest } from "utils/types";
 // import {
 //   cookProfileSchema,
 //   requestEmailChangeSchema,
@@ -25,16 +24,23 @@
 //   verifyEmailChangeSchema,
 // } from "./validation.users";
 
-// const router = Router();
+const router = Router();
 
-// router.use(validateJwtToken);
+router.use(validateJwtToken);
 
-// router.get(
-//   "/",
-//   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-//     res.json(await getUserProfile(req.userId));
-//   }),
-// );
+router.get(
+  "/me",
+  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
+    res.json(await getUser(req.userId));
+  }),
+);
+
+router.get(
+  "/me/sessions",
+  asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
+    res.json(await getUserSessions(req.userId));
+  }),
+);
 
 // router.patch(
 //   "/",
@@ -102,4 +108,4 @@
 // //   }),
 // // );
 
-// export default router;
+export default router;

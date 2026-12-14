@@ -159,7 +159,6 @@ export async function getKycStatus(userId: string) {
 
   const kycSteps = await KycStepEntity.findBy({
     ownerId: userId,
-    status: KycStepStatus.VERIFIED,
   });
 
   return {

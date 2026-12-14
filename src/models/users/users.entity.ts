@@ -2,7 +2,6 @@ import { UserRole, UserStatus } from "controllers/users/types_users";
 import {
   Entity,
   PrimaryColumn,
-  Generated,
   Column,
   CreateDateColumn,
   UpdateDateColumn,
@@ -13,8 +12,7 @@ import {
 
 @Entity({ name: "users" })
 export class UserEntity extends BaseEntity {
-  @PrimaryColumn({ type: "text" })
-  @Generated("uuid")
+  @PrimaryColumn({ type: "text", default: () => "gen_random_uuid()::text" })
   id: string;
 
   @Index("UQ_users_email", { unique: true, where: '"deactivated_at" IS NULL' })
@@ -29,7 +27,7 @@ export class UserEntity extends BaseEntity {
 
   @Index("UQ_users_phone_number", {
     unique: true,
-    where: '"deleted_at" IS NULL',
+    where: '"deactivated_at" IS NULL',
   })
   @Column({
     name: "phone_number",

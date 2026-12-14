@@ -1,0 +1,17 @@
+{
+  "require": [
+    "ts-node/register/transpile-only",
+    "tsconfig-paths/register",
+    "src/test/dbEnv.ts",
+    "src/test/setup.ts",
+    "src/test/dbSetup.ts"
+  ],
+  "spec": [
+    "src/**/*.db.test.ts"
+  ],
+  "extension": [
+    "ts"
+  ],
+  "timeout": 10000,
+  "exit": true
+}

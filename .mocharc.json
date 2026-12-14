@@ -5,6 +5,7 @@
     "src/test/setup.ts"
   ],
   "spec": ["src/**/*.test.ts"],
+  "ignore": ["src/**/*.db.test.ts"],
   "extension": ["ts"],
   "exit": true
 }

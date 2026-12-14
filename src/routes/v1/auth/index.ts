@@ -37,10 +37,11 @@ router.post(
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
     const { firstName, lastName, email, phoneNumber } = req.body;
 
-    await signUp({ firstName, lastName, email, phoneNumber });
-    res
-      .status(202)
-      .json({ message: "A verification code has been sent to your email" });
+    const otp = await signUp({ firstName, lastName, email, phoneNumber });
+    res.status(202).json({
+      message: "A verification code has been sent to your email",
+      otp,
+    });
   }),
 );
 
@@ -49,10 +50,11 @@ router.post(
   validateInput(emailOnlySchema),
   rateLimitByEmail("signin", 5),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    await signIn(req.body.email);
-    res
-      .status(202)
-      .json({ message: "A verification code has been sent to your email" });
+    const otp = await signIn(req.body.email);
+    res.status(202).json({
+      message: "A verification code has been sent to your email",
+      otp,
+    });
   }),
 );
 
@@ -81,10 +83,11 @@ router.post(
   validateInput(emailOnlySchema),
   rateLimitByEmail("resend", 5),
   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-    await resendOtp(req.body.email);
-    res
-      .status(202)
-      .json({ message: "A verification code has been sent to your email" });
+    const otp = await resendOtp(req.body.email);
+    res.status(202).json({
+      message: "A verification code has been sent to your email",
+      otp,
+    });
   }),
 );
 

@@ -111,7 +111,7 @@ export const errors = {
     code: "4012",
   },
   ACCOUNT_STATUS_TRANSITION_NOT_ALLOWED: (from: string, to: string) =>
-    `Account cannot move from ${from} to ${to}`,
+    `Account status transition not allowed`,
   ONBOARDING_ROLE_ALREADY_SET: {
     message: "You have already chosen a role",
     code: "4013",
@@ -160,7 +160,7 @@ export const errors = {
     code: "4029",
   },
   KYC_ID_DOCUMENT_NOT_REJECTED: {
-    message: "A new ID document can only be submitted after the previous one is rejected",
+    message: "A new ID document can only be submitted after the previous one is rejected or not verified",
     code: "4031",
   },
   KITCHEN_PHOTOS_REQUIRED: {

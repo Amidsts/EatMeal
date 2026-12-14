@@ -4,17 +4,17 @@ import { FavouritesEntity } from "models/favourites/favourites.entity";
 import { RouteError } from "configs/errors";
 import { UserRole, UserStatus } from "./types_users";
 import { getUser } from "controllers/auth/util_auth";
-import { getOnboardingStepsFor } from "controllers/onboarding";
+// import { getOnboardingStepsFor } from "controllers/onboarding";
 import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Controller, "USERS");
 
-export async function getUserProfile(userId: string) {
-  logger.info("retrieving user profile", { userId });
+// export async function getUserProfile(userId: string) {
+//   logger.info("retrieving user profile", { userId });
 
-  const user = await getUser(userId);
-  return { user, onboardingSteps: await getOnboardingStepsFor(user) };
-}
+//   const user = await getUser(userId);
+//   return { user, onboardingSteps: await getOnboardingStepsFor(user) };
+// }
 
 export async function updateUserProfile(
   userId: string,

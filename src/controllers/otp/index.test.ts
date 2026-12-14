@@ -47,17 +47,50 @@ describe("OTP service that issues and consumes one-time codes", () => {
       expect(set.secondCall.args[1]).to.equal(send.secondCall.args[1]);
     });
 
-    it("should clear the code and throw 503 when the email cannot be sent", async () => {
+    it("should return the length, type and lifetime of the code it generated", async () => {
+      const details = await sendOtp({
+        purpose: OtpPurpose.AUTH,
+        sendTo: EMAIL,
+      });
+
+      const [, code, , ttlSeconds] = set.firstCall.args;
+      expect(details).to.deep.equal({
+        codeLength: code.length,
+        codeType: "NUMERIC",
+        expiresInSeconds: ttlSeconds,
+      });
+      expect(details.codeLength).to.equal(6);
+    });
+
+    it("should return without waiting for the email to be sent", async () => {
+      send.returns(new Promise(() => {}));
+      const details = await sendOtp({
+        purpose: OtpPurpose.AUTH,
+        sendTo: EMAIL,
+      });
+      expect(details.expiresInSeconds).to.equal(60);
+    });
+
+    it("should clear the code without throwing when the email cannot be sent", async () => {
       send.rejects(new Error("mailgun down"));
       const del = sinon.stub(redisClient, "del").resolves(1);
 
-      const err = await sendOtp({ purpose: OtpPurpose.AUTH, sendTo: EMAIL }).catch(
-        (e) => e,
-      );
+      await sendOtp({ purpose: OtpPurpose.AUTH, sendTo: EMAIL });
+      await new Promise((resolve) => setImmediate(resolve));
 
-      expect(err.statusCode).to.equal(503);
-      expect(err.code).to.equal("4007");
       expect(del.firstCall.args).to.deep.equal([OTP_KEY]);
+    });
+
+    it("should throw and email nothing when the code cannot be stored", async () => {
+      set.rejects(new Error("redis down"));
+
+      const err = await sendOtp({
+        purpose: OtpPurpose.AUTH,
+        sendTo: EMAIL,
+      }).catch((e) => e);
+
+      expect(err.message).to.equal("redis down");
+      expect(send.called).to.equal(false);
     });
   });
 

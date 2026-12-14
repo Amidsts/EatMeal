@@ -17,7 +17,7 @@ export class UserEntity extends BaseEntity {
   @Generated("uuid")
   id: string;
 
-  @Index("UQ_users_email", { unique: true, where: '"deleted_at" IS NULL' })
+  @Index("UQ_users_email", { unique: true, where: '"deactivated_at" IS NULL' })
   @Column({ name: "email", type: "varchar" })
   email: string;
 

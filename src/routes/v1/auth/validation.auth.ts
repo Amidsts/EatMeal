@@ -1,9 +1,10 @@
 import Joi from "joi";
+import { OTP_CODE_LENGTH } from "controllers/otp/types_otp";
 import { ClientPlatform } from "controllers/users/types_users";
 import { phoneNumberSchema } from "routes/validations/phone";
 
 const emailSchema = Joi.string().email().lowercase().trim().max(254);
-const otpCodeSchema = Joi.string().length(6).pattern(/^[0-9]+$/);
+const otpCodeSchema = Joi.string().length(OTP_CODE_LENGTH).pattern(/^[0-9]+$/);
 
 export const deviceSchema = Joi.object({
   deviceId: Joi.string().trim().max(128).required(),

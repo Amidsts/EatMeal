@@ -13,18 +13,21 @@ import { generateAccessToken, hashToken, revokeSessions } from "./util_auth";
 const logger = createLogger(ModuleType.Controller, "AUTH");
 
 export async function refreshToken(refreshTokenValue: string) {
-  let refreshToken = await RefreshTokenEntity.findOne({
+  const refreshToken = await RefreshTokenEntity.findOne({
     where: { value: hashToken(refreshTokenValue) },
     relations: { session: true },
   });
+  if (!refreshToken) {
+    throw new RouteError(errors.SESSION_EXPIRED, 401);
+  }
   await EnsureCanRefreshToken(refreshToken);
 
   const { token: newRefreshToken, tokenHash: newRefreshTokenHash } =
     generateRefreshToken();
-  const session = refreshToken!.session;
+  const session = refreshToken.session;
 
   const claimed = await RefreshTokenEntity.update(
-    { id: refreshToken!.id, usedAt: IsNull() },
+    { id: refreshToken.id, usedAt: IsNull() },
     { usedAt: () => "now()" },
   );
   if (claimed.affected !== 1) {
@@ -62,11 +65,11 @@ export function generateRefreshToken() {
   return { token, tokenHash };
 }
 
-async function EnsureCanRefreshToken(refreshToken: RefreshTokenEntity | null) {
-  const session = refreshToken?.session;
-  if (!refreshToken || refreshToken?.usedAt) {
+async function EnsureCanRefreshToken(refreshToken: RefreshTokenEntity) {
+  const session = refreshToken.session;
+  if (refreshToken.usedAt) {
     await revokeSessions(
-      { id: session?.id },
+      { id: refreshToken.sessionId },
       SessionRevokeReason.REUSE_DETECTED,
     );
     throw new RouteError(errors.SESSION_EXPIRED, 401);

@@ -6,29 +6,51 @@ import { ConfigKeys } from "controllers/config/configKeys";
 import { getNumberConfig } from "controllers/config";
 import { errors } from "utils/errors";
 import { generateOtp } from "./util_otp";
-import { OtpPurpose } from "./types_otp";
+import { OtpCodeType, OtpDetails, OtpPurpose } from "./types_otp";
+import createLogger, { ModuleType } from "utils/logger";
 
 export * from "./types_otp";
 
+const logger = createLogger(ModuleType.Controller, "OTP");
 
+/**
+ * Generates and stores a code, then emails it in the background so the caller
+ * does not wait on the email provider.
+ */
 export async function sendOtp({
   purpose,
   sendTo,
 }: {
   purpose: OtpPurpose;
   sendTo: string;
-}): Promise<void> {
+}): Promise<OtpDetails> {
   const ttlSeconds = await getNumberConfig(ConfigKeys.OTP_TTL_SECONDS, 60);
   const code = generateOtp();
   const otpKey = redisKeys.otpKey(purpose, sendTo);
   await redisClient.set(otpKey, code, "EX", ttlSeconds);
 
-  try {
-    await sendOtpEmail(sendTo, code, ttlSeconds);
-  } catch (error: any) {
-    await redisClient.del(otpKey);
-    throw new RouteError(errors.OTP_SEND_FAILED, 503);
-  }
+  sendOtpEmail(sendTo, code, ttlSeconds)
+    .catch((error) => {
+      logger.error("otp email not sent", {
+        purpose,
+        sendTo,
+        error: error?.message,
+      });
+      return redisClient.del(otpKey);
+    })
+    .catch((error) =>
+      logger.error("undelivered otp not cleared", {
+        purpose,
+        sendTo,
+        error: error?.message,
+      }),
+    );
+
+  return {
+    codeLength: code.length,
+    codeType: OtpCodeType.NUMERIC,
+    expiresInSeconds: ttlSeconds,
+  };
 }
 
 export async function verifyOtp({

@@ -18,7 +18,6 @@ import { KycStepEntity } from "models/kyc/kyc_step.entity";
 import {
   fakeQueryBuilder,
   FakeQueryBuilder,
-  stubTransaction,
 } from "test/helpers/db";
 import { makeUser } from "test/helpers/fixtures";
 import { stubConfigDefaults } from "test/helpers/stubs";
@@ -113,8 +112,9 @@ describe("KYC steps", () => {
   });
 
   describe("startIdentityVerification", () => {
-    let insert: SinonStub;
-    let save: SinonStub;
+    let upsertIdDocument: SinonStub;
+    let saveLiveness: SinonStub;
+    let insertStep: SinonStub;
     let findLivenessCheck: SinonStub;
     let stepQueryBuilder: FakeQueryBuilder;
     let findSteps: SinonStub;
@@ -124,22 +124,19 @@ describe("KYC steps", () => {
     let release: SinonStub;
 
     beforeEach(() => {
-      insert = sinon.stub();
-      insert
-        .withArgs(IdDocumentEntity)
-        .resolves({ identifiers: [{ id: "doc-1" }], raw: [] });
-      insert
-        .withArgs(KycStepEntity)
-        .resolves({ identifiers: [{ id: "step-new" }], raw: [] });
-      save = sinon
-        .stub()
-        .callsFake(async (_entity, values) => ({ ...values, id: values.id ?? "liveness-1" }));
+      upsertIdDocument = sinon
+        .stub(IdDocumentEntity, "upsert")
+        .resolves({ identifiers: [{ id: "doc-1" }], generatedMaps: [], raw: [] });
+      saveLiveness = sinon
+        .stub(LivenessCheckEntity, "save")
+        .callsFake(async (values: any) => ({ ...values, id: values.id ?? "liveness-1" }));
+      insertStep = sinon
+        .stub(KycStepEntity, "insert")
+        .resolves({ identifiers: [{ id: "step-new" }], generatedMaps: [], raw: [] });
       stepQueryBuilder = fakeQueryBuilder({ execute: { affected: 1, raw: [] } });
-      stubTransaction({
-        insert,
-        save,
-        createQueryBuilder: sinon.stub().returns(stepQueryBuilder),
-      });
+      sinon
+        .stub(KycStepEntity, "createQueryBuilder")
+        .returns(stepQueryBuilder as any);
       acquire = sinon
         .stub(redlockConfig, "acquireRedlock")
         .resolves({ acquiredRedlock: "lock" as any, lockExists: false });
@@ -155,7 +152,7 @@ describe("KYC steps", () => {
         .resolves(session);
     });
 
-    it("should create a Didit session, insert both records and move both steps to IN_PROGRESS under the lock", async () => {
+    it("should create a Didit session, save both records and move both steps to IN_PROGRESS under the lock", async () => {
       stubUser(UserRole.RIDER);
 
       const result = await startIdentityVerification(
@@ -180,8 +177,7 @@ describe("KYC steps", () => {
         url: session.url,
         status: KycStepStatus.IN_PROGRESS,
       };
-      expect(insert.firstCall.args).to.deep.equal([
-        IdDocumentEntity,
+      expect(upsertIdDocument.firstCall.args).to.deep.equal([
         {
           userId: "user-1",
           providerSessionId: "session-1",
@@ -190,13 +186,13 @@ describe("KYC steps", () => {
           providerStatus: KycStepStatus.IN_PROGRESS,
           metadata,
         },
+        ["providerSessionId"],
       ]);
       expect(findLivenessCheck.firstCall.args[0]).to.deep.equal({
         where: { userId: "user-1" },
         select: { id: true },
       });
-      expect(save.firstCall.args).to.deep.equal([
-        LivenessCheckEntity,
+      expect(saveLiveness.firstCall.args).to.deep.equal([
         {
           id: "liveness-1",
           userId: "user-1",
@@ -211,7 +207,7 @@ describe("KYC steps", () => {
         status: KycStepStatus.IN_PROGRESS,
       });
       expect(stepQueryBuilder.set.secondCall.args[0].stepId).to.equal("liveness-1");
-      expect(insert.calledWith(KycStepEntity)).to.equal(false);
+      expect(insertStep.called).to.equal(false);
     });
 
     it("should insert the liveness check and step rows that do not exist yet", async () => {
@@ -221,13 +217,10 @@ describe("KYC steps", () => {
 
       await startIdentityVerification("user-1", IdDocumentType.NATIONAL_ID);
 
-      expect(save.firstCall.args[1].id).to.equal(undefined);
-      expect(save.firstCall.args[1].userId).to.equal("user-1");
+      expect(saveLiveness.firstCall.args[0].id).to.equal(undefined);
+      expect(saveLiveness.firstCall.args[0].userId).to.equal("user-1");
 
-      const stepInserts = insert
-        .getCalls()
-        .filter((call) => call.args[0] === KycStepEntity)
-        .map((call) => call.args[1]);
+      const stepInserts = insertStep.getCalls().map((call) => call.args[0]);
       expect(stepInserts).to.deep.equal([
         {
           ownerId: "user-1",
@@ -247,9 +240,9 @@ describe("KYC steps", () => {
     it("should map a unique violation from a SUBMITTED step to 409 and release the lock", async () => {
       stubUser(UserRole.RIDER);
       stepQueryBuilder.execute.resolves({ affected: 0, raw: [] });
-      insert
-        .withArgs(KycStepEntity)
-        .rejects(Object.assign(new Error("duplicate key"), { code: "23505" }));
+      insertStep.rejects(
+        Object.assign(new Error("duplicate key"), { code: "23505" }),
+      );
 
       const err = await startIdentityVerification("user-1", IdDocumentType.NATIONAL_ID).catch(
         (e) => e,
@@ -258,6 +251,41 @@ describe("KYC steps", () => {
       expect(err.statusCode).to.equal(409);
       expect(err.code).to.equal("4029");
       expect(release.calledOnceWith("lock")).to.equal(true);
+    });
+
+    it("should stop and release the lock when the ID document write fails", async () => {
+      stubUser(UserRole.RIDER);
+      upsertIdDocument.rejects(new Error("db down"));
+
+      const err = await startIdentityVerification("user-1", IdDocumentType.NATIONAL_ID).catch(
+        (e) => e,
+      );
+
+      expect(err.message).to.equal("db down");
+      expect(saveLiveness.called).to.equal(false);
+      expect(stepQueryBuilder.execute.called).to.equal(false);
+      expect(release.calledOnceWith("lock")).to.equal(true);
+    });
+
+    it("should complete the missing writes on retry after a partial failure", async () => {
+      stubUser(UserRole.RIDER);
+      saveLiveness.onFirstCall().rejects(new Error("db down"));
+
+      const err = await startIdentityVerification("user-1", IdDocumentType.NATIONAL_ID).catch(
+        (e) => e,
+      );
+      expect(err.message).to.equal("db down");
+      expect(stepQueryBuilder.execute.called).to.equal(false);
+
+      const result = await startIdentityVerification("user-1", IdDocumentType.NATIONAL_ID);
+
+      expect(result.url).to.equal(session.url);
+      expect(upsertIdDocument.secondCall.args).to.deep.equal(upsertIdDocument.firstCall.args);
+      expect(stepQueryBuilder.set.getCalls().map((call) => call.args[0].stepId)).to.deep.equal([
+        "doc-1",
+        "liveness-1",
+      ]);
+      expect(release.callCount).to.equal(2);
     });
 
     it("should tell the user verification is in progress when the lock is held", async () => {

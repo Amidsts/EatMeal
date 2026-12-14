@@ -2,6 +2,9 @@ import crypto from "crypto";
 import { expect } from "chai";
 import sinon, { SinonStub } from "sinon";
 import * as media from "controllers/media";
+import * as kyc from "controllers/kyc";
+import * as userStatus from "controllers/users/changeUserStatus";
+import { UserStatus } from "controllers/users/types_users";
 import { IdDocumentEntity } from "models/idDocument/id_document.entity";
 import { KycSteps, KycStepStatus } from "models/kyc/kyc.types";
 import { KycStepEntity } from "models/kyc/kyc_step.entity";
@@ -198,6 +201,8 @@ describe("Didit identity verification", () => {
     let findEvent: SinonStub;
     let getDecision: SinonStub;
     let copy: SinonStub;
+    let kycStatus: SinonStub;
+    let changeStatus: SinonStub;
 
     beforeEach(() => {
       docRepo = fakeRepo();
@@ -218,6 +223,16 @@ describe("Didit identity verification", () => {
           ]),
         ).getRepository,
       );
+      sinon
+        .stub(KycStepEntity, "createQueryBuilder")
+        .returns(stepRepo.queryBuilder as any);
+      sinon
+        .stub(WebhookEventEntity, "createQueryBuilder")
+        .returns(eventRepo.queryBuilder as any);
+      kycStatus = sinon
+        .stub(kyc, "getKycStatus")
+        .resolves({ steps: [], isComplete: true });
+      changeStatus = sinon.stub(userStatus, "changeUserStatus").resolves();
       findEvent = sinon.stub(WebhookEventEntity, "findOneBy");
       getDecision = sinon
         .stub(client, "getDiditSessionDecision")
@@ -381,6 +396,60 @@ describe("Didit identity verification", () => {
       await processDiditWebhookEvent({ webhookEventId: "evt-row-1" });
 
       expect(stepRepo.queryBuilder.execute.called).to.equal(false);
+      expect(eventRepo.queryBuilder.execute.calledOnce).to.equal(true);
+    });
+
+    it("should activate the user after the steps are saved and before the event is marked processed", async () => {
+      findEvent.resolves(webhookEvent(DiditSessionStatus.APPROVED));
+
+      await processDiditWebhookEvent({ webhookEventId: "evt-row-1" });
+
+      expect(changeStatus.firstCall.args).to.deep.equal([
+        { userId: "user-1", newStatus: UserStatus.ACTIVE },
+      ]);
+      expect(kycStatus.calledAfter(stepRepo.queryBuilder.execute)).to.equal(
+        true,
+      );
+      expect(changeStatus.calledBefore(eventRepo.queryBuilder.execute)).to.equal(
+        true,
+      );
+    });
+
+    it("should not activate the user while other KYC steps are missing", async () => {
+      findEvent.resolves(webhookEvent(DiditSessionStatus.APPROVED));
+      kycStatus.resolves({ steps: [], isComplete: false });
+
+      await processDiditWebhookEvent({ webhookEventId: "evt-row-1" });
+
+      expect(changeStatus.called).to.equal(false);
+      expect(eventRepo.queryBuilder.execute.calledOnce).to.equal(true);
+    });
+
+    it("should not activate the user when the session is not approved", async () => {
+      findEvent.resolves(webhookEvent(DiditSessionStatus.DECLINED));
+
+      await processDiditWebhookEvent({ webhookEventId: "evt-row-1" });
+
+      expect(changeStatus.called).to.equal(false);
+    });
+
+    it("should still mark the event processed when activation fails", async () => {
+      findEvent.resolves(webhookEvent(DiditSessionStatus.APPROVED));
+      changeStatus.rejects(new Error("db down"));
+
+      await processDiditWebhookEvent({ webhookEventId: "evt-row-1" });
+
+      expect(changeStatus.calledOnce).to.equal(true);
+      expect(eventRepo.queryBuilder.execute.calledOnce).to.equal(true);
+    });
+
+    it("should still mark the event processed when the KYC status cannot be read", async () => {
+      findEvent.resolves(webhookEvent(DiditSessionStatus.APPROVED));
+      kycStatus.rejects(new Error("db down"));
+
+      await processDiditWebhookEvent({ webhookEventId: "evt-row-1" });
+
+      expect(changeStatus.called).to.equal(false);
       expect(eventRepo.queryBuilder.execute.calledOnce).to.equal(true);
     });
 

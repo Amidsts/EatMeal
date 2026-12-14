@@ -13,7 +13,7 @@ import { UserEntity } from "models/users/users.entity";
 import { RefreshTokenEntity } from "models/refreshToken/refresh_token.entity";
 import { SessionEntity } from "models/session/session.entity";
 import { SessionRevokeReason } from "models/session/session.types";
-import { selectRole, signIn, signUp, verifyAuthOtp } from "./index";
+import { resendOtp, selectRole, signIn, signUp, verifyAuthOtp } from "./index";
 import { refreshToken } from "./refreshToken";
 import { makeRefreshToken, makeSession, makeUser } from "test/helpers/fixtures";
 import { stubConfigDefaults } from "test/helpers/stubs";
@@ -28,6 +28,12 @@ const TOKENS = {
   platform: ClientPlatform.ANDROID,
 };
 
+const OTP_DETAILS = {
+  codeLength: 6,
+  codeType: otp.OtpCodeType.NUMERIC,
+  expiresInSeconds: 60,
+};
+
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("Auth controller for passwordless sign-up, sign-in and token refresh", () => {
@@ -36,7 +42,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
   beforeEach(() => {
     stubConfigDefaults();
-    issue = sinon.stub(otp, "sendOtp").resolves();
+    issue = sinon.stub(otp, "sendOtp").resolves(OTP_DETAILS);
     consume = sinon.stub(otp, "verifyOtp").resolves();
   });
 
@@ -52,8 +58,9 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       sinon.stub(UserEntity, "findOneBy").resolves(null);
       const create = sinon.stub(UserEntity, "createUser").resolves(makeUser());
 
-      await signUp(input);
+      const result = await signUp(input);
 
+      expect(result).to.deep.equal(OTP_DETAILS);
       expect(create.firstCall.args[0]).to.deep.equal(input);
       expect(issue.firstCall.args[0]).to.deep.equal({
         purpose: OtpPurpose.AUTH,
@@ -191,6 +198,13 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       expect(issue.firstCall.args[0].purpose).to.equal(OtpPurpose.AUTH);
     });
 
+    for (const [name, request] of Object.entries({ signIn, resendOtp })) {
+      it(`should return the OTP details from ${name}()`, async () => {
+        sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
+        expect(await request(EMAIL)).to.deep.equal(OTP_DETAILS);
+      });
+    }
+
     it("should send an AUTH code to an unverified account so it can finish sign-up", async () => {
       sinon
         .stub(UserEntity, "findOneBy")
@@ -200,11 +214,11 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       expect(issue.firstCall.args[0].purpose).to.equal(OtpPurpose.AUTH);
     });
 
-    it("should swallow a send error instead of surfacing it", async () => {
+    it("should surface an error when the code cannot be issued", async () => {
       sinon.stub(UserEntity, "findOneBy").resolves(makeUser());
-      issue.rejects(new RouteError({ message: "send failed" }, 503));
-      await signIn(EMAIL);
-      await flush();
+      issue.rejects(new Error("redis down"));
+      const err = await signIn(EMAIL).catch((e) => e);
+      expect(err.message).to.equal("redis down");
     });
   });
 
@@ -264,7 +278,17 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       ]);
     });
 
-    it("should throw SESSION_EXPIRED for an unknown or revoked session", async () => {
+    it("should throw SESSION_EXPIRED without revoking anything for an unknown token", async () => {
+      sinon.stub(RefreshTokenEntity, "findOne").resolves(null);
+
+      const err = await refreshToken("raw").catch((e) => e);
+
+      expect(err.statusCode).to.equal(401);
+      expect(err.code).to.equal("4008");
+      expect(revoke.called).to.equal(false);
+    });
+
+    it("should throw SESSION_EXPIRED for a revoked session", async () => {
       sinon.stub(RefreshTokenEntity, "findOne").resolves(
         makeRefreshToken({
           session: makeSession({ revokedAt: new Date() }),

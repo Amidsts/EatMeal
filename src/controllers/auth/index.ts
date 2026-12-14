@@ -1,7 +1,7 @@
 import { RouteError } from "configs/errors";
 import createLogger, { ModuleType } from "utils/logger";
 import { UserEntity } from "models/users/users.entity";
-import { verifyOtp, sendOtp, OtpPurpose } from "controllers/otp";
+import { verifyOtp, sendOtp, OtpDetails, OtpPurpose } from "controllers/otp";
 import {
   SessionDevice,
   SessionRevokeReason,
@@ -31,7 +31,7 @@ export async function signUp({
   lastName: string;
   email: string;
   phoneNumber: string;
-}) {
+}): Promise<OtpDetails> {
   logger.info("signup request", { email, firstName, lastName });
 
   email = ToLowwercase(email);
@@ -52,15 +52,10 @@ export async function signUp({
     throw error;
   }
 
-  sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email }).catch((error) =>
-    logger.info("otp not sent for signup", {
-      email,
-      error: error?.message,
-    }),
-  );
+  return sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email });
 }
 
-export async function signIn(email: string): Promise<void> {
+export async function signIn(email: string): Promise<OtpDetails> {
   logger.info("signin request", { email });
   email = ToLowwercase(email);
   const user = await UserEntity.findOneBy({ email });
@@ -71,12 +66,7 @@ export async function signIn(email: string): Promise<void> {
     throw new RouteError(errors.AUTH_ACCOUNT_DEACTIVATED, 403);
   }
 
-  sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email }).catch((error) =>
-    logger.info("otp not sent for signin", {
-      email,
-      error: error?.message,
-    }),
-  );
+  return sendOtp({ purpose: OtpPurpose.AUTH, sendTo: email });
 }
 
 export async function verifyAuthOtp({
@@ -115,7 +105,7 @@ export async function verifyAuthOtp({
   return { user, ...tokens };
 }
 
-export async function resendOtp(email: string): Promise<void> {
+export async function resendOtp(email: string): Promise<OtpDetails> {
   logger.info("otp resend request", { email });
   return signIn(email);
 }

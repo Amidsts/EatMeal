@@ -1,6 +1,9 @@
 import crypto from "crypto";
 import appConfig from "configs";
 import { IntegrationError, RouteError } from "configs/errors";
+import { getKycStatus } from "controllers/kyc";
+import { changeUserStatus } from "controllers/users/changeUserStatus";
+import { UserStatus } from "controllers/users/types_users";
 import { AppDataSource } from "models/datasource";
 import { IdDocumentEntity } from "models/idDocument/id_document.entity";
 import { KycSteps, KycStepStatus } from "models/kyc/kyc.types";
@@ -144,8 +147,8 @@ export async function processDiditWebhookEvent({
   for (const { step, status, reason } of steps) {
     const recordId = recordIds[step];
     if (!recordId) continue;
-    await AppDataSource.getRepository(KycStepEntity)
-      .createQueryBuilder()
+
+    await KycStepEntity.createQueryBuilder()
       .update()
       .set({
         status,
@@ -157,8 +160,24 @@ export async function processDiditWebhookEvent({
       .execute();
   }
 
-  await AppDataSource.getRepository(WebhookEventEntity)
-    .createQueryBuilder()
+  const userId = payload?.vendor_data as string;
+  if (payload.status === DiditSessionStatus.APPROVED && userId) {
+    try {
+      const { isComplete } = await getKycStatus(userId);
+      if (isComplete) {
+        await changeUserStatus({ userId, newStatus: UserStatus.ACTIVE });
+      }
+    } catch (error: any) {
+      logger.error("user not activated after identity approval", {
+        userId,
+        webhookEventId,
+        sessionId,
+        error: error?.message,
+      });
+    }
+  }
+
+  await WebhookEventEntity.createQueryBuilder()
     .update()
     .set({ processedAt: () => "now()" })
     .where("id = :id", { id: webhookEventId })

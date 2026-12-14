@@ -5,7 +5,6 @@ import {
   getIdentityProviderHandler,
   IdentitySessionMetadata,
 } from "controllers/identityProviders";
-import { AppDataSource } from "models/datasource";
 import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
 import {
   IdDocumentType,
@@ -14,7 +13,7 @@ import {
   ROLE_KYC_STEPS,
 } from "models/kyc/kyc.types";
 import { KycStepEntity } from "models/kyc/kyc_step.entity";
-import { In, Not } from "typeorm";
+import { In } from "typeorm";
 import { errors } from "utils/errors";
 import createLogger, { ModuleType } from "utils/logger";
 import { IdentitySession } from "./types_kyc";
@@ -59,9 +58,7 @@ export async function startIdentityVerification(
     const idDocument = await IdDocumentEntity.findOne({
       where: {
         userId,
-        providerStatus: Not(
-          In([KycStepStatus.REJECTED, KycStepStatus.ACTION_REQUIRED]),
-        ),
+        providerStatus: In([KycStepStatus.VERIFIED, KycStepStatus.SUBMITTED]),
       },
     });
     if (idDocument) {
@@ -82,55 +79,54 @@ export async function startIdentityVerification(
       status: session.status,
     };
 
-    const livenessCheck = await LivenessCheckEntity.findOne({
-      where: { userId },
-      select: { id: true },
-    });
-    const livenessCheckId = livenessCheck?.id;
-    await AppDataSource.transaction(async (manager) => {
-      const idDocument = await manager.insert(IdDocumentEntity, {
+    const savedIdDocument = await IdDocumentEntity.upsert(
+      {
         userId,
         providerSessionId: session.sessionId,
         docType,
         provider,
         providerStatus: session.status,
         metadata,
-      });
+      },
+      ["providerSessionId"],
+    );
 
-      const liveness = await manager.save(LivenessCheckEntity, {
-        id: livenessCheckId,
-        userId,
-        providerSessionId: session.sessionId,
-        provider,
-        providerStatus: session.status,
-        metadata,
-      });
-
-      const stepIds: [KycSteps, string][] = [
-        [KycSteps.ID_DOCUMENT, idDocument.identifiers[0].id],
-        [KycSteps.LIVENESS, liveness.id],
-      ];
-      for (const [step, stepId] of stepIds) {
-        const updated = await manager
-          .createQueryBuilder()
-          .update(KycStepEntity)
-          .set({
-            stepId,
-            status: KycStepStatus.IN_PROGRESS,
-          })
-          .where("owner_id = :userId", { userId })
-          .andWhere("step = :step", { step })
-          .execute();
-        if (!updated.affected) {
-          await manager.insert(KycStepEntity, {
-            ownerId: userId,
-            step,
-            stepId,
-            status: KycStepStatus.IN_PROGRESS,
-          });
-        }
-      }
+    const livenessCheck = await LivenessCheckEntity.findOne({
+      where: { userId },
+      select: { id: true },
     });
+    const liveness = await LivenessCheckEntity.save({
+      id: livenessCheck?.id,
+      userId,
+      providerSessionId: session.sessionId,
+      provider,
+      providerStatus: session.status,
+      metadata,
+    });
+
+    const stepIds: [KycSteps, string][] = [
+      [KycSteps.ID_DOCUMENT, savedIdDocument.identifiers[0].id],
+      [KycSteps.LIVENESS, liveness.id],
+    ];
+    for (const [step, stepId] of stepIds) {
+      const updated = await KycStepEntity.createQueryBuilder()
+        .update()
+        .set({
+          stepId,
+          status: session.status,
+        })
+        .where("owner_id = :userId", { userId })
+        .andWhere("step = :step", { step })
+        .execute();
+      if (!updated.affected) {
+        await KycStepEntity.insert({
+          ownerId: userId,
+          step,
+          stepId,
+          status: session.status,
+        });
+      }
+    }
 
     return {
       url: session.url,

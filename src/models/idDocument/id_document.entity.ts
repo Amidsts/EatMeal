@@ -11,7 +11,7 @@ import {
 } from "typeorm";
 import { IdDocumentType, KycProvider, KycStepStatus } from "models/kyc/kyc.types";
 import { UserEntity } from "models/users/users.entity";
-import { IdentitySessionMetadata } from "controllers/identityProviders/types_identityProviders";
+import { IdentitySessionMetadata } from "controllers/kyc/types_kyc";
 import { Country } from "utils/types";
 
 @Entity({ name: "id_documents" })

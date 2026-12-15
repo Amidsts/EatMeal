@@ -3,14 +3,7 @@ import { getStringConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
 import { handleDidit } from "controllers/didit/handleDidit";
 import { KycProvider } from "models/kyc/kyc.types";
-import { IdentityProviderHandler } from "./types_identityProviders";
-
-export {
-  IdentityProviderHandler,
-  IdentityProviderSession,
-  IdentitySessionMetadata,
-  StartIdentitySessionParams,
-} from "./types_identityProviders";
+import { IdentityProviderHandler } from "./types_kyc";
 
 export const identityProviderHandlers: Partial<
   Record<KycProvider, IdentityProviderHandler>

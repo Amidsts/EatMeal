@@ -3,12 +3,12 @@ import { redisClient } from "configs/redis";
 import { redisKeys } from "configs/redis/keys";
 import { getArrayConfig, getNumberConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
-import {
-  getGeocodingProviderHandler,
-  ReverseGeocodeResult,
-} from "controllers/geocodingProviders";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
+import { ReverseGeocodeResult } from "./types_location";
+import { getGeocodingProviderHandler } from "./geoCodingProviders";
+
+export * from "./geoCodingProviders";
 
 const logger = createLogger(ModuleType.Controller, "LOCATION");
 

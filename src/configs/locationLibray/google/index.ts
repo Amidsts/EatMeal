@@ -3,7 +3,7 @@ import { IntegrationError } from "configs/errors";
 import {
   GeocodingProviderHandler,
   ReverseGeocodeResult,
-} from "controllers/geocodingProviders/types_geocodingProviders";
+} from "controllers/location/types_location";
 import { axiosApi } from "utils/helpers";
 
 type GoogleAddressComponent = { long_name: string; types: string[] };

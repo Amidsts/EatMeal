@@ -2,12 +2,7 @@ import { InternalError } from "configs/errors";
 import { googleGeocoding } from "configs/locationLibray/google";
 import { getStringConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
-import {
-  GeocodingProvider,
-  GeocodingProviderHandler,
-} from "./types_geocodingProviders";
-
-export * from "./types_geocodingProviders";
+import { GeocodingProvider, GeocodingProviderHandler } from "./types_location";
 
 export const geocodingProviderHandlers: Partial<
   Record<GeocodingProvider, GeocodingProviderHandler>

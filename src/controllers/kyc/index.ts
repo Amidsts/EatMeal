@@ -1,10 +1,6 @@
 import { RouteError } from "configs/errors";
 import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { getUser } from "controllers/auth/util_auth";
-import {
-  getIdentityProviderHandler,
-  IdentitySessionMetadata,
-} from "controllers/identityProviders";
 import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
 import {
   IdDocumentType,
@@ -16,9 +12,12 @@ import { KycStepEntity } from "models/kyc/kyc_step.entity";
 import { In } from "typeorm";
 import { errors } from "utils/errors";
 import createLogger, { ModuleType } from "utils/logger";
-import { IdentitySession } from "./types_kyc";
+import { IdentitySession, IdentitySessionMetadata } from "./types_kyc";
+import { getIdentityProviderHandler } from "./identityProvider";
 import { IdDocumentEntity } from "models/idDocument/id_document.entity";
 import { LivenessCheckEntity } from "models/livenessCheck/liveness_check.entity";
+
+export * from "./identityProvider";
 
 const logger = createLogger(ModuleType.Controller, "KYC");
 

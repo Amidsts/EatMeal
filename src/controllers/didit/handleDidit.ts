@@ -1,4 +1,4 @@
-import { IdentityProviderHandler } from "controllers/identityProviders/types_identityProviders";
+import { IdentityProviderHandler } from "controllers/kyc/types_kyc";
 import { startDiditSession } from "./client";
 import { DIDIT_SESSION_STATUS } from "./types_didit";
 

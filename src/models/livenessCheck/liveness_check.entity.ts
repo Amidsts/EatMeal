@@ -8,7 +8,7 @@ import {
   UpdateDateColumn,
 } from "typeorm";
 import { KycProvider } from "models/kyc/kyc.types";
-import { IdentitySessionMetadata } from "controllers/identityProviders/types_identityProviders";
+import { IdentitySessionMetadata } from "controllers/kyc/types_kyc";
 
 @Entity({ name: "liveness_checks" })
 export class LivenessCheckEntity extends BaseEntity {

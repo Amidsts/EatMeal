@@ -1,41 +1,31 @@
-// import {
-//   getCooks,
-//   getLocation,
-// } from "controllers/locations";
-// import { NextFunction, Router, Request, Response } from "express";
-// import { validateInput } from "routes/middlewares/validateInput";
-// import { asyncWrapper } from "utils/helpers";
-// import {
-//   getCooksByLocationSchema,
-//   getLocationSchema,
-// } from "./validation.location";
-// import { IRequest } from "utils/types";
-// import { validateJwtToken } from "routes/middlewares";
+import { Router, Request, Response } from "express";
+import { getServiceAreaCities, reverseGeocode } from "controllers";
+import { validateJwtToken } from "routes/middlewares";
+import { rateLimitByUser } from "routes/middlewares/rateLimitByUser";
+import { validateInput } from "routes/middlewares/validateInput";
+import { asyncWrapper } from "utils/helpers";
+import { reverseGeocodeSchema } from "./validation.location";
 
-// const router = Router();
+// Mounted at the v1 root so the URLs stay /geo/reverse and /service-areas. Auth is per
+// route: router-level middleware here would run for every v1 request.
+const router = Router();
 
-// router.get(
-//   "/",
-//   validateInput(getLocationSchema, "query"),
-//   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-//     const { lat, lng } = req.query;
-//     const result = await getLocation(Number(lat), Number(lng));
-//     res.json(result);
-//   }),
-// );
+router.get(
+  "/geo/reverse",
+  validateJwtToken,
+  rateLimitByUser("geo:reverse", 30, 60),
+  validateInput(reverseGeocodeSchema, "query"),
+  asyncWrapper(async (req: Request, res: Response) => {
+    const { lat, lng } = req.query as unknown as { lat: number; lng: number };
+    res.json(await reverseGeocode({ latitude: lat, longitude: lng }));
+  }),
+);
 
-// router.use(validateJwtToken);
+router.get(
+  "/service-areas",
+  asyncWrapper(async (_req: Request, res: Response) => {
+    res.json(await getServiceAreaCities());
+  }),
+);
 
-// router.post(
-//   "/cooks",
-//   validateInput(getCooksByLocationSchema, "body"),
-//   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-//     const userId = req.userId;
-//     const { lat, lng, count } = req.body;
-
-//     const result = await getCooks({ userId, lat, lng, count });
-//     res.json(result);
-//   }),
-// );
-
-// export default router;
+export default router;

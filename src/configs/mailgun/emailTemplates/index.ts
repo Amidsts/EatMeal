@@ -23,28 +23,6 @@ export async function sendOtpEmail(
   await sendMail({ to: email, subject, html });
 }
 
-export async function sendEmailChangedNotice(
-  oldEmail: string,
-  newEmail: string,
-) {
-  const html = `
-    <p>Hi there,</p>
-    <p>The email on your eatMeal account was changed to ${newEmail}.</p>
-    <p>If you did not make this change, please contact support immediately.</p>
-    <p>Best regards,<br/>The eatMeal Team</p>
-  `;
-
-  if (appConfig.isDev) {
-    console.log({ html });
-    return;
-  }
-  await sendMail({
-    to: oldEmail,
-    subject: "Your eatMeal email was changed",
-    html,
-  });
-}
-
 export async function sendInvitationEmail(
   email: string,
   token: string,

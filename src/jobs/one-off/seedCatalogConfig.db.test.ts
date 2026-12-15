@@ -8,18 +8,27 @@ describe("seedCatalogConfig()", () => {
     await seedCatalogConfig();
 
     const rows = await ConfigEntryEntity.find();
-    expect(rows.map((row) => row.key)).to.have.members(Object.keys(catalogConfig));
-    const cities = rows.find((row) => row.key === ConfigKeys.PRICING_SERVICE_AREA_CITIES);
+    expect(rows.map((row) => row.key)).to.have.members(
+      Object.keys(catalogConfig),
+    );
+    const cities = rows.find(
+      (row) => row.key === ConfigKeys.SERVICE_AREA_CITIES,
+    );
     expect(cities?.value).to.deep.equal(["Lagos"]);
   });
 
   it("should not overwrite a value an admin changed when re-run", async () => {
     await seedCatalogConfig();
-    await ConfigEntryEntity.update({ key: ConfigKeys.PRICING_MEAL_COMMISSION_BPS }, { value: 1500 });
+    await ConfigEntryEntity.update(
+      { key: ConfigKeys.PRICING_MEAL_COMMISSION_BPS },
+      { value: 1500 },
+    );
 
     await seedCatalogConfig();
 
-    const row = await ConfigEntryEntity.findOneByOrFail({ key: ConfigKeys.PRICING_MEAL_COMMISSION_BPS });
+    const row = await ConfigEntryEntity.findOneByOrFail({
+      key: ConfigKeys.PRICING_MEAL_COMMISSION_BPS,
+    });
     expect(row.value).to.equal(1500);
   });
 
@@ -29,12 +38,16 @@ describe("seedCatalogConfig()", () => {
 
     await seedCatalogConfig();
 
-    expect(await ConfigEntryEntity.count()).to.equal(Object.keys(catalogConfig).length);
+    expect(await ConfigEntryEntity.count()).to.equal(
+      Object.keys(catalogConfig).length,
+    );
   });
 
   it("should leave one row per key when two seeds run at once", async () => {
     await Promise.all([seedCatalogConfig(), seedCatalogConfig()]);
 
-    expect(await ConfigEntryEntity.count()).to.equal(Object.keys(catalogConfig).length);
+    expect(await ConfigEntryEntity.count()).to.equal(
+      Object.keys(catalogConfig).length,
+    );
   });
 });

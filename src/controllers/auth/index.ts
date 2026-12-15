@@ -19,6 +19,8 @@ import {
 import { errors } from "utils/errors";
 import { ToLowwercase } from "utils/helpers";
 
+export * from "./refreshToken";
+
 const logger = createLogger(ModuleType.Controller, "AUTH");
 
 export async function signUp({

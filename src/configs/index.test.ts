@@ -40,6 +40,7 @@ describe("validateEnv() validates process.env at boot", () => {
     DIDIT_WORKFLOW_ID: "11111111-1111-1111-1111-111111111111",
     DIDIT_WEBHOOK_SECRET: "didit_whsec",
     DIDIT_CALLBACK_URL: "https://app.example.com/kyc/done",
+    GOOGLE_MAPS_API_KEY: "maps_key",
   };
 
   it("should accept a complete production environment and apply defaults", () => {

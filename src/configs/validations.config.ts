@@ -46,7 +46,10 @@ const envSchema = Joi.object({
   GCS_PROJECT_ID: requiredOutsideLocal(Joi.string()),
   GCS_CREDENTIALS_JSON: requiredOutsideLocal(Joi.string()),
 
-  KYC_MAX_UPLOAD_BYTES: Joi.number().integer().min(1).default(10 * 1024 * 1024),
+  KYC_MAX_UPLOAD_BYTES: Joi.number()
+    .integer()
+    .min(1)
+    .default(10 * 1024 * 1024),
   KYC_ENCRYPTION_KEY: Joi.string().when("NODE_ENV", {
     is: Joi.valid(DEVELOPMENT, TEST),
     then: Joi.optional().allow(""),
@@ -63,6 +66,8 @@ const envSchema = Joi.object({
   OTEL_ENABLED: Joi.boolean().default(false),
   OTEL_EXPORTER_OTLP_ENDPOINT: Joi.string().allow("").optional(),
   OTEL_SERVICE_NAME: Joi.string().default("eatmeal-api"),
+
+  GOOGLE_MAPS_API_KEY: requiredOutsideLocal(Joi.string()),
 }).unknown(true);
 
 export function validateEnv(source: NodeJS.ProcessEnv): Record<string, any> {

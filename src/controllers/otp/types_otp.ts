@@ -13,7 +13,6 @@ export type OtpDetails = {
 
 export enum OtpPurpose {
   AUTH = "AUTH",
-  EMAIL_CHANGE = "EMAIL_CHANGE",
   PAYOUT = "PAYOUT",
   BANK_CHANGE = "BANK_CHANGE",
   ACCOUNT_DELETION = "ACCOUNT_DELETION",

@@ -94,21 +94,6 @@ export class MealEntity extends BaseEntity {
     return this.getMeal(criteria);
   }
 
-  // static async getMealByIdWithDetails(
-  //   mealId: string,
-  // ): Promise<MealEntity | null> {
-  //   const meal = await this.getRepository()
-  //     .createQueryBuilder("meal")
-  //     .innerJoinAndSelect("meal.cook", "cook", "cook.id = meal.cookId")
-  //     .innerJoinAndSelect(UserLocationEntity, "ul", "ul.userId = cook.id")
-  //     .innerJoinAndSelect("ul.location", "location", "location.id = ul.locationId")
-  //     .leftJoinAndSelect(ReviewEntity, "reviews", "reviews.cookId = cook.id")
-  //     .where("meal.id = :mealId", { mealId })
-  //     .getRawOne();
-
-  //   return meal;
-  // }
-
   static async getMealById(mealId: string): Promise<MealEntity | null> {
     return this.getRepository().findOneBy({ id: mealId });
   }

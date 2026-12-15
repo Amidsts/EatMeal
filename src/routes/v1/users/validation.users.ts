@@ -26,12 +26,3 @@ export const cookProfileSchema = Joi.object({
 export const riderProfileSchema = Joi.object({
   serviceCity: Joi.string().trim().max(80).allow(null),
 }).min(1);
-
-export const requestEmailChangeSchema = Joi.object({
-  newEmail: Joi.string().email().lowercase().trim().max(254).required(),
-});
-
-export const verifyEmailChangeSchema = Joi.object({
-  newEmail: Joi.string().email().lowercase().trim().max(254).required(),
-  code: Joi.string().length(6).pattern(/^[0-9]+$/).required(),
-});

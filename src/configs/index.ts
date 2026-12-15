@@ -54,6 +54,8 @@ const appConfig = {
       .filter(Boolean),
   },
 
+  googleMapsApiKey: (env.GOOGLE_MAPS_API_KEY as string) || "",
+
   otel: {
     enabled: env.OTEL_ENABLED as boolean,
     endpoint: (env.OTEL_EXPORTER_OTLP_ENDPOINT as string) || undefined,

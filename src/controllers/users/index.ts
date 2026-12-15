@@ -9,6 +9,8 @@ import { getUser } from "controllers/auth/util_auth";
 // import { getOnboardingStepsFor } from "controllers/onboarding";
 import { errors } from "utils/errors";
 
+export * from "./changeUserStatus";
+
 const logger = createLogger(ModuleType.Controller, "USERS");
 
 // export async function getUserProfile(userId: string) {

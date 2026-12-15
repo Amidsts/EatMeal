@@ -182,7 +182,6 @@ export const errors = {
   INVITATION_NOT_ALLOWED: "admin not allowed to manage invitations",
   INVITATION_ALREADY_PENDING:
     "A pending invitation already exists for this email",
-  EMAIL_CHANGE_SAME_EMAIL: "This is already your email",
 
   COMMON_CONFLICT: {
     message: "This item was changed by someone else, please reload and try again",

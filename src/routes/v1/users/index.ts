@@ -7,21 +7,17 @@ import { IRequest } from "utils/types";
 // import {
 //   getCookProfile,
 //   getRiderProfile,
-//   requestEmailChange,
 //   updateCookProfile,
 //   updateRiderProfile,
 //   updateUserProfile,
-//   verifyEmailChange,
 // } from "controllers";
 // import { UserRole } from "controllers/users/types_users";
 // import { ensureUserIsOnboarding } from "routes/middlewares";
 // import { validateInput } from "routes/middlewares/validateInput";
 // import {
 //   cookProfileSchema,
-//   requestEmailChangeSchema,
 //   riderProfileSchema,
 //   updateUserProfileSchema,
-//   verifyEmailChangeSchema,
 // } from "./validation.users";
 
 const router = Router();
@@ -53,24 +49,6 @@ router.get(
 //       phoneNumber,
 //     });
 //     res.json(user);
-//   }),
-// );
-
-// router.post(
-//   "/email/change",
-//   validateInput(requestEmailChangeSchema),
-//   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-//     await requestEmailChange(req.userId, req.body.newEmail);
-//     res.status(202).json({ message: "A code has been sent to the new email" });
-//   }),
-// );
-
-// router.post(
-//   "/email/change/verify",
-//   validateInput(verifyEmailChangeSchema),
-//   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-//     const { newEmail, code } = req.body;
-//     res.json(await verifyEmailChange(req.userId, newEmail, code));
 //   }),
 // );
 

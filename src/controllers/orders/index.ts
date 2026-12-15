@@ -1,4 +1,4 @@
-import moment from "moment";
+// import moment from "moment";
 import { In } from "typeorm";
 import { InternalError, RouteError } from "configs/errors";
 import { AppDataSource } from "models/datasource";
@@ -8,22 +8,22 @@ import {
   CANCELLABLE_ORDER_STATUSES,
   OrderStatus,
 } from "models/orders/order.types";
-import { DeliveryOption } from "models/meal/types_meal_entity";
+import { DeliveryOption } from "models/orders/order.types";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
-import { CartItemEntity } from "models/cartItem/cart_item.entity";
+// import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { LatLng } from "controllers/addresses/types_addresses";
 import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryStatus } from "models/delivery/delivery.types";
 import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
-import { multiplyMoney } from "utils/money";
+// import { multiplyMoney } from "utils/money";
 import { errors } from "utils/errors";
 import {
-  getCheckoutItems,
-  reserveInventory,
-  releaseInventory,
-  prepareOrderDetails,
-  checkStockAvailability,
+//   getCheckoutItems,
+//   reserveInventory,
+//   releaseInventory,
+//   prepareOrderDetails,
+//   checkStockAvailability,
   validateOrderPayment,
   canCancelOrder,
   verifyOrderIsPreparable,
@@ -44,102 +44,102 @@ import {
 
 const logger = createLogger(ModuleType.Controller, "ORDERS");
 
-export async function createOrder({
-  customerId,
-  cartId,
-  cookId,
-  deliveryOption,
-  deliveryAddress,
-}: {
-  customerId: string;
-  cartId: string;
-  cookId: string;
-  deliveryOption?: DeliveryOption;
-  deliveryAddress?: string;
-}): Promise<OrderEntity> {
-  logger.info("creating order", { customerId, cartId, cookId, deliveryOption });
-  const [user, cook] = await Promise.all([
-    getUser(customerId),
-    getUser(cookId),
-  ]);
-
-  if (cook.role !== UserRole.COOK || cook.status !== UserStatus.ACTIVE) {
-    logger.info(errors.NOT_A_COOK(cook.firstName), { cookId, status: cook.status });
-    throw new RouteError({ message: errors.NOT_A_COOK(cook.firstName) }, 400);
-  }
-
-  if (user.role !== UserRole.CUSTOMER) {
-    logger.info(errors.NOT_A_CUSTOMER(user.firstName), { customerId });
-    throw new RouteError({ message: errors.NOT_A_CUSTOMER(user.firstName) }, 400);
-  }
-
-  const { acquiredRedlock, lockExists } = await acquireRedlock(
-    `cart:update:${customerId}`,
-  );
-  if (lockExists) {
-    throw new RouteError({ message: errors.ORDER_CREATE_IN_PROGRESS }, 409);
-  }
-
-  try {
-    const items = await getCheckoutItems(customerId, cartId, cookId);
-    await checkStockAvailability(items);
-
-    const {
-      deliveryOption: delivery_option,
-      deliveryAddress: delivery_address,
-      deliveryFee,
-      subTotal,
-      serviceFee,
-      total,
-    } = await prepareOrderDetails({
-      customerId,
-      cartItems: items,
-      deliveryOption,
-      deliveryAddress,
-    });
-
-    return AppDataSource.transaction(async (manager) => {
-      await reserveInventory(manager, items);
-
-      let order: OrderEntity = await manager.getRepository(OrderEntity).save({
-        customerId,
-        cookId,
-        deliveryOption: delivery_option,
-        deliveryFee,
-        serviceFee,
-        deliveryAddress: delivery_address,
-        subTotal,
-        total,
-        deadline: moment().add(15, "minutes").toDate(),
-      });
-
-      await manager.getRepository(OrderItemEntity).save(
-        items.map((item) => ({
-          orderId: order.id,
-          mealId: item.mealId,
-          productName: item.meal.mealName,
-          unitPrice: item.meal.price,
-          quantity: item.quantity,
-          subTotal: multiplyMoney(item.meal.price, item.quantity),
-        })),
-      );
-
-      await manager
-        .getRepository(CartItemEntity)
-        .delete(items.map((item) => item.id));
-
-      logger.info("order created", { customerId, orderId: order.id });
-      order = (await manager.getRepository(OrderEntity).findOne({
-        where: { id: order.id },
-        relations: { items: true },
-      }))!;
-
-      return order;
-    });
-  } finally {
-    await releaseRedlock(acquiredRedlock);
-  }
-}
+// export async function createOrder({
+//   customerId,
+//   cartId,
+//   cookId,
+//   deliveryOption,
+//   deliveryAddress,
+// }: {
+//   customerId: string;
+//   cartId: string;
+//   cookId: string;
+//   deliveryOption?: DeliveryOption;
+//   deliveryAddress?: string;
+// }): Promise<OrderEntity> {
+//   logger.info("creating order", { customerId, cartId, cookId, deliveryOption });
+//   const [user, cook] = await Promise.all([
+//     getUser(customerId),
+//     getUser(cookId),
+//   ]);
+//
+//   if (cook.role !== UserRole.COOK || cook.status !== UserStatus.ACTIVE) {
+//     logger.info(errors.NOT_A_COOK(cook.firstName), { cookId, status: cook.status });
+//     throw new RouteError({ message: errors.NOT_A_COOK(cook.firstName) }, 400);
+//   }
+//
+//   if (user.role !== UserRole.CUSTOMER) {
+//     logger.info(errors.NOT_A_CUSTOMER(user.firstName), { customerId });
+//     throw new RouteError({ message: errors.NOT_A_CUSTOMER(user.firstName) }, 400);
+//   }
+//
+//   const { acquiredRedlock, lockExists } = await acquireRedlock(
+//     `cart:update:${customerId}`,
+//   );
+//   if (lockExists) {
+//     throw new RouteError({ message: errors.ORDER_CREATE_IN_PROGRESS }, 409);
+//   }
+//
+//   try {
+//     const items = await getCheckoutItems(customerId, cartId, cookId);
+//     await checkStockAvailability(items);
+//
+//     const {
+//       deliveryOption: delivery_option,
+//       deliveryAddress: delivery_address,
+//       deliveryFee,
+//       subTotal,
+//       serviceFee,
+//       total,
+//     } = await prepareOrderDetails({
+//       customerId,
+//       cartItems: items,
+//       deliveryOption,
+//       deliveryAddress,
+//     });
+//
+//     return AppDataSource.transaction(async (manager) => {
+//       await reserveInventory(manager, items);
+//
+//       let order: OrderEntity = await manager.getRepository(OrderEntity).save({
+//         customerId,
+//         cookId,
+//         deliveryOption: delivery_option,
+//         deliveryFee,
+//         serviceFee,
+//         deliveryAddress: delivery_address,
+//         subTotal,
+//         total,
+//         deadline: moment().add(15, "minutes").toDate(),
+//       });
+//
+//       await manager.getRepository(OrderItemEntity).save(
+//         items.map((item) => ({
+//           orderId: order.id,
+//           mealId: item.mealId,
+//           productName: item.meal.mealName,
+//           unitPrice: item.meal.price,
+//           quantity: item.quantity,
+//           subTotal: multiplyMoney(item.meal.price, item.quantity),
+//         })),
+//       );
+//
+//       await manager
+//         .getRepository(CartItemEntity)
+//         .delete(items.map((item) => item.id));
+//
+//       logger.info("order created", { customerId, orderId: order.id });
+//       order = (await manager.getRepository(OrderEntity).findOne({
+//         where: { id: order.id },
+//         relations: { items: true },
+//       }))!;
+//
+//       return order;
+//     });
+//   } finally {
+//     await releaseRedlock(acquiredRedlock);
+//   }
+// }
 
 export async function getOrders(
   customerId: string,
@@ -360,13 +360,13 @@ export async function cancelOrder(
         throw new RouteError({ message: errors.ORDER_STATUS_NOT_ALLOWED("cancel") }, 400);
       }
 
-      await releaseInventory(
-        order!.items.map((item) => ({
-          mealId: item.mealId,
-          quantity: item.quantity,
-        })),
-        manager,
-      );
+//       await releaseInventory(
+//         order!.items.map((item) => ({
+//           mealId: item.mealId,
+//           quantity: item.quantity,
+//         })),
+//         manager,
+//       );
       return true;
     });
 
@@ -404,13 +404,13 @@ export async function expirePendingOrder(
       .update({ id: order.id, status: OrderStatus.PENDING }, { status });
     if (result.affected !== 1) return false;
 
-    await releaseInventory(
-      order.items.map((item) => ({
-        mealId: item.mealId,
-        quantity: item.quantity,
-      })),
-      manager,
-    );
+//     await releaseInventory(
+//       order.items.map((item) => ({
+//         mealId: item.mealId,
+//         quantity: item.quantity,
+//       })),
+//       manager,
+//     );
     return true;
   });
 }

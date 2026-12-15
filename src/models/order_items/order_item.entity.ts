@@ -10,7 +10,7 @@ import {
   JoinColumn,
 } from "typeorm";
 import { OrderEntity } from "models/orders/order.entity";
-import { MealEntity } from "models/meal/meal.entity";
+// import { MealEntity } from "models/meal/meal.entity";
 
 @Entity({ name: "order_items" })
 export class OrderItemEntity extends BaseEntity {
@@ -47,9 +47,9 @@ export class OrderItemEntity extends BaseEntity {
   @JoinColumn({ name: "order_id" })
   order: OrderEntity;
 
-  @ManyToOne(() => MealEntity)
-  @JoinColumn({ name: "meal_id" })
-  meal: MealEntity;
+//   @ManyToOne(() => MealEntity)
+//   @JoinColumn({ name: "meal_id" })
+//   meal: MealEntity;
 
   static async createOrderItem(
     data: Partial<OrderItemEntity>,

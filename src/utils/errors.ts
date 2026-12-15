@@ -8,10 +8,10 @@ export const errors = {
   ORDER_NOT_AWAITING_PAYMENT: "Order is not awaiting payment",
   ORDER_PAYMENT_WINDOW_EXPIRED: "Order has expired",
   CART_UPDATE_IN_PROGRESS: "Your cart is being updated, please try again",
-  CANNOT_ORDER_OWN_MEAL: (mealName: string) =>
-    `You cannot add your own meal (${mealName}) to your cart`,
-  CANNOT_ADD_MEAL_TO_CART: (mealId: string) =>
-    `Meal ${mealId} could not be added to your cart: meal not found or invalid quantity`,
+//   CANNOT_ORDER_OWN_MEAL: (mealName: string) =>
+//     `You cannot add your own meal (${mealName}) to your cart`,
+//   CANNOT_ADD_MEAL_TO_CART: (mealId: string) =>
+//     `Meal ${mealId} could not be added to your cart: meal not found or invalid quantity`,
   INSUFFICIENT_WALLET_BALANCE: "Insufficient wallet balance",
   WALLET_PAYMENT_LOCK_HELD: (walletId: string) =>
     `wallet payment lock held for wallet ${walletId}`,

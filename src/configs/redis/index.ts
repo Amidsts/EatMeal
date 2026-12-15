@@ -1,5 +1,5 @@
 import Redis from "ioredis";
-import { RESERVE_STOCK_SCRIPT } from "./luaScript";
+// import { RESERVE_STOCK_SCRIPT } from "./luaScript";
 import appConfig from "configs";
 import createLogger, { ModuleType } from "utils/logger";
 
@@ -19,37 +19,37 @@ redisClient.on("error", (err) => {
   logger.error("Redis error:", { error: err });
 });
 
-export async function reserveStock(
-  mealId: string,
-  maxOrders: number,
-  quantity: number,
-): Promise<boolean> {
-  const key = `meal:${mealId}:reserved`;
-
-  const result = await redisClient.eval(
-    RESERVE_STOCK_SCRIPT,
-    1,
-    key,
-    maxOrders,
-    quantity,
-  );
-
-  return result === 1;
-}
-
-export async function releaseStock(
-  mealId: string,
-  quantity: number,
-): Promise<void> {
-  const key = `meal:${mealId}:reserved`;
-  await redisClient.decrby(key, quantity);
-}
-
-export async function getReservedStock(mealId: string): Promise<number> {
-  const key = `meal:${mealId}:reserved`;
-  const reserved = await redisClient.get(key);
-  return reserved ? parseInt(reserved, 10) : 0;
-}
+// export async function reserveStock(
+//   mealId: string,
+//   maxOrders: number,
+//   quantity: number,
+// ): Promise<boolean> {
+//   const key = `meal:${mealId}:reserved`;
+//
+//   const result = await redisClient.eval(
+//     RESERVE_STOCK_SCRIPT,
+//     1,
+//     key,
+//     maxOrders,
+//     quantity,
+//   );
+//
+//   return result === 1;
+// }
+//
+// export async function releaseStock(
+//   mealId: string,
+//   quantity: number,
+// ): Promise<void> {
+//   const key = `meal:${mealId}:reserved`;
+//   await redisClient.decrby(key, quantity);
+// }
+//
+// export async function getReservedStock(mealId: string): Promise<number> {
+//   const key = `meal:${mealId}:reserved`;
+//   const reserved = await redisClient.get(key);
+//   return reserved ? parseInt(reserved, 10) : 0;
+// }
 
 export async function getItemByKey(key: string): Promise<string | null> {
   return redisClient.get(key);

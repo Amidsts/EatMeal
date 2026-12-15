@@ -1,4 +1,4 @@
-import { MealEntity } from "models/meal/meal.entity";
+// import { MealEntity } from "models/meal/meal.entity";
 
 export interface CartItem {
   mealId: string;
@@ -12,10 +12,10 @@ export enum OrderabilityStatus {
   REJECTED = "REJECTED", // meal has no stock left
 }
 
-export interface VerifyOrderableResponse {
-  meal: MealEntity;
-  status: OrderabilityStatus;
-  reason?: string;
-  requestedQuantity: number;
-  availableQuantity: number;
-}
+// export interface VerifyOrderableResponse {
+//   meal: MealEntity;
+//   status: OrderabilityStatus;
+//   reason?: string;
+//   requestedQuantity: number;
+//   availableQuantity: number;
+// }

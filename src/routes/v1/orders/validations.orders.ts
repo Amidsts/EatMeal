@@ -1,5 +1,5 @@
 import Joi from "joi";
-import { DeliveryOption } from "models/meal/types_meal_entity";
+import { DeliveryOption } from "models/orders/order.types";
 
 const orderId = { orderId: Joi.string().required() };
 

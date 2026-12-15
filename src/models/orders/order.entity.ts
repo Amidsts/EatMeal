@@ -8,7 +8,7 @@ import {
   OneToMany,
   LessThan,
 } from "typeorm";
-import { DeliveryOption } from "models/meal/types_meal_entity";
+import { DeliveryOption } from "models/orders/order.types";
 import { Currency } from "utils/types";
 import { OrderItemEntity } from "models/order_items/order_item.entity";
 import { OrderStatus } from "./order.types";

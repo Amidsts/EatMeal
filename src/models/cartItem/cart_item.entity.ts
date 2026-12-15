@@ -12,7 +12,7 @@ import {
   EntityManager,
 } from "typeorm";
 import { CartEntity } from "models/cart/cart.entity";
-import { MealEntity } from "models/meal/meal.entity";
+// import { MealEntity } from "models/meal/meal.entity";
 
 @Index(["cartId", "mealId"], { unique: true })
 @Index(["mealId"])
@@ -44,9 +44,9 @@ export class CartItemEntity extends BaseEntity {
   @JoinColumn({ name: "cart_id" })
   cart: CartEntity;
 
-  @ManyToOne(() => MealEntity, { onDelete: "CASCADE" })
-  @JoinColumn({ name: "meal_id" })
-  meal: MealEntity;
+//   @ManyToOne(() => MealEntity, { onDelete: "CASCADE" })
+//   @JoinColumn({ name: "meal_id" })
+//   meal: MealEntity;
 
   // static async createCartItem(data: Partial<CartItemEntity>): Promise<CartItemEntity> {
   //   return this.getRepository().save(data);
@@ -135,12 +135,12 @@ export class CartItemEntity extends BaseEntity {
   static async getItemByParams(
     params: FindOptionsWhere<CartItemEntity>,
   ): Promise<CartItemEntity | null> {
-    return this.findOne({ where: params, relations:['meal'] });
+    return this.findOne({ where: params /* , relations: ['meal'] */ });
   }
 
   static async getItemsByParams(
     params: FindOptionsWhere<CartItemEntity>,
   ): Promise<CartItemEntity[]> {
-    return this.find({ where: params, relations:['meal'] });
+    return this.find({ where: params /* , relations: ['meal'] */ });
   }
 }

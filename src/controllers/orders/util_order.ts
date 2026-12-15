@@ -4,8 +4,8 @@ import { AppDataSource } from "models/datasource";
 import { errors } from "utils/errors";
 import { CartEntity } from "models/cart/cart.entity";
 import { CartItemEntity } from "models/cartItem/cart_item.entity";
-import { MealEntity } from "models/meal/meal.entity";
-import { DeliveryOption } from "models/meal/types_meal_entity";
+// import { MealEntity } from "models/meal/meal.entity";
+import { DeliveryOption } from "models/orders/order.types";
 import { OrderEntity } from "models/orders/order.entity";
 import {
   CANCELLABLE_ORDER_STATUSES,
@@ -22,7 +22,7 @@ import {
   percentOfMoney,
   toMoney,
 } from "utils/money";
-import { OrderabilityStatus } from "controllers/carts/carts_types";
+// import { OrderabilityStatus } from "controllers/carts/carts_types";
 
 import { DeliveryEntity } from "models/delivery/delivery.entity";
 import { DeliveryStatus } from "models/delivery/delivery.types";
@@ -56,132 +56,132 @@ export async function getCheckoutItems(
   return items;
 }
 
-export async function reserveInventory(
-  manager: EntityManager,
-  items: CartItemEntity[],
-): Promise<void> {
-  const failures: string[] = [];
-  const ordered = [...items].sort((a, b) => a.mealId.localeCompare(b.mealId));
-  for (const item of ordered) {
-    const meal = item.meal;
-    if (!meal) {
-      failures.push(`Meal no longer exists: ${item.mealId}`);
-      continue;
-    }
-
-    const result = await manager
-      .createQueryBuilder()
-      .update(MealEntity)
-      .set({
-        remainingOrders: () => `remaining_orders - ${item.quantity}`,
-      })
-      .where("id = :id", { id: meal.id })
-      .andWhere("remaining_orders >= :quantity", { quantity: item.quantity })
-      .execute();
-
-    if (result.affected !== 1) {
-      failures.push(
-        `Not enough stock for ${meal.mealName}. Only ${meal.remainingOrders} left.`,
-      );
-    }
-  }
-
-  if (failures.length) {
-    throw new RouteError({ message: failures.join("\n") }, 400);
-  }
-}
-
-export async function releaseInventory(
-  items: { mealId: string; quantity: number }[],
-  manager: EntityManager = AppDataSource.manager,
-): Promise<void> {
-  const ordered = [...items].sort((a, b) => a.mealId.localeCompare(b.mealId));
-  for (const item of ordered) {
-    await manager
-      .createQueryBuilder()
-      .update(MealEntity)
-      .set({
-        remainingOrders: () => "remaining_orders + :quantity",
-      })
-      .where("id = :id", { id: item.mealId })
-      .setParameter("quantity", item.quantity)
-      .execute();
-  }
-}
-
-export function computeOrderTotals(
-  items: CartItemEntity[],
-  deliveryFee: string,
-) {
-  const subTotal = addMoney(
-    "0",
-    ...items.map((item) => multiplyMoney(item.meal.price, item.quantity)),
-  );
-  const serviceFee = percentOfMoney(subTotal, SERVICE_FEE_PERCENT, 2);
-  const total = addMoney(subTotal, serviceFee, deliveryFee);
-  if (compareMoney(subTotal, "0") <= 0) {
-    throw new RouteError({ message: errors.INVALID_ORDER_AMOUNT }, 400);
-  }
-
-  return { subTotal, serviceFee, total };
-}
-
-export async function prepareOrderDetails({
-  customerId,
-  cartItems,
-  deliveryOption,
-  deliveryAddress,
-}: {
-  customerId: string;
-  cartItems: CartItemEntity[];
-  deliveryOption?: DeliveryOption;
-  deliveryAddress?: string;
-}): Promise<{
-  deliveryOption: DeliveryOption;
-  deliveryAddress: string;
-  deliveryFee: string;
-  subTotal: string;
-  serviceFee: string;
-  total: string;
-}> {
-  const resolvedDeliveryOption = deliveryOption ?? DeliveryOption.DELIVERY;
-  // TODO: default address was removed; decide how an order picks its delivery
-  // address (e.g. addressId on the order). Client-supplied text only for now.
-  const resolvedAddress = deliveryAddress;
-  if (!resolvedAddress) {
-    throw new RouteError({ message: "Please provide a delivery address." }, 400);
-  }
-
-  const deliveryFee = resolveDeliveryFee(resolvedDeliveryOption);
-  const { subTotal, serviceFee, total } = computeOrderTotals(
-    cartItems,
-    deliveryFee,
-  );
-
-  return {
-    deliveryOption: resolvedDeliveryOption,
-    deliveryAddress: resolvedAddress,
-    deliveryFee,
-    subTotal,
-    serviceFee,
-    total,
-  };
-}
-
-export async function checkStockAvailability(items: CartItemEntity[]) {
-  // const results = await verifyMealIsOrderable(items);
-
-  const reasons: string[] = [];
-  for (const result of results) {
-    if (result.status !== OrderabilityStatus.ACCEPTED) {
-      reasons.push(result?.reason as string);
-    }
-  }
-  if (reasons.length) {
-    logger.info("stock availability check failed", { items, reasons });
-    throw new RouteError({ message: reasons.join("\n") }, 400);
-  }
-}
+// export async function reserveInventory(
+//   manager: EntityManager,
+//   items: CartItemEntity[],
+// ): Promise<void> {
+//   const failures: string[] = [];
+//   const ordered = [...items].sort((a, b) => a.mealId.localeCompare(b.mealId));
+//   for (const item of ordered) {
+//     const meal = item.meal;
+//     if (!meal) {
+//       failures.push(`Meal no longer exists: ${item.mealId}`);
+//       continue;
+//     }
+//
+//     const result = await manager
+//       .createQueryBuilder()
+//       .update(MealEntity)
+//       .set({
+//         remainingOrders: () => `remaining_orders - ${item.quantity}`,
+//       })
+//       .where("id = :id", { id: meal.id })
+//       .andWhere("remaining_orders >= :quantity", { quantity: item.quantity })
+//       .execute();
+//
+//     if (result.affected !== 1) {
+//       failures.push(
+//         `Not enough stock for ${meal.mealName}. Only ${meal.remainingOrders} left.`,
+//       );
+//     }
+//   }
+//
+//   if (failures.length) {
+//     throw new RouteError({ message: failures.join("\n") }, 400);
+//   }
+// }
+//
+// export async function releaseInventory(
+//   items: { mealId: string; quantity: number }[],
+//   manager: EntityManager = AppDataSource.manager,
+// ): Promise<void> {
+//   const ordered = [...items].sort((a, b) => a.mealId.localeCompare(b.mealId));
+//   for (const item of ordered) {
+//     await manager
+//       .createQueryBuilder()
+//       .update(MealEntity)
+//       .set({
+//         remainingOrders: () => "remaining_orders + :quantity",
+//       })
+//       .where("id = :id", { id: item.mealId })
+//       .setParameter("quantity", item.quantity)
+//       .execute();
+//   }
+// }
+//
+// export function computeOrderTotals(
+//   items: CartItemEntity[],
+//   deliveryFee: string,
+// ) {
+//   const subTotal = addMoney(
+//     "0",
+//     ...items.map((item) => multiplyMoney(item.meal.price, item.quantity)),
+//   );
+//   const serviceFee = percentOfMoney(subTotal, SERVICE_FEE_PERCENT, 2);
+//   const total = addMoney(subTotal, serviceFee, deliveryFee);
+//   if (compareMoney(subTotal, "0") <= 0) {
+//     throw new RouteError({ message: errors.INVALID_ORDER_AMOUNT }, 400);
+//   }
+//
+//   return { subTotal, serviceFee, total };
+// }
+//
+// export async function prepareOrderDetails({
+//   customerId,
+//   cartItems,
+//   deliveryOption,
+//   deliveryAddress,
+// }: {
+//   customerId: string;
+//   cartItems: CartItemEntity[];
+//   deliveryOption?: DeliveryOption;
+//   deliveryAddress?: string;
+// }): Promise<{
+//   deliveryOption: DeliveryOption;
+//   deliveryAddress: string;
+//   deliveryFee: string;
+//   subTotal: string;
+//   serviceFee: string;
+//   total: string;
+// }> {
+//   const resolvedDeliveryOption = deliveryOption ?? DeliveryOption.DELIVERY;
+//   // TODO: default address was removed; decide how an order picks its delivery
+//   // address (e.g. addressId on the order). Client-supplied text only for now.
+//   const resolvedAddress = deliveryAddress;
+//   if (!resolvedAddress) {
+//     throw new RouteError({ message: "Please provide a delivery address." }, 400);
+//   }
+//
+//   const deliveryFee = resolveDeliveryFee(resolvedDeliveryOption);
+//   const { subTotal, serviceFee, total } = computeOrderTotals(
+//     cartItems,
+//     deliveryFee,
+//   );
+//
+//   return {
+//     deliveryOption: resolvedDeliveryOption,
+//     deliveryAddress: resolvedAddress,
+//     deliveryFee,
+//     subTotal,
+//     serviceFee,
+//     total,
+//   };
+// }
+//
+// export async function checkStockAvailability(items: CartItemEntity[]) {
+//   // const results = await verifyMealIsOrderable(items);
+//
+//   const reasons: string[] = [];
+//   for (const result of results) {
+//     if (result.status !== OrderabilityStatus.ACCEPTED) {
+//       reasons.push(result?.reason as string);
+//     }
+//   }
+//   if (reasons.length) {
+//     logger.info("stock availability check failed", { items, reasons });
+//     throw new RouteError({ message: reasons.join("\n") }, 400);
+//   }
+// }
 
 export async function validateOrderPayment(
   customerId: string,

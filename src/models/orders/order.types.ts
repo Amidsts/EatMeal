@@ -14,3 +14,6 @@ export const CANCELLABLE_ORDER_STATUSES = [
   OrderStatus.PAID,
   OrderStatus.PREPARING,
 ];
+export enum DeliveryOption {
+  DELIVERY = "delivery",
+}

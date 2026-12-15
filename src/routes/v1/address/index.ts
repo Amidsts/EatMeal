@@ -26,7 +26,7 @@ router.get(
 
 router.post(
   "/customer",
-  ensureUserIs(UserRole.CUSTOMER),
+  ensureUserIs([UserRole.CUSTOMER]),
   validateInput(addressSchema),
   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
     const address = await createDeliveryAddress({

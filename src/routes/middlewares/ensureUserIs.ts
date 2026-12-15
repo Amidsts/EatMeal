@@ -8,21 +8,17 @@ import { IRequest } from "utils/types";
 const logger = createLogger(ModuleType.Middleware, "AUTH");
 
 const OPERATING_STATUSES = [UserStatus.ACTIVE, UserStatus.SUSPENDED];
-//TODO: decide if to remove OPERATING_STATUSES from ONBOARDING_STATUSES
+
 const ONBOARDING_STATUSES = [
   ...OPERATING_STATUSES,
   UserStatus.PENDING_VERIFICATION,
 ];
 
-/** Allows the request when the user holds any of the given roles. */
-export const ensureUserIs = (...allowedRoles: UserRole[]) =>
-  guard(allowedRoles, OPERATING_STATUSES);
-
-export const ensureUserIsOnboarding = (...allowedRoles: UserRole[]) =>
-  guard(allowedRoles, ONBOARDING_STATUSES);
-
-const guard =
-  (allowedRoles: UserRole[], allowedStatuses: UserStatus[]) =>
+export const ensureUserIs =
+  (
+    allowedRoles: UserRole[],
+    allowedStatuses: UserStatus[] = OPERATING_STATUSES,
+  ) =>
   (req: Request, _res: Response, next: NextFunction) => {
     const { userId, role, status } = req as IRequest;
     if (!role || !allowedRoles.includes(role)) {
@@ -42,3 +38,6 @@ const guard =
 
     next();
   };
+
+export const ensureUserIsOnboarding = (...allowedRoles: UserRole[]) =>
+  ensureUserIs(allowedRoles, ONBOARDING_STATUSES);

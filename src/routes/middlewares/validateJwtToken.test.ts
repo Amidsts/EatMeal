@@ -131,13 +131,13 @@ describe("ensureUserIs() / ensureUserIsOnboarding() gate routes on role and stat
 
   it("should allow an ACTIVE user holding the role", () => {
     expect(
-      run(ensureUserIs(UserRole.COOK), UserRole.COOK, UserStatus.ACTIVE),
+      run(ensureUserIs([UserRole.COOK]), UserRole.COOK, UserStatus.ACTIVE),
     ).to.equal(undefined);
   });
 
   it("should reject a user without the role with 403", () => {
     const err = run(
-      ensureUserIs(UserRole.COOK),
+      ensureUserIs([UserRole.COOK]),
       UserRole.CUSTOMER,
       UserStatus.ACTIVE,
     );
@@ -147,7 +147,7 @@ describe("ensureUserIs() / ensureUserIsOnboarding() gate routes on role and stat
 
   it("should reject a PENDING_VERIFICATION cook on ordinary cook routes with ACCOUNT_NOT_ACTIVE", () => {
     const err = run(
-      ensureUserIs(UserRole.COOK),
+      ensureUserIs([UserRole.COOK]),
       UserRole.COOK,
       UserStatus.PENDING_VERIFICATION,
     );
@@ -167,7 +167,7 @@ describe("ensureUserIs() / ensureUserIsOnboarding() gate routes on role and stat
 
   it("should let a SUSPENDED user through (validateJwtToken limits them to reads)", () => {
     expect(
-      run(ensureUserIs(UserRole.RIDER), UserRole.RIDER, UserStatus.SUSPENDED),
+      run(ensureUserIs([UserRole.RIDER]), UserRole.RIDER, UserStatus.SUSPENDED),
     ).to.equal(undefined);
   });
 });

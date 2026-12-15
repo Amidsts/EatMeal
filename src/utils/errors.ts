@@ -255,4 +255,8 @@ export const errors = {
     message: "We could not look up this location, please try again",
     code: "4051",
   },
+  COMMON_INVALID_CURSOR: {
+    message: "Invalid pagination cursor",
+    code: "4052",
+  },
 };

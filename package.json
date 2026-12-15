@@ -32,6 +32,7 @@
     "@google-cloud/storage": "^9.0.0",
     "axios": "^1.13.4",
     "bcrypt": "^5.1.1",
+    "big.js": "^7.0.1",
     "bullmq": "^5.69.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
@@ -58,6 +59,7 @@
   "devDependencies": {
     "@eslint/js": "^9.39.2",
     "@types/bcrypt": "^5.0.2",
+    "@types/big.js": "^7.0.0",
     "@types/chai": "^4.3.20",
     "@types/chai-as-promised": "^7.1.8",
     "@types/cors": "^2.8.16",

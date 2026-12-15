@@ -1,81 +1,77 @@
+import Big from "big.js";
+
 const SCALE = 6;
-const FACTOR = BigInt(10) ** BigInt(SCALE);
-const MONEY_PATTERN = /^(-)?(\d+)(?:\.(\d+))?$/;
 
-export type Money = string;
-
-function toMicro(value: Money | number): bigint {
-  const text = typeof value === "number" ? String(value) : value.trim();
-  const match = MONEY_PATTERN.exec(text);
-  if (!match) throw new Error(`invalid money value: ${text}`);
-
-  const [, sign, whole, fraction = ""] = match;
-  if (fraction.length > SCALE) {
-    throw new Error(`money value exceeds ${SCALE} decimal places: ${text}`);
-  }
-
-  const micro =
-    BigInt(whole) * FACTOR + BigInt(fraction.padEnd(SCALE, "0") || "0");
-  return sign ? -micro : micro;
+function format(amount: Big): string {
+  return amount.toFixed(SCALE, Big.roundHalfUp);
 }
 
-function fromMicro(micro: bigint): Money {
-  const negative = micro < BigInt(0);
-  const abs = negative ? -micro : micro;
-  const whole = abs / FACTOR;
-  const fraction = (abs % FACTOR).toString().padStart(SCALE, "0");
-  return `${negative ? "-" : ""}${whole}.${fraction}`;
+export function toMoney(value: string | number): string {
+  return format(new Big(value));
 }
 
-export function toMoney(value: Money | number): Money {
-  return fromMicro(toMicro(value));
-}
-
-export function koboToNaira(kobo: number): Money {
+export function koboToNaira(kobo: number): string {
   if (!Number.isInteger(kobo)) throw new Error(`invalid kobo amount: ${kobo}`);
-  return fromMicro(BigInt(kobo) * (FACTOR / BigInt(100)));
+  return format(new Big(kobo).times("0.01"));
 }
 
-export function addMoney(...values: (Money | number)[]): Money {
-  return fromMicro(
-    values.reduce((sum, value) => sum + toMicro(value), BigInt(0)),
-  );
+export function addMoney(...values: (string | number)[]): string {
+  return format(values.reduce<Big>((sum, value) => sum.plus(new Big(value)), new Big(0)));
 }
 
-export function subtractMoney(a: Money | number, b: Money | number): Money {
-  return fromMicro(toMicro(a) - toMicro(b));
+export function subtractMoney(a: string | number, b: string | number): string {
+  return format(new Big(a).minus(new Big(b)));
 }
 
-export function negateMoney(value: Money | number): Money {
-  return fromMicro(-toMicro(value));
+export function negateMoney(value: string | number): string {
+  return format(new Big(value).neg());
 }
 
-export function multiplyMoney(value: Money | number, quantity: number): Money {
+export function multiplyMoney(value: string | number, quantity: number): string {
   if (!Number.isInteger(quantity)) {
     throw new Error(`money can only be multiplied by an integer: ${quantity}`);
   }
-  return fromMicro(toMicro(value) * BigInt(quantity));
+  return format(new Big(value).times(quantity));
 }
 
-export function compareMoney(a: Money | number, b: Money | number): number {
-  const diff = toMicro(a) - toMicro(b);
-  if (diff === BigInt(0)) return 0;
-  return diff < BigInt(0) ? -1 : 1;
+export function compareMoney(a: string | number, b: string | number): number {
+  return new Big(a).cmp(new Big(b));
 }
 
 export function percentOfMoney(
-  value: Money | number,
+  value: string | number,
   percent: number,
-  decimals: number,
-): Money {
-  if (!Number.isInteger(percent) || decimals < 0 || decimals > SCALE) {
+  decimals = 2,
+): string {
+  if (
+    !Number.isInteger(percent) ||
+    !Number.isInteger(decimals) ||
+    decimals < 0 ||
+    decimals > SCALE
+  ) {
     throw new Error(`invalid percent/decimals: ${percent}/${decimals}`);
   }
-  const numerator = toMicro(value) * BigInt(percent);
-  const unit = BigInt(10) ** BigInt(SCALE - decimals);
-  const divisor = BigInt(100) * unit;
-  const negative = numerator < BigInt(0);
-  const abs = negative ? -numerator : numerator;
-  const rounded = ((abs * BigInt(2) + divisor) / (BigInt(2) * divisor)) * unit;
-  return fromMicro(negative ? -rounded : rounded);
+  return format(
+    new Big(value).times(percent).div(100).round(decimals, Big.roundHalfUp),
+  );
+}
+
+export function scaleMoney(
+  value: string | number,
+  numerator: number,
+  denominator: number,
+): string {
+  if (
+    !Number.isInteger(numerator) ||
+    !Number.isInteger(denominator) ||
+    denominator <= 0
+  ) {
+    throw new Error(`invalid ratio: ${numerator}/${denominator}`);
+  }
+  return format(
+    new Big(value)
+      .times(numerator)
+      .div(denominator)
+      .round(2, Big.roundHalfUp),
+  );
 }

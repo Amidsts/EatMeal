@@ -183,4 +183,77 @@ export const errors = {
   INVITATION_ALREADY_PENDING:
     "A pending invitation already exists for this email",
   EMAIL_CHANGE_SAME_EMAIL: "This is already your email",
+
+  COMMON_CONFLICT: {
+    message: "This item was changed by someone else, please reload and try again",
+    code: "4034",
+  },
+  CATALOG_DISH_NOT_FOUND: {
+    message: "Dish not found",
+    code: "4035",
+  },
+  CATALOG_DISH_ARCHIVED: {
+    message: "This dish is archived",
+    code: "4036",
+  },
+  CATALOG_LISTING_NOT_FOUND: {
+    message: "Listing not found",
+    code: "4037",
+  },
+  CATALOG_LISTING_NOT_EDITABLE: {
+    message: "This listing can no longer be changed this way",
+    code: "4038",
+  },
+  CATALOG_DEADLINE_INVALID: {
+    message: "The order deadline is outside the allowed window",
+    code: "4039",
+  },
+  CATALOG_DATE_OUT_OF_RANGE: {
+    message: "The delivery date is too far ahead",
+    code: "4040",
+  },
+  CATALOG_DUPLICATE_LISTING: {
+    message: "This dish already has a listing for that delivery date",
+    code: "4041",
+  },
+  CATALOG_CAP_BELOW_RESERVED: {
+    message: "Portion cap cannot be lower than the portions already ordered",
+    code: "4042",
+  },
+  CATALOG_LISTING_NOT_OPEN: {
+    message: "This listing is not taking orders",
+    code: "4043",
+  },
+  CATALOG_INSUFFICIENT_PORTIONS: {
+    message: "Not enough portions left",
+    code: "4044",
+  },
+  CATALOG_ORDER_LIMIT_EXCEEDED: {
+    message: "Quantity is above the limit per order",
+    code: "4045",
+  },
+  CATALOG_CITY_NOT_SERVED: {
+    message: "We do not deliver in this city yet",
+    code: "4046",
+  },
+  CATALOG_PICKUP_ADDRESS_MISSING: {
+    message: "Please add your kitchen address first",
+    code: "4047",
+  },
+  PRICING_OUT_OF_RANGE: {
+    message: "This address is too far from the kitchen",
+    code: "4048",
+  },
+  PRICING_QUOTE_EXPIRED: {
+    message: "This price has expired, please review the new price",
+    code: "4049",
+  },
+  PRICING_QUOTE_CHANGED: {
+    message: "The price has changed, please review the new price",
+    code: "4050",
+  },
+  GEO_LOOKUP_FAILED: {
+    message: "We could not look up this location, please try again",
+    code: "4051",
+  },
 };

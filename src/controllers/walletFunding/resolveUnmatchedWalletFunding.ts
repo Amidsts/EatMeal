@@ -32,7 +32,7 @@ export async function resolveUnmatchedWalletFunding({
   walletFundingId: string;
   userId: string;
 }): Promise<WalletFundingEntity> {
-  await assertWalletOpsAdmin(adminId);
+  await ensureWalletOpsAdmin(adminId);
   await getUser(userId);
 
   return withParkedWalletFunding(walletFundingId, async (walletFunding) => {
@@ -97,7 +97,7 @@ export async function refundUnmatchedWalletFunding({
   walletFundingId: string;
   recipientCode: string;
 }): Promise<WalletFundingEntity> {
-  await assertWalletOpsAdmin(adminId);
+  await ensureWalletOpsAdmin(adminId);
 
   let refund: Payouts;
   const walletFunding = await withParkedWalletFunding(
@@ -122,7 +122,10 @@ export async function refundUnmatchedWalletFunding({
         { status: WalletFundingStatus.REFUNDED },
       );
       if (!refunded) {
-        throw new RouteError({ message: errors.WALLET_FUNDING_NOT_AWAITING_APPROVAL }, 400);
+        throw new RouteError(
+          { message: errors.WALLET_FUNDING_NOT_AWAITING_APPROVAL },
+          400,
+        );
       }
 
       await resolveParkedPendingFund(walletFundingId);
@@ -161,7 +164,10 @@ async function withParkedWalletFunding(
       throw new RouteError({ message: errors.WALLET_FUNDING_NOT_FOUND }, 404);
     }
     if (walletFunding.status !== WalletFundingStatus.AWAITING_APPROVAL) {
-      throw new RouteError({ message: errors.WALLET_FUNDING_NOT_AWAITING_APPROVAL }, 400);
+      throw new RouteError(
+        { message: errors.WALLET_FUNDING_NOT_AWAITING_APPROVAL },
+        400,
+      );
     }
 
     await fn(walletFunding);
@@ -173,7 +179,7 @@ async function withParkedWalletFunding(
   }
 }
 
-async function assertWalletOpsAdmin(adminId: string): Promise<void> {
+async function ensureWalletOpsAdmin(adminId: string): Promise<void> {
   const whitelistedAdmins = await getArrayConfig<string>(
     ConfigKeys.WALLET_OPS_WHITELISTED_ADMINS,
     [],

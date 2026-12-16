@@ -6,6 +6,7 @@ export * from "./addresses";
 export * from "./kyc";
 export * from "./location";
 export * from "./dishes";
+export * from "./listings";
 // export * from "./onboarding";
 // export * from "./admin/invitations";
 // export * from "./users/profiles";

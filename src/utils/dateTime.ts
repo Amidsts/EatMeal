@@ -1,20 +1,22 @@
-// Africa/Lagos is UTC+1 all year (no DST), so a fixed offset is exact.
-const LAGOS_OFFSET_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
+import moment from "moment-timezone";
+import { Country, TimezoneForCountry } from "utils/types";
 
-/** Calendar date (YYYY-MM-DD) in Lagos of an instant. */
-export function lagosDateOf(instant: Date): string {
-  return new Date(instant.getTime() + LAGOS_OFFSET_MS).toISOString().slice(0, 10);
+export function countryTimezone(country: string): string {
+  const timezone = TimezoneForCountry[country.trim().toUpperCase() as Country];
+  if (!timezone) {
+    throw new Error(`no timezone configured for country ${country}`);
+  }
+  return timezone;
 }
 
-/** The instant a Lagos calendar date (YYYY-MM-DD) begins: 23:00 UTC the day before. */
-export function startOfLagosDate(date: string): Date {
-  return new Date(Date.parse(`${date}T00:00:00.000Z`) - LAGOS_OFFSET_MS);
+export const DATE_FORMAT = "YYYY-MM-DD";
+
+export function startOfDate(date: string, timezone: string): Date {
+  return moment.tz(date, DATE_FORMAT, true, timezone).toDate();
 }
 
-/** Lagos calendar date `days` after `date` (negative goes back). */
-export function addLagosDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * DAY_MS)
-    .toISOString()
-    .slice(0, 10);
+export const LOCAL_DATE_TIME_FORMAT = "YYYY-MM-DDTHH:mm";
+
+export function localDateTime(value: string, timezone: string): Date {
+  return moment.tz(value, LOCAL_DATE_TIME_FORMAT, true, timezone).toDate();
 }

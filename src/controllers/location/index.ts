@@ -1,7 +1,7 @@
 import { RouteError } from "configs/errors";
 import { redisClient } from "configs/redis";
 import { redisKeys } from "configs/redis/keys";
-import { getArrayConfig, getNumberConfig } from "controllers/config";
+import { getNumberConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
@@ -47,11 +47,4 @@ export async function reverseGeocode({
   await redisClient.set(cacheKey, JSON.stringify(result), "EX", ttlSeconds);
 
   return result;
-}
-
-export async function getServiceAreaCities(): Promise<string[]> {
-  const cities = await getArrayConfig<string>(ConfigKeys.SERVICE_AREA_CITIES, [
-    "Lagos",
-  ]);
-  return [...cities].sort((a, b) => a.localeCompare(b));
 }

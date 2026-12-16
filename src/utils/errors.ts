@@ -8,10 +8,10 @@ export const errors = {
   ORDER_NOT_AWAITING_PAYMENT: "Order is not awaiting payment",
   ORDER_PAYMENT_WINDOW_EXPIRED: "Order has expired",
   CART_UPDATE_IN_PROGRESS: "Your cart is being updated, please try again",
-//   CANNOT_ORDER_OWN_MEAL: (mealName: string) =>
-//     `You cannot add your own meal (${mealName}) to your cart`,
-//   CANNOT_ADD_MEAL_TO_CART: (mealId: string) =>
-//     `Meal ${mealId} could not be added to your cart: meal not found or invalid quantity`,
+  //   CANNOT_ORDER_OWN_MEAL: (mealName: string) =>
+  //     `You cannot add your own meal (${mealName}) to your cart`,
+  //   CANNOT_ADD_MEAL_TO_CART: (mealId: string) =>
+  //     `Meal ${mealId} could not be added to your cart: meal not found or invalid quantity`,
   INSUFFICIENT_WALLET_BALANCE: "Insufficient wallet balance",
   WALLET_PAYMENT_LOCK_HELD: (walletId: string) =>
     `wallet payment lock held for wallet ${walletId}`,
@@ -160,7 +160,8 @@ export const errors = {
     code: "4029",
   },
   KYC_ID_DOCUMENT_NOT_REJECTED: {
-    message: "A new ID document can only be submitted after the previous one is rejected or not verified",
+    message:
+      "A new ID document can only be submitted after the previous one is rejected or not verified",
     code: "4031",
   },
   KITCHEN_PHOTOS_REQUIRED: {
@@ -168,7 +169,8 @@ export const errors = {
     code: "4033",
   },
   KYC_IDENTITY_VERIFICATION_IN_PROGRESS: {
-    message: "Your identity verification is in progress, please try again shortly",
+    message:
+      "Your identity verification is in progress, please try again shortly",
     code: "4032",
   },
   INVITATION_INVALID: {
@@ -184,58 +186,56 @@ export const errors = {
     "A pending invitation already exists for this email",
 
   COMMON_CONFLICT: {
-    message: "This item was changed by someone else, please reload and try again",
+    message:
+      "This item update was successfully, please refresh",
     code: "4034",
   },
-  CATALOG_DISH_NOT_FOUND: {
+  DISH_NOT_FOUND: {
     message: "Dish not found",
     code: "4035",
   },
-  CATALOG_DISH_ARCHIVED: {
+  DISH_ARCHIVED: {
     message: "This dish is archived",
     code: "4036",
   },
-  CATALOG_LISTING_NOT_FOUND: {
+  LISTING_NOT_FOUND: {
     message: "Listing not found",
     code: "4037",
   },
-  CATALOG_LISTING_NOT_EDITABLE: {
-    message: "This listing can no longer be changed this way",
+  LISTING_NOT_DRAFT: {
+    message: "Only listing in draft can be updated",
     code: "4038",
   },
-  CATALOG_DEADLINE_INVALID: {
-    message: "The order deadline is outside the allowed window",
+  ORDER_DEADLINE_INVALID: {
+    message:
+      "The order deadline is outside the allowed window, please increase the order deadline",
     code: "4039",
   },
-  CATALOG_DATE_OUT_OF_RANGE: {
+  DELIVERY_DATE_OUT_OF_RANGE: {
     message: "The delivery date is too far ahead",
     code: "4040",
   },
-  CATALOG_DUPLICATE_LISTING: {
+  LISTING_DUPLICATE: {
     message: "This dish already has a listing for that delivery date",
     code: "4041",
   },
-  CATALOG_CAP_BELOW_RESERVED: {
+  LISTING_CAP_BELOW_RESERVED: {
     message: "Portion cap cannot be lower than the portions already ordered",
     code: "4042",
   },
-  CATALOG_LISTING_NOT_OPEN: {
+  LISTING_NOT_OPEN: {
     message: "This listing is not taking orders",
     code: "4043",
   },
-  CATALOG_INSUFFICIENT_PORTIONS: {
+  ORDER_INSUFFICIENT_PORTIONS: {
     message: "Not enough portions left",
     code: "4044",
   },
-  CATALOG_ORDER_LIMIT_EXCEEDED: {
+  ORDER_PORTION_LIMIT_EXCEEDED: {
     message: "Quantity is above the limit per order",
     code: "4045",
   },
-  CATALOG_CITY_NOT_SERVED: {
-    message: "We do not deliver in this city yet",
-    code: "4046",
-  },
-  CATALOG_PICKUP_ADDRESS_MISSING: {
+  COOK_KITCHEN_ADDRESS_MISSING: {
     message: "Please add your kitchen address first",
     code: "4047",
   },
@@ -258,5 +258,10 @@ export const errors = {
   COMMON_INVALID_CURSOR: {
     message: "Invalid pagination cursor",
     code: "4052",
+  },
+  DISH_HAS_ACTIVE_ORDERS: {
+    message:
+      "This dish has orders on a published listing and cannot be changed",
+    code: "4053",
   },
 };

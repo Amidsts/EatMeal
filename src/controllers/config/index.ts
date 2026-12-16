@@ -36,7 +36,12 @@ async function readConfig(key: string): Promise<any> {
   const cacheKey = redisKeys.configKey(key);
   let value;
 
-  const cached = await redisClient.get(cacheKey);
+  let cached: string | null = null;
+  try {
+    cached = await redisClient.get(cacheKey);
+  } catch (error) {
+    logger.error("config cache read failed", { key, error });
+  }
   if (cached !== null) {
     value = JSON.parse(cached);
   } else {
@@ -44,19 +49,23 @@ async function readConfig(key: string): Promise<any> {
     if (!entry) return;
 
     value = entry.value;
-    await redisClient.set(
-      cacheKey,
-      JSON.stringify(value),
-      "EX",
-      REDIS_TTL_SECONDS,
-    );
+    try {
+      await redisClient.set(
+        cacheKey,
+        JSON.stringify(value),
+        "EX",
+        REDIS_TTL_SECONDS,
+      );
+    } catch (error) {
+      logger.error("config cache write failed", { key, error });
+    }
   }
 
   localCache.set(key, { value, expiresAt: Date.now() + LOCAL_TTL_MS });
   return value;
 }
 
-function assertConfigType<T>(
+function ensureConfigType<T>(
   key: string,
   value: unknown,
   expectedType: string,
@@ -73,7 +82,7 @@ export async function getNumberConfig(
 ): Promise<number> {
   const value = await readConfig(key);
   if (value === undefined) return defaultValue;
-  return assertConfigType(
+  return ensureConfigType(
     key,
     value,
     "number",
@@ -87,7 +96,7 @@ export async function getStringConfig(
 ): Promise<string> {
   const value = await readConfig(key);
   if (value === undefined) return defaultValue;
-  return assertConfigType(
+  return ensureConfigType(
     key,
     value,
     "string",
@@ -101,7 +110,7 @@ export async function getBooleanConfig(
 ): Promise<boolean> {
   const value = await readConfig(key);
   if (value === undefined) return defaultValue;
-  return assertConfigType(
+  return ensureConfigType(
     key,
     value,
     "boolean",
@@ -115,7 +124,7 @@ export async function getArrayConfig<T = any>(
 ): Promise<T[]> {
   const value = await readConfig(key);
   if (value === undefined) return defaultValue;
-  return assertConfigType(key, value, "array", (v): v is T[] =>
+  return ensureConfigType(key, value, "array", (v): v is T[] =>
     Array.isArray(v),
   );
 }
@@ -134,7 +143,7 @@ async function invalidateConfig(key: string): Promise<void> {
   }
 }
 
-export function assertConfigValue(
+export function ensureConfigValue(
   entry: ConfigEntryEntity,
   value: unknown,
 ): asserts value is ConfigValue {
@@ -181,7 +190,7 @@ export function assertConfigValue(
   }
 }
 
-async function assertConfigAdmin(adminId: string): Promise<void> {
+async function ensureConfigAdmin(adminId: string): Promise<void> {
   const whitelistedAdmins = await getArrayConfig<string>(
     ConfigKeys.CONFIG_WHITELISTED_ADMINS,
     [],
@@ -197,7 +206,7 @@ export async function listConfigEntries({
 }: {
   adminId: string;
 }): Promise<ConfigEntryEntity[]> {
-  await assertConfigAdmin(adminId);
+  await ensureConfigAdmin(adminId);
   return ConfigEntryEntity.find({ order: { key: "ASC" } });
 }
 
@@ -208,7 +217,7 @@ export async function getConfigEntry({
   key: string;
   adminId: string;
 }): Promise<ConfigEntryEntity> {
-  await assertConfigAdmin(adminId);
+  await ensureConfigAdmin(adminId);
   const entry = await ConfigEntryEntity.findOneBy({ key });
   if (!entry) throw new RouteError({ message: errors.CONFIG_KEY_UNKNOWN(key) }, 404);
   return entry;
@@ -223,12 +232,12 @@ export async function updateConfigEntry({
   value: any;
   adminId: string;
 }): Promise<ConfigEntryEntity> {
-  await assertConfigAdmin(adminId);
+  await ensureConfigAdmin(adminId);
 
   const entry = await ConfigEntryEntity.findOneBy({ key });
   if (!entry) throw new RouteError({ message: errors.CONFIG_KEY_UNKNOWN(key) }, 404);
 
-  assertConfigValue(entry, value);
+  ensureConfigValue(entry, value);
 
   if (
     key === ConfigKeys.CONFIG_WHITELISTED_ADMINS &&

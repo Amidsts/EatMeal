@@ -15,7 +15,7 @@ import { createAddressParams } from "./types_addresses";
 const logger = createLogger(ModuleType.Controller, "ADDRESSES");
 
 export async function createDeliveryAddress(params: createAddressParams) {
-  const country = await assertSupportedCountry(params.country);
+  const country = await ensureSupportedCountry(params.country);
   const address = await AddressEntity.save({
     ...params,
     country,
@@ -30,7 +30,7 @@ export async function createDeliveryAddress(params: createAddressParams) {
 }
 
 export async function createAddress(params: createAddressParams) {
-  const country = await assertSupportedCountry(params.country);
+  const country = await ensureSupportedCountry(params.country);
   //TODO: add maximum address constraint
   const { userId } = params;
   const user = await getUser(userId);
@@ -70,7 +70,7 @@ export async function createAddress(params: createAddressParams) {
   }
 }
 
-async function assertSupportedCountry(rawCountry: string): Promise<string> {
+async function ensureSupportedCountry(rawCountry: string): Promise<string> {
   const supportedCountries = await getArrayConfig<string>(
     ConfigKeys.ADDRESS_SUPPORTED_COUNTRIES,
     ["NG"],

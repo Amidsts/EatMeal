@@ -39,7 +39,7 @@ export async function publishOutboxEvent(event: OutboxEntity): Promise<void> {
   }
 }
 
-export async function assertEarningWalletExists(
+export async function ensureEarningWalletExists(
   userId: string,
   type: WalletType.COOK | WalletType.RIDER,
   currency?: Currency,
@@ -50,9 +50,14 @@ export async function assertEarningWalletExists(
     currency: currency ?? Currency.NGN,
   });
   if (!accountBalance) {
-    throw new RouteError({ message: type === WalletType.COOK
-        ? errors.COOK_EARNING_WALLET_REQUIRED
-        : errors.RIDER_EARNING_WALLET_REQUIRED }, 400
+    throw new RouteError(
+      {
+        message:
+          type === WalletType.COOK
+            ? errors.COOK_EARNING_WALLET_REQUIRED
+            : errors.RIDER_EARNING_WALLET_REQUIRED,
+      },
+      400,
     );
   }
 }

@@ -120,7 +120,7 @@ describe("/v1/cook/dishes", () => {
     const res = await call("GET", `/${DISH_ID}`);
 
     expect(res.status).to.equal(404);
-    expect(((await res.json()) as { code: string }).code).to.equal(errors.CATALOG_DISH_NOT_FOUND.code);
+    expect(((await res.json()) as { code: string }).code).to.equal(errors.DISH_NOT_FOUND.code);
     expect(findOneBy.firstCall.args[0]).to.deep.equal({ id: DISH_ID, cookId: "cook-1" });
   });
 
@@ -134,16 +134,38 @@ describe("/v1/cook/dishes", () => {
     expect(res.status).to.equal(400);
   });
 
-  it("should map an archived dish on PATCH to 409 CATALOG_DISH_ARCHIVED", async () => {
-    sinon.stub(DishEntity, "update").resolves({ affected: 0, raw: [], generatedMaps: [] });
+  function stubDishUpdateMatchesNoRow(status: DishStatus) {
+    const builder = {
+      update: () => builder,
+      set: () => builder,
+      where: () => builder,
+      andWhere: () => builder,
+      execute: async () => ({ affected: 0, raw: [], generatedMaps: [] }),
+    };
+    sinon.stub(DishEntity, "createQueryBuilder").returns(builder as any);
     sinon
       .stub(DishEntity, "findOneBy")
-      .resolves(Object.assign(new DishEntity(), { id: DISH_ID, status: DishStatus.ARCHIVED }));
+      .resolves(Object.assign(new DishEntity(), { id: DISH_ID, status }));
+  }
+
+  it("should map an archived dish on PATCH to 409 DISH_ARCHIVED", async () => {
+    stubDishUpdateMatchesNoRow(DishStatus.ARCHIVED);
 
     const res = await call("PATCH", `/${DISH_ID}`, { name: "New" });
 
     expect(res.status).to.equal(409);
-    expect(((await res.json()) as { code: string }).code).to.equal(errors.CATALOG_DISH_ARCHIVED.code);
+    expect(((await res.json()) as { code: string }).code).to.equal(errors.DISH_ARCHIVED.code);
+  });
+
+  it("should map an ACTIVE dish locked by orders on PATCH to 409 DISH_HAS_ACTIVE_ORDERS", async () => {
+    stubDishUpdateMatchesNoRow(DishStatus.ACTIVE);
+
+    const res = await call("PATCH", `/${DISH_ID}`, { name: "New" });
+
+    expect(res.status).to.equal(409);
+    expect(((await res.json()) as { code: string }).code).to.equal(
+      errors.DISH_HAS_ACTIVE_ORDERS.code,
+    );
   });
 
   it("should forbid a customer", async () => {

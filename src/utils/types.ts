@@ -32,6 +32,10 @@ export const CountryForCurrency: Record<Currency, Country> = {
   [Currency.NGN]: Country.NG,
 };
 
+export const TimezoneForCountry: Record<Country, string> = {
+  [Country.NG]: "Africa/Lagos",
+};
+
 export interface PaginateParams {
   page?: number;
   per_page?: number;

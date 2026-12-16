@@ -11,10 +11,6 @@ describe("seedCatalogConfig()", () => {
     expect(rows.map((row) => row.key)).to.have.members(
       Object.keys(catalogConfig),
     );
-    const cities = rows.find(
-      (row) => row.key === ConfigKeys.SERVICE_AREA_CITIES,
-    );
-    expect(cities?.value).to.deep.equal(["Lagos"]);
   });
 
   it("should not overwrite a value an admin changed when re-run", async () => {
@@ -34,7 +30,7 @@ describe("seedCatalogConfig()", () => {
 
   it("should add only missing keys after a partial earlier seed", async () => {
     await seedCatalogConfig();
-    await ConfigEntryEntity.delete({ key: ConfigKeys.CATALOG_MAX_DAYS_AHEAD });
+    await ConfigEntryEntity.delete({ key: ConfigKeys.DELIVERY_DAYS_WINDOW });
 
     await seedCatalogConfig();
 

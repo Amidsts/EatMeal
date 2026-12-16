@@ -1,25 +1,36 @@
 import { expect } from "chai";
-import { addLagosDays, lagosDateOf, startOfLagosDate } from "./dateTime";
+import { countryTimezone, startOfDate } from "./dateTime";
 
-describe("Africa/Lagos date helpers (fixed UTC+1)", () => {
-  it("should put 23:30 UTC on the next Lagos day", () => {
-    expect(lagosDateOf(new Date("2026-12-14T23:30:00Z"))).to.equal("2026-12-15");
+describe("country timezone date helpers", () => {
+  it("should map a country code to its timezone, case-insensitively", () => {
+    expect(countryTimezone("NG")).to.equal("Africa/Lagos");
+    expect(countryTimezone(" ng ")).to.equal("Africa/Lagos");
   });
 
-  it("should keep 22:59 UTC on the same Lagos day", () => {
-    expect(lagosDateOf(new Date("2026-12-14T22:59:59Z"))).to.equal("2026-12-14");
+  it("should throw for a country with no timezone", () => {
+    expect(() => countryTimezone("ZZ")).to.throw(
+      /no timezone configured for country ZZ/,
+    );
   });
 
   it("should start a Lagos date at 23:00 UTC the day before", () => {
-    expect(startOfLagosDate("2026-12-15").toISOString()).to.equal("2026-12-14T23:00:00.000Z");
+    expect(startOfDate("2026-12-15", "Africa/Lagos").toISOString()).to.equal(
+      "2026-12-14T23:00:00.000Z",
+    );
+    expect(startOfDate("2027-01-01", "Africa/Lagos").toISOString()).to.equal(
+      "2026-12-31T23:00:00.000Z",
+    );
   });
 
-  it("should round-trip the start of a Lagos date", () => {
-    expect(lagosDateOf(startOfLagosDate("2027-01-01"))).to.equal("2027-01-01");
-  });
-
-  it("should add days across month and year ends", () => {
-    expect(addLagosDays("2026-12-31", 1)).to.equal("2027-01-01");
-    expect(addLagosDays("2027-03-01", -1)).to.equal("2027-02-28");
+  it("should follow DST in a zone that has it", () => {
+    expect(startOfDate("2027-01-15", "America/New_York").toISOString()).to.equal(
+      "2027-01-15T05:00:00.000Z",
+    );
+    expect(startOfDate("2027-07-15", "America/New_York").toISOString()).to.equal(
+      "2027-07-15T04:00:00.000Z",
+    );
+    expect(startOfDate("2027-10-03", "Australia/Sydney").toISOString()).to.equal(
+      "2027-10-02T14:00:00.000Z",
+    );
   });
 });

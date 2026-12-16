@@ -18,7 +18,7 @@ import {
 import { enqueueDispatchOffer } from "workers/queues";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
-import { assertEarningWalletExists, publishOutboxEvent } from "./util_delivery";
+import { ensureEarningWalletExists, publishOutboxEvent } from "./util_delivery";
 import {
   RiderDeliveryActionPayload,
   UpdateRiderAvailabilityPayload,
@@ -48,7 +48,7 @@ export async function markOrderReady(cookId: string, orderId: string) {
 
   if (order!.status === OrderStatus.AWAITING_PICKUP) return order;
 
-  await assertEarningWalletExists(cookId, WalletType.COOK, order!.currency);
+  await ensureEarningWalletExists(cookId, WalletType.COOK, order!.currency);
   const delivery = await DeliveryEntity.findOneBy({ orderId });
   validateDeliveryExists(delivery);
 
@@ -61,7 +61,10 @@ export async function markOrderReady(cookId: string, orderId: string) {
       { status: DeliveryStatus.OFFERING },
     );
     if (deliveryUpdated.affected !== 1) {
-      throw new RouteError({ message: errors.DELIVERY_ILLEGAL_TRANSITION(delivery!.status) }, 400);
+      throw new RouteError(
+        { message: errors.DELIVERY_ILLEGAL_TRANSITION(delivery!.status) },
+        400,
+      );
     }
 
     const orderUpdated = await manager.getRepository(OrderEntity).update(
@@ -95,7 +98,7 @@ export async function updateRiderAvailability({
   latitude,
   longitude,
 }: UpdateRiderAvailabilityPayload): Promise<RiderAvailabilityEntity> {
-  if (online) await assertEarningWalletExists(riderId, WalletType.RIDER);
+  if (online) await ensureEarningWalletExists(riderId, WalletType.RIDER);
 
   return await RiderAvailabilityEntity.save({
     riderId,
@@ -154,9 +157,9 @@ export async function getCurrentOffer(riderId: string): Promise<{
   });
   if (!offer) return { offer: null, delivery: null };
 
-  const delivery = (await DeliveryEntity.findOneBy({
+  const delivery = await DeliveryEntity.findOneBy({
     id: offer.deliveryId,
-  }))
+  });
 
   return { offer, delivery };
 }
@@ -199,7 +202,8 @@ export async function acceptOffer(
         { id: offer.deliveryId },
         { status: DeliveryStatus.ASSIGNED, assignedRiderId: riderId },
       );
-    if (!assigned) throw new RouteError({ message: errors.OFFER_ALREADY_TAKEN }, 400);
+    if (!assigned)
+      throw new RouteError({ message: errors.OFFER_ALREADY_TAKEN }, 400);
 
     await manager
       .getRepository(OrderEntity)
@@ -229,7 +233,10 @@ export async function declineOffer(
     { outcome: DeliveryOfferOutcome.DECLINED },
   );
   if (!declined) {
-    throw new RouteError({ message: errors.UNABLE_TO_UPDATE_DELIVERY_OFFERING("decline") }, 400);
+    throw new RouteError(
+      { message: errors.UNABLE_TO_UPDATE_DELIVERY_OFFERING("decline") },
+      400,
+    );
   }
 
   try {
@@ -273,7 +280,10 @@ async function transitionDelivery({
   })) as DeliveryEntity;
 
   if (!transitioned && delivery.status !== to) {
-    throw new RouteError({ message: errors.DELIVERY_ILLEGAL_TRANSITION(delivery.status) }, 400);
+    throw new RouteError(
+      { message: errors.DELIVERY_ILLEGAL_TRANSITION(delivery.status) },
+      400,
+    );
   }
 
   logger.info("delivery transitioned", { deliveryId, riderId, from, to });
@@ -377,7 +387,9 @@ export async function completeDelivery({
         { status: OrderStatus.DELIVERED, deliveredAt: new Date() },
       );
     if (orderDelivered.affected !== 1) {
-      throw new Error(`order ${order!.id} not COMMUTING at delivery completion`);
+      throw new Error(
+        `order ${order!.id} not COMMUTING at delivery completion`,
+      );
     }
 
     await RiderAvailabilityEntity.releaseFromDelivery(

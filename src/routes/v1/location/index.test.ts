@@ -7,7 +7,6 @@ import { errorHandler } from "configs/errorHandler";
 import { redisClient } from "configs/redis";
 import { googleGeocoding } from "configs/locationLibray/google";
 import { generateAccessToken } from "controllers/auth/util_auth";
-import { ConfigKeys } from "controllers/config/configKeys";
 import { SessionEntity } from "models/session/session.entity";
 import { UserEntity } from "models/users/users.entity";
 import { makeSession, makeUser } from "test/helpers/fixtures";
@@ -140,42 +139,5 @@ describe("GET /v1/geo/reverse proxies reverse geocoding with a Redis cache", () 
     expect(res.status).to.equal(429);
     expect(incr.calledOnceWith("rl:user:geo:reverse:user-1")).to.equal(true);
     expect(reverse.called).to.equal(false);
-  });
-});
-
-describe("GET /v1/service-areas lists the cities we serve", () => {
-  let server: Server;
-  let config: ReturnType<typeof stubConfigDefaults>;
-
-  beforeEach(async () => {
-    config = stubConfigDefaults();
-    const app = express().use("/v1", v1Routes).use(errorHandler);
-    await new Promise<void>((resolve) => {
-      server = app.listen(0, () => resolve());
-    });
-  });
-
-  afterEach(() => server.close());
-
-  function get() {
-    const { port } = server.address() as AddressInfo;
-    return fetch(`http://127.0.0.1:${port}/v1/service-areas`);
-  }
-
-  it("should return the configured cities sorted by name, without a token", async () => {
-    config.array
-      .withArgs(ConfigKeys.SERVICE_AREA_CITIES)
-      .resolves(["Lagos", "Abuja", "Ibadan"]);
-
-    const res = await get();
-
-    expect(res.status).to.equal(200);
-    expect(await res.json()).to.deep.equal(["Abuja", "Ibadan", "Lagos"]);
-  });
-
-  it("should fall back to the seeded default when the key has no row", async () => {
-    const res = await get();
-
-    expect(await res.json()).to.deep.equal(["Lagos"]);
   });
 });

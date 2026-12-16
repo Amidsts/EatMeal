@@ -6,15 +6,15 @@ import createLogger, { ModuleType } from "utils/logger";
 const logger = createLogger(ModuleType.Job, "SeedCatalogConfig");
 
 export const catalogConfig = {
-  [ConfigKeys.CATALOG_MAX_DAYS_AHEAD]: {
+  [ConfigKeys.DELIVERY_DAYS_WINDOW]: {
     value: 14,
     valueType: ConfigValueType.NUMBER,
     minValue: 1,
     maxValue: 60,
     description:
-      "Furthest delivery date from today (Africa/Lagos) a listing can have",
+      "Furthest delivery date from today (in the cook's country timezone) a listing can have",
   },
-  [ConfigKeys.CATALOG_MIN_OPEN_WINDOW_HOURS]: {
+  [ConfigKeys.ORDER_DEADLINE_WINDOW_HOUR]: {
     value: 2,
     valueType: ConfigValueType.NUMBER,
     minValue: 0,
@@ -22,15 +22,8 @@ export const catalogConfig = {
     description:
       "Minimum hours between publishing a listing and its order deadline",
   },
-  [ConfigKeys.CATALOG_MIN_DEADLINE_GAP_HOURS]: {
-    value: 6,
-    valueType: ConfigValueType.NUMBER,
-    minValue: 0,
-    maxValue: 48,
-    description:
-      "Minimum hours between a listing's order deadline and the start of its delivery date (Africa/Lagos)",
-  },
-  [ConfigKeys.CATALOG_DISCOVERY_MAX_RADIUS_M]: {
+
+  [ConfigKeys.DISCOVERY_MAX_RADIUS_M]: {
     value: 15_000,
     valueType: ConfigValueType.NUMBER,
     minValue: 500,
@@ -111,12 +104,6 @@ export const catalogConfig = {
     minValue: 0,
     maxValue: 100_000,
     description: "Flat service fee per order (NGN)",
-  },
-  [ConfigKeys.SERVICE_AREA_CITIES]: {
-    value: ["Lagos"],
-    valueType: ConfigValueType.ARRAY,
-    description:
-      "Cities where cooks can publish listings; also served by GET /service-areas",
   },
   [ConfigKeys.GEO_REVERSE_CACHE_TTL_SECONDS]: {
     value: 604_800,

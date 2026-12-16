@@ -9,7 +9,6 @@ export const redisKeys = {
     `rl:user:${scope}:${userId}`,
   configKey: (key: string) => `config:${key}`,
   quoteKey: (quoteId: string) => `quote:${quoteId}`,
-  listingKey: (listingId: string) => `listing:${listingId}`,
   // Rounded to 5 decimals (~1 m) so nearby pins share a cache entry.
   geoReverseKey: (lat: number, lng: number) =>
     `geo:reverse:${lat.toFixed(5)}:${lng.toFixed(5)}`,

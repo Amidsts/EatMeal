@@ -1,12 +1,20 @@
 import { RouteError } from "configs/errors";
 import { DishEntity } from "models/dishes/dishes.entity";
 import { DishStatus } from "models/dishes/dishes.types";
+import { ListingStatus } from "models/listings/listings.types";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
 import { toMoney } from "utils/money";
 import { DishInput } from "./types_dishes";
 
 const logger = createLogger(ModuleType.Controller, "DISHES");
+
+/** Published listing statuses whose orders are still being fulfilled. */
+const DISH_LOCKING_LISTING_STATUSES = [
+  ListingStatus.OPEN,
+  ListingStatus.SOLD_OUT,
+  ListingStatus.CLOSED,
+];
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -61,7 +69,7 @@ export async function listCookDishes({
 
 export async function getCookDish(cookId: string, dishId: string) {
   const dish = await DishEntity.findOneBy({ id: dishId, cookId });
-  if (!dish) throw new RouteError(errors.CATALOG_DISH_NOT_FOUND, 404);
+  if (!dish) throw new RouteError(errors.DISH_NOT_FOUND, 404);
   return dish;
 }
 
@@ -71,20 +79,42 @@ export async function updateDish(
   patch: Partial<DishInput>,
 ) {
   const { defaultPrice, ...rest } = patch;
-  const { affected } = await DishEntity.update(
-    { id: dishId, cookId, status: DishStatus.ACTIVE },
-    {
+  // Listings read name, description, tags etc. live from the dish, so a dish
+  // customers have already ordered through a published listing is frozen. The
+  // check sits in the UPDATE itself, so it uses the rows as they are at write time.
+  const { affected } = await DishEntity.createQueryBuilder()
+    .update(DishEntity)
+    .set({
       ...rest,
       ...(defaultPrice !== undefined && {
         defaultPrice: toMoney(defaultPrice),
       }),
-    },
-  );
+    })
+    .where("id = :dishId AND cook_id = :cookId AND status = :active", {
+      dishId,
+      cookId,
+      active: DishStatus.ACTIVE,
+    })
+    .andWhere(
+      `NOT EXISTS (
+        SELECT 1 FROM listings
+        WHERE listings.dish_id = dishes.id
+          AND listings.status IN (:...orderedStatuses)
+          AND listings.reserved_portions > 0
+      )`,
+      { orderedStatuses: DISH_LOCKING_LISTING_STATUSES },
+    )
+    .execute();
 
+  // 0 rows: missing / another cook's (getCookDish throws 404), archived, or locked by orders.
   const dish = await getCookDish(cookId, dishId);
   if (!affected) {
-    logger.info("dish update rejected, dish archived", { cookId, dishId });
-    throw new RouteError(errors.CATALOG_DISH_ARCHIVED, 409);
+    if (dish.status !== DishStatus.ACTIVE) {
+      logger.info("dish update rejected, dish archived", { cookId, dishId });
+      throw new RouteError(errors.DISH_ARCHIVED, 409);
+    }
+    logger.info("dish update rejected, published listing has orders", { cookId, dishId });
+    throw new RouteError(errors.DISH_HAS_ACTIVE_ORDERS, 409);
   }
 
   logger.info("dish updated", { cookId, dishId, fields: Object.keys(patch) });

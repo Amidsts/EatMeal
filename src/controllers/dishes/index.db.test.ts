@@ -2,6 +2,8 @@ import { expect } from "chai";
 import { UserRole } from "controllers/users/types_users";
 import { DishEntity } from "models/dishes/dishes.entity";
 import { DietaryTag, DishStatus } from "models/dishes/dishes.types";
+import { ListingEntity } from "models/listings/listings.entity";
+import { ListingStatus } from "models/listings/listings.types";
 import { UserEntity } from "models/users/users.entity";
 import { AppDataSource } from "models/datasource";
 import { errors } from "utils/errors";
@@ -72,10 +74,10 @@ describe("dishes table and controller", () => {
     const dish = await makeDish(cookA);
 
     await expect(updateDish(cookB, dish.id, { name: "Stolen" }))
-      .to.be.rejectedWith(errors.CATALOG_DISH_NOT_FOUND.message)
+      .to.be.rejectedWith(errors.DISH_NOT_FOUND.message)
       .and.eventually.include({ statusCode: 404 });
     await expect(getCookDish(cookB, dish.id)).to.be.rejectedWith(
-      errors.CATALOG_DISH_NOT_FOUND.message,
+      errors.DISH_NOT_FOUND.message,
     );
     expect((await DishEntity.findOneByOrFail({ id: dish.id })).name).to.equal("Jollof rice");
   });
@@ -87,9 +89,64 @@ describe("dishes table and controller", () => {
     });
 
     await expect(updateDish(cookA, dish.id, { name: "Revived" }))
-      .to.be.rejectedWith(errors.CATALOG_DISH_ARCHIVED.message)
+      .to.be.rejectedWith(errors.DISH_ARCHIVED.message)
       .and.eventually.include({ statusCode: 409 });
     expect((await DishEntity.findOneByOrFail({ id: dish.id })).name).to.equal("Jollof rice");
+  });
+
+  describe("updateDish() with listings", () => {
+    let day = 0;
+    function makeListing(dish: DishEntity, status: ListingStatus, reservedPortions: number) {
+      day += 1;
+      const date = `2026-12-${String(10 + day).padStart(2, "0")}`;
+      return ListingEntity.save({
+        dishId: dish.id,
+        cookId: dish.cookId,
+        deliveryDate: new Date(`${date}T00:00:00.000Z`),
+        orderDeadline: new Date(`${date}T00:00:00.000Z`),
+        pickupWindowStart: new Date(`${date}T11:00:00.000Z`),
+        pickupWindowEnd: new Date(`${date}T13:00:00.000Z`),
+        price: "2500.000000",
+        maxPortion: 10,
+        reservedPortions,
+        maxPortionsPerOrder: 3,
+        status,
+      });
+    }
+
+    for (const status of [ListingStatus.OPEN, ListingStatus.SOLD_OUT, ListingStatus.CLOSED]) {
+      it(`should refuse an edit while a ${status} listing has orders, and leave the dish unchanged`, async () => {
+        const dish = await makeDish(cookA);
+        await makeListing(dish, status, 2);
+
+        await expect(updateDish(cookA, dish.id, { name: "Renamed" }))
+          .to.be.rejectedWith(errors.DISH_HAS_ACTIVE_ORDERS.message)
+          .and.eventually.include({ statusCode: 409 });
+        expect((await DishEntity.findOneByOrFail({ id: dish.id })).name).to.equal("Jollof rice");
+      });
+    }
+
+    it("should allow an edit when listings have no orders, or their orders are finished", async () => {
+      const dish = await makeDish(cookA);
+      await makeListing(dish, ListingStatus.DRAFT, 0);
+      await makeListing(dish, ListingStatus.OPEN, 0);
+      await makeListing(dish, ListingStatus.COMPLETED, 4);
+      await makeListing(dish, ListingStatus.CANCELLED, 4);
+
+      const updated = await updateDish(cookA, dish.id, { name: "Renamed" });
+
+      expect(updated.name).to.equal("Renamed");
+    });
+
+    it("should only be locked by this dish's own listings", async () => {
+      const locked = await makeDish(cookA);
+      const free = await makeDish(cookA, { name: "Egusi" });
+      await makeListing(locked, ListingStatus.OPEN, 1);
+
+      const updated = await updateDish(cookA, free.id, { name: "Egusi soup" });
+
+      expect(updated.name).to.equal("Egusi soup");
+    });
   });
 
   it("should reject a dish whose cook does not exist (FK)", async () => {

@@ -8,7 +8,7 @@ import { ConfigValueType } from "models/configEntry/config_entry.types";
 import { errors } from "utils/errors";
 import { ConfigKeys } from "./configKeys";
 import {
-  assertConfigValue,
+  ensureConfigValue,
   clearLocalConfigCache,
   getArrayConfig,
   getBooleanConfig,
@@ -17,7 +17,9 @@ import {
   updateConfigEntry,
 } from "./index";
 
-function makeEntry(overrides: Partial<ConfigEntryEntity> = {}): ConfigEntryEntity {
+function makeEntry(
+  overrides: Partial<ConfigEntryEntity> = {},
+): ConfigEntryEntity {
   return Object.assign(new ConfigEntryEntity(), {
     key: "OFFER_TTL_SECONDS",
     value: 25,
@@ -59,7 +61,9 @@ describe("config controller reads and updates runtime config", () => {
 
     it("should use the Redis value without touching the database", async () => {
       redisGet.resolves("[1,2]");
-      expect(await getArrayConfig("DISPATCH_RADII_METERS", [])).to.deep.equal([1, 2]);
+      expect(await getArrayConfig("DISPATCH_RADII_METERS", [])).to.deep.equal([
+        1, 2,
+      ]);
       expect(findEntry.called).to.equal(false);
     });
 
@@ -73,7 +77,9 @@ describe("config controller reads and updates runtime config", () => {
 
     it("should clear the local cache on the next miss once it holds 50 entries", async () => {
       for (let i = 1; i <= 51; i++) {
-        findEntry.withArgs({ key: `K${i}` }).resolves(makeEntry({ key: `K${i}`, value: i }));
+        findEntry
+          .withArgs({ key: `K${i}` })
+          .resolves(makeEntry({ key: `K${i}`, value: i }));
       }
       for (let i = 1; i <= 50; i++) await getNumberConfig(`K${i}`);
 
@@ -110,7 +116,12 @@ describe("config controller reads and updates runtime config", () => {
 
     for (const [name, read, value, expected] of [
       ["getStringConfig", () => getStringConfig("K", "d"), 42, "string"],
-      ["getBooleanConfig", () => getBooleanConfig("K", true), "true", "boolean"],
+      [
+        "getBooleanConfig",
+        () => getBooleanConfig("K", true),
+        "true",
+        "boolean",
+      ],
       ["getArrayConfig", () => getArrayConfig("K", []), { a: 1 }, "array"],
     ] as const) {
       it(`${name}() should throw when the seeded value is not a ${expected}`, async () => {
@@ -123,12 +134,14 @@ describe("config controller reads and updates runtime config", () => {
     }
 
     it("getStringConfig() / getBooleanConfig() return the default only when the key is missing", async () => {
-      expect(await getStringConfig("MISSING_KEY", "paystack")).to.equal("paystack");
+      expect(await getStringConfig("MISSING_KEY", "paystack")).to.equal(
+        "paystack",
+      );
       expect(await getBooleanConfig("MISSING_KEY", true)).to.equal(true);
     });
   });
 
-  describe("assertConfigValue() checks type and bounds", () => {
+  describe("ensureConfigValue() checks type and bounds", () => {
     const cases: [ConfigValueType, unknown, boolean][] = [
       [ConfigValueType.NUMBER, 10, true],
       [ConfigValueType.NUMBER, 10.5, true],
@@ -146,20 +159,26 @@ describe("config controller reads and updates runtime config", () => {
     for (const [valueType, value, ok] of cases) {
       it(`should ${ok ? "accept" : "reject"} ${JSON.stringify(value)} for ${valueType}`, () => {
         const entry = makeEntry({ valueType, minValue: null, maxValue: null });
-        const run = () => assertConfigValue(entry, value);
+        const run = () => ensureConfigValue(entry, value);
         if (ok) expect(run).to.not.throw();
-        else expect(run).to.throw(RouteError, errors.CONFIG_VALUE_INVALID(entry.key, valueType));
+        else
+          expect(run).to.throw(
+            RouteError,
+            errors.CONFIG_VALUE_INVALID(entry.key, valueType),
+          );
       });
     }
 
     it("should reject a number outside min/max with 422", () => {
       try {
-        assertConfigValue(makeEntry(), 601);
+        ensureConfigValue(makeEntry(), 601);
         expect.fail("should have thrown");
       } catch (err: any) {
         expect(err).to.be.instanceOf(RouteError);
         expect(err.statusCode).to.equal(422);
-        expect(err.message).to.equal(errors.CONFIG_VALUE_OUT_OF_BOUNDS("OFFER_TTL_SECONDS"));
+        expect(err.message).to.equal(
+          errors.CONFIG_VALUE_OUT_OF_BOUNDS("OFFER_TTL_SECONDS"),
+        );
       }
     });
   });
@@ -172,12 +191,18 @@ describe("config controller reads and updates runtime config", () => {
         .withArgs(redisKeys.configKey(ConfigKeys.CONFIG_WHITELISTED_ADMINS))
         .resolves(JSON.stringify(["admin-1"]));
       findEntry.withArgs({ key: "OFFER_TTL_SECONDS" }).resolves(makeEntry());
-      update = sinon.stub(ConfigEntryEntity, "update").resolves({ affected: 1 } as any);
+      update = sinon
+        .stub(ConfigEntryEntity, "update")
+        .resolves({ affected: 1 } as any);
     });
 
     it("should reject an admin who is not whitelisted with 403", async () => {
       await expect(
-        updateConfigEntry({ key: "OFFER_TTL_SECONDS", value: 30, adminId: "admin-2" }),
+        updateConfigEntry({
+          key: "OFFER_TTL_SECONDS",
+          value: 30,
+          adminId: "admin-2",
+        }),
       ).to.be.rejectedWith(RouteError, errors.CONFIG_NOT_ALLOWED);
       expect(update.called).to.equal(false);
     });
@@ -195,7 +220,9 @@ describe("config controller reads and updates runtime config", () => {
         { key: "OFFER_TTL_SECONDS" },
         { value: 30, updatedBy: "admin-1" },
       ]);
-      expect(redisDel.calledWith(redisKeys.configKey("OFFER_TTL_SECONDS"))).to.equal(true);
+      expect(
+        redisDel.calledWith(redisKeys.configKey("OFFER_TTL_SECONDS")),
+      ).to.equal(true);
     });
 
     it("should reject an unknown key with 404 and write nothing", async () => {
@@ -248,7 +275,9 @@ describe("config controller reads and updates runtime config", () => {
             } catch (err: any) {
               expect(err).to.be.instanceOf(RouteError);
               expect(err.statusCode).to.equal(400);
-              expect(err.message).to.equal(errors.CONFIG_WHITELIST_INVALID(key));
+              expect(err.message).to.equal(
+                errors.CONFIG_WHITELIST_INVALID(key),
+              );
             }
             expect(update.called).to.equal(false);
           });
@@ -292,8 +321,15 @@ describe("config controller reads and updates runtime config", () => {
 
     it("should reject an out-of-bounds value and write nothing", async () => {
       await expect(
-        updateConfigEntry({ key: "OFFER_TTL_SECONDS", value: 1, adminId: "admin-1" }),
-      ).to.be.rejectedWith(RouteError, errors.CONFIG_VALUE_OUT_OF_BOUNDS("OFFER_TTL_SECONDS"));
+        updateConfigEntry({
+          key: "OFFER_TTL_SECONDS",
+          value: 1,
+          adminId: "admin-1",
+        }),
+      ).to.be.rejectedWith(
+        RouteError,
+        errors.CONFIG_VALUE_OUT_OF_BOUNDS("OFFER_TTL_SECONDS"),
+      );
       expect(update.called).to.equal(false);
     });
   });

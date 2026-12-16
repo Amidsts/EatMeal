@@ -22,7 +22,3 @@ export const cookProfileSchema = Joi.object({
   // longitude,
   // pickupInstructions: Joi.string().trim().max(500).allow(null, ""),
 }).min(1);
-
-export const riderProfileSchema = Joi.object({
-  serviceCity: Joi.string().trim().max(80).allow(null),
-}).min(1);

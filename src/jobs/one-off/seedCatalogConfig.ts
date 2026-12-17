@@ -23,7 +23,7 @@ export const catalogConfig = {
       "Minimum hours between publishing a listing and its order deadline",
   },
 
-  [ConfigKeys.DISCOVERY_MAX_RADIUS_M]: {
+  [ConfigKeys.MAX_DISCOVERY_RADIUS_M]: {
     value: 15_000,
     valueType: ConfigValueType.NUMBER,
     minValue: 500,
@@ -66,7 +66,7 @@ export const catalogConfig = {
     maxValue: 100_000,
     description: "Delivery fee ceiling (NGN)",
   },
-  [ConfigKeys.PRICING_DELIVERY_MAX_DISTANCE_M]: {
+  [ConfigKeys.MAX_DELIVERY_DISTANCE_M]: {
     value: 20_000,
     valueType: ConfigValueType.NUMBER,
     minValue: 1_000,
@@ -74,7 +74,7 @@ export const catalogConfig = {
     description:
       "Longest estimated road distance (metres) between pickup and delivery address",
   },
-  [ConfigKeys.PRICING_DELIVERY_ROAD_FACTOR_BPS]: {
+  [ConfigKeys.ROAD_FACTOR_BPS]: {
     value: 13_000,
     valueType: ConfigValueType.NUMBER,
     minValue: 10_000,

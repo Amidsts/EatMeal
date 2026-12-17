@@ -52,3 +52,9 @@ export const getListingsSchema = Joi.object({
 export const listingIdParamSchema = Joi.object({
   listingId: Joi.string().uuid().required(),
 });
+
+export const discoverListingsSchema = Joi.object({
+  date: calendarDate,
+  cursor: Joi.string().max(1024),
+  limit: Joi.number().integer().min(1).max(50).default(20),
+});

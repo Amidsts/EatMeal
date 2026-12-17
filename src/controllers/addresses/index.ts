@@ -19,6 +19,7 @@ export async function createDeliveryAddress(params: createAddressParams) {
   const address = await AddressEntity.save({
     ...params,
     country,
+    state: formatState(params.state),
     type: AddressType.DELIVERY_ADDRESS,
   });
 
@@ -50,7 +51,12 @@ export async function createAddress(params: createAddressParams) {
     return await AppDataSource.transaction(async (manager) => {
       const address = await manager
         .getRepository(AddressEntity)
-        .save({ ...params, type, country });
+        .save({
+          ...params,
+          type,
+          country,
+          state: formatState(params.state),
+        });
 
       await manager.getRepository(KycStepEntity).save({
         ownerId: userId,
@@ -81,4 +87,13 @@ async function ensureSupportedCountry(rawCountry: string): Promise<string> {
     throw new RouteError(errors.ADDRESS_NOT_SUPPORTED, 422);
   }
   return country;
+}
+
+function formatState(rawState: string): string {
+  return rawState
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/ state$/i, "")
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

@@ -1,6 +1,9 @@
 import axios from "axios";
 import { NextFunction, Request, Response } from "express";
 
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const axiosApi = async <T = any>(
   url: string,
   method: "get" | "post",

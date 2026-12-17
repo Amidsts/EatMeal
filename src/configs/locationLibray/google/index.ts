@@ -6,7 +6,7 @@ import {
 } from "controllers/location/types_location";
 import { axiosApi } from "utils/helpers";
 
-type GoogleAddressComponent = { long_name: string; types: string[] };
+type GoogleAddressComponent = { long_name: string; short_name?: string; types: string[] };
 type GoogleGeocodeResponse = {
   status: string;
   error_message?: string;
@@ -38,11 +38,13 @@ export const googleGeocoding: GeocodingProviderHandler = {
         .find(Boolean) ?? null;
     const street = [component("street_number"), component("route")].filter(Boolean).join(" ");
 
+    const country = best.address_components.find((c) => c.types.includes("country"));
     return {
       street: street || null,
       city: component("locality", "postal_town", "administrative_area_level_2"),
       state: component("administrative_area_level_1"),
       country: component("country"),
+      countryCode: country?.short_name?.toUpperCase() ?? null,
       formattedAddress: best.formatted_address,
     };
   },

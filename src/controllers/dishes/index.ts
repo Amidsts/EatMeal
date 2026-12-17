@@ -1,3 +1,4 @@
+import { UUID_PATTERN } from "utils/helpers";
 import { RouteError } from "configs/errors";
 import { DishEntity } from "models/dishes/dishes.entity";
 import { DishStatus } from "models/dishes/dishes.types";
@@ -15,9 +16,6 @@ const DISH_LOCKING_LISTING_STATUSES = [
   ListingStatus.SOLD_OUT,
   ListingStatus.CLOSED,
 ];
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function listCookDishes({
   cookId,

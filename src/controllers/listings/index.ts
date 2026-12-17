@@ -13,6 +13,8 @@ import { toMoney } from "utils/money";
 import { CreateListingInput, ListingPatch } from "./types_listings";
 import { ValidateListingParams, validateListingSchedule } from "./validation";
 
+export * from "./discovery";
+
 const logger = createLogger(ModuleType.Controller, "LISTINGS");
 
 const MAX_LIST_RANGE_DAYS = 30;

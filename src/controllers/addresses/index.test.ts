@@ -80,6 +80,14 @@ describe("KYC address: one per cook/rider, never overwritten", () => {
     });
   }
 
+  it("should store a KYC address state in canonical form", async () => {
+    stubUser(UserRole.COOK);
+
+    await createAddress({ userId: "user-1", ...input, state: " lagos state " });
+
+    expect(txAddressRepo.save.firstCall.args[0].state).to.equal("Lagos");
+  });
+
   it("should refuse a second address once the ADDRESS step is VERIFIED, without writing", async () => {
     stubUser(UserRole.COOK);
     findStep.resolves({
@@ -163,6 +171,19 @@ describe("Customer delivery addresses: many per customer, no KYC", () => {
     expect(txStub.called).to.equal(false);
     expect(findStep.called).to.equal(false);
   });
+
+  for (const [raw, canonical] of [
+    [" lagos  STATE ", "Lagos"],
+    ["Lagos State", "Lagos"],
+    ["federal capital territory", "Federal Capital Territory"],
+    ["AKWA   IBOM", "Akwa Ibom"],
+  ]) {
+    it(`should store state "${raw}" as "${canonical}"`, async () => {
+      await createDeliveryAddress({ userId: "user-1", ...input, state: raw });
+
+      expect(saveStub.firstCall.args[0].state).to.equal(canonical);
+    });
+  }
 
   it("should refuse a country not in ADDRESS_SUPPORTED_COUNTRIES (default NG)", async () => {
     const err = await createDeliveryAddress({

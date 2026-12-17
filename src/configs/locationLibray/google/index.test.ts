@@ -4,7 +4,11 @@ import { IntegrationError } from "configs/errors";
 import * as helpers from "utils/helpers";
 import { googleGeocoding } from "./index";
 
-const component = (long_name: string, ...types: string[]) => ({ long_name, types });
+const component = (long_name: string, ...types: string[]) => ({
+  long_name,
+  short_name: long_name === "Nigeria" ? "NG" : long_name,
+  types,
+});
 
 describe("googleGeocoding.reverse() maps Google's reverse geocoding response", () => {
   let axiosApi: sinon.SinonStub;
@@ -37,6 +41,7 @@ describe("googleGeocoding.reverse() maps Google's reverse geocoding response", (
       city: "Lekki",
       state: "Lagos",
       country: "Nigeria",
+      countryCode: "NG",
       formattedAddress: "12 Admiralty Way, Lekki Phase 1, Lagos, Nigeria",
     });
     expect(axiosApi.firstCall.args[2].params.latlng).to.equal("6.44741,3.47468");

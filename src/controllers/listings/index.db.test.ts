@@ -129,6 +129,7 @@ describe("cook listings controller", () => {
       const listing = await createListing(cook, input(dish.id));
       const row = await ListingEntity.findOneByOrFail({ id: listing.id });
 
+      expect(listing.timezone).to.equal("Africa/Lagos");
       expect(row).to.include({
         status: ListingStatus.DRAFT,
         version: 1,
@@ -303,7 +304,11 @@ describe("cook listings controller", () => {
 
       const published = await publishListing(cook, listing.id, 1);
 
-      expect(published).to.include({ status: ListingStatus.OPEN, version: 2 });
+      expect(published).to.include({
+        status: ListingStatus.OPEN,
+        version: 2,
+        timezone: "Africa/Lagos",
+      });
       expect(published.publishedAt?.getTime()).to.equal(NOW.getTime());
     });
 
@@ -420,6 +425,7 @@ describe("cook listings controller", () => {
         maxPortion: 20,
         maxPortionsPerOrder: 5,
         version: 2,
+        timezone: "Africa/Lagos",
       });
       expect(updated.deliveryDate.toISOString()).to.equal(
         "2026-12-18T23:00:00.000Z",
@@ -545,7 +551,7 @@ describe("cook listings controller", () => {
 
     it("should refuse the edit when the listing is published between read and write", async () => {
       const listing = await createListing(cook, input(dish.id));
-      const draftSnapshot = await getListing(cook, listing.id);
+      const draftSnapshot = await ListingEntity.findOneByOrFail({ id: listing.id });
       await publishListing(cook, listing.id, 1);
       await setRow(listing.id, `version = 1`);
       sinon
@@ -617,6 +623,10 @@ describe("cook listings controller", () => {
 
       const all = await getListings({ cookId: cook });
       expect(all.map((l) => l.id)).to.deep.equal([sooner.id, later.id]);
+      expect(all.map((l) => l.timezone)).to.deep.equal([
+        "Africa/Lagos",
+        "Africa/Lagos",
+      ]);
 
       const firstDay = await getListings({
         cookId: cook,

@@ -19,6 +19,7 @@ export type PublicListing = {
   maxPortionsPerOrder: number;
   remainingPortions: number;
   status: string;
+  timezone: string;
   dish: {
     name: string;
     description: string;

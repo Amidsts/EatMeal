@@ -28,6 +28,7 @@ const PUBLIC_COLUMNS = `
   dish.portion_description AS dish_portion_description,
   dish.dietary_tags AS dish_dietary_tags, dish.allergens AS dish_allergens,
   kitchenAddress.city AS pickup_city, kitchenAddress.state AS pickup_state,
+  kitchenAddress.country AS pickup_country,
   cp.kitchen_name, cp.kitchen_photo_urls`;
 
 const PUBLIC_JOINS = `
@@ -214,6 +215,7 @@ function toPublicListing(row: any): PublicListing {
     maxPortionsPerOrder: row.max_portions_per_order,
     remainingPortions: row.max_portion - row.reserved_portions,
     status: row.status,
+    timezone: countryTimezone(row.pickup_country),
     dish: {
       name: row.dish_name,
       description: row.dish_description,

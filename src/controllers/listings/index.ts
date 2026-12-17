@@ -19,10 +19,18 @@ const logger = createLogger(ModuleType.Controller, "LISTINGS");
 
 const MAX_LIST_RANGE_DAYS = 30;
 
-export async function getListing(cookId: string, listingId: string) {
+async function findCookListing(cookId: string, listingId: string) {
   const listing = await ListingEntity.findOneBy({ id: listingId, cookId });
   if (!listing) throw new RouteError(errors.LISTING_NOT_FOUND, 404);
   return listing;
+}
+
+export async function getListing(cookId: string, listingId: string) {
+  const [listing, timezone] = await Promise.all([
+    findCookListing(cookId, listingId),
+    getCookTimezone(cookId),
+  ]);
+  return { ...listing, timezone };
 }
 
 export async function createListing(cookId: string, input: CreateListingInput) {
@@ -65,7 +73,7 @@ export async function createListing(cookId: string, input: CreateListingInput) {
       maxPortionsPerOrder: input.maxPortionsPerOrder,
     });
     logger.info("listing draft created", { cookId, listingId: listing.id });
-    return listing;
+    return { ...listing, timezone };
   } catch (error: any) {
     if (
       error?.code === "23505" &&
@@ -108,12 +116,13 @@ export async function getListings({
     );
   }
 
-  return ListingEntity.createQueryBuilder("listing")
+  const listings = await ListingEntity.createQueryBuilder("listing")
     .where("listing.cook_id = :cookId", { cookId })
     .andWhere("listing.delivery_date BETWEEN :start AND :end", { start, end })
     .orderBy("listing.delivery_date", "ASC")
     .addOrderBy("listing.created_at", "ASC")
     .getMany();
+  return { listings, timezone };
 }
 
 export async function publishListing(
@@ -121,7 +130,7 @@ export async function publishListing(
   listingId: string,
   version: number,
 ) {
-  const listing = await getListing(cookId, listingId);
+  const listing = await findCookListing(cookId, listingId);
   if (listing.status !== ListingStatus.DRAFT) {
     throw new RouteError(
       { message: "only listings in draft can be published" },
@@ -164,7 +173,7 @@ export async function publishListing(
   }
 
   logger.info("listing published", { cookId, listingId });
-  return getListing(cookId, listingId);
+  return { ...(await findCookListing(cookId, listingId)), timezone };
 }
 
 export async function updateListing(params: ListingPatch) {
@@ -180,7 +189,7 @@ export async function updateListing(params: ListingPatch) {
     maxPortion,
     maxPortionsPerOrder,
   } = params;
-  const listing = await getListing(cookId, listingId);
+  const listing = await findCookListing(cookId, listingId);
   if (listing.version !== version) {
     throw new RouteError(errors.COMMON_CONFLICT, 409);
   }
@@ -233,5 +242,5 @@ export async function updateListing(params: ListingPatch) {
   }
 
   logger.info("listing updated", params);
-  return getListing(cookId, listingId);
+  return { ...(await findCookListing(cookId, listingId)), timezone };
 }

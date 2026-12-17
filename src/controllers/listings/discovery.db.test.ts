@@ -200,6 +200,7 @@ describe("discovery controller", () => {
         id: listing.id,
         remainingPortions: 6,
         price: "2500.000000",
+        timezone: "Africa/Lagos",
         secondsToDeadline:
           (listing.orderDeadline.getTime() - NOW.getTime()) / 1000,
       });
@@ -435,6 +436,7 @@ describe("discovery controller", () => {
       ]);
       expect(redisSet.firstCall.args.slice(2)).to.deep.equal(["EX", 60]);
       expect(fresh.remainingPortions).to.equal(10);
+      expect(fresh.timezone).to.equal("Africa/Lagos");
 
       redisGet
         .withArgs(`listing:${listing.id}`)

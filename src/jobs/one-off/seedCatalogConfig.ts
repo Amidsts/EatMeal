@@ -31,13 +31,6 @@ export const catalogConfig = {
     description:
       "Largest straight-line distance (metres) from the customer that discovery returns listings for",
   },
-  [ConfigKeys.PRICING_QUOTE_TTL_SECONDS]: {
-    value: 600,
-    valueType: ConfigValueType.NUMBER,
-    minValue: 60,
-    maxValue: 3_600,
-    description: "How long a price quote stays valid",
-  },
   [ConfigKeys.PRICING_DELIVERY_BASE_FEE]: {
     value: 500,
     valueType: ConfigValueType.NUMBER,
@@ -81,22 +74,6 @@ export const catalogConfig = {
     maxValue: 30_000,
     description:
       "Multiplier from straight-line to estimated road distance, in basis points (13000 = 1.3x)",
-  },
-  [ConfigKeys.PRICING_MEAL_COMMISSION_BPS]: {
-    value: 1_000,
-    valueType: ConfigValueType.NUMBER,
-    minValue: 0,
-    maxValue: 5_000,
-    description:
-      "Platform commission on the meal subtotal, in basis points (1000 = 10%)",
-  },
-  [ConfigKeys.PRICING_DELIVERY_COMMISSION_BPS]: {
-    value: 1_000,
-    valueType: ConfigValueType.NUMBER,
-    minValue: 0,
-    maxValue: 5_000,
-    description:
-      "Platform commission on the delivery fee, in basis points (1000 = 10%)",
   },
   [ConfigKeys.PRICING_SERVICE_FEE]: {
     value: 0,

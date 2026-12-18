@@ -10,7 +10,7 @@
 //   getCustomerCartItems,
 // } from "./util_cart";
 // import createLogger, { ModuleType } from "utils/logger";
-// import { addMoney, multiplyMoney } from "utils/money";
+// import { addValue, multiplyValue } from "utils/money";
 // import { errors } from "utils/errors";
 // import { UserRole } from "controllers/users/types_users";
 // import { acquireRedlock, releaseRedlock } from "configs/redlock";
@@ -140,9 +140,9 @@
 //   await getUser(customerId);
 //
 //   const { cartItems } = await getCustomerCartItems(customerId);
-//   const total = addMoney(
+//   const total = addValue(
 //     "0",
-//     ...cartItems.map((item) => multiplyMoney(item.meal.price, item.quantity)),
+//     ...cartItems.map((item) => multiplyValue(item.meal.price, item.quantity)),
 //   );
 //
 //   return { items: cartItems, total };

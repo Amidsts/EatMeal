@@ -10,7 +10,7 @@ import { initiatePaystackTransfer } from "controllers/paystack/client";
 import { getNumberConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
 import createLogger, { ModuleType } from "utils/logger";
-import { addMoney, compareMoney, toMoney } from "utils/money";
+import { addValue, compareValue, toMoney } from "utils/money";
 import { errors } from "utils/errors";
 import {
   applyPayoutEvent,
@@ -36,7 +36,7 @@ export async function requestPayout({
     ConfigKeys.PAYOUT_MIN_AMOUNT,
     DEFAULT_PAYOUT_MIN_AMOUNT,
   );
-  if (compareMoney(payoutAmount, minAmount) < 0) {
+  if (compareValue(payoutAmount, minAmount) < 0) {
     throw new RouteError({ message: errors.PAYOUT_BELOW_MINIMUM(minAmount) }, 400);
   }
 
@@ -165,7 +165,7 @@ async function checkDailyLimit(userId: string, amount: string): Promise<void> {
   if (dailyLimit <= 0) return;
 
   const withdrawnToday = await Payouts.getDailyTotal(userId);
-  if (compareMoney(addMoney(withdrawnToday, amount), dailyLimit) > 0) {
+  if (compareValue(addValue(withdrawnToday, amount), dailyLimit) > 0) {
     throw new RouteError({ message: errors.PAYOUT_DAILY_LIMIT_EXCEEDED }, 400);
   }
 }

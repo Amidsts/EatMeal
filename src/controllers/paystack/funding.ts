@@ -21,7 +21,7 @@ import { getNumberConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
 import { Provider } from "utils/types";
 import createLogger, { ModuleType } from "utils/logger";
-import { addMoney, compareMoney } from "utils/money";
+import { addValue, compareValue } from "utils/money";
 import { In } from "typeorm";
 
 const logger = createLogger(ModuleType.Controller, "WALLET_FUNDING");
@@ -262,8 +262,8 @@ async function verifyWalletFundingTransaction(
       userId: userId,
       currency: currency,
     });
-    const newUserBalance = addMoney(userAccountBalance?.balance ?? "0", amount);
-    if (compareMoney(newUserBalance, maxBalance) > 0) {
+    const newUserBalance = addValue(userAccountBalance?.balance ?? "0", amount);
+    if (compareValue(newUserBalance, maxBalance) > 0) {
       logger.info("wallet funding exceed max balance, parking", {
         providerReference,
         userId,

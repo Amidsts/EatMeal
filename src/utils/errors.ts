@@ -186,8 +186,7 @@ export const errors = {
     "A pending invitation already exists for this email",
 
   COMMON_CONFLICT: {
-    message:
-      "This item update was successfully, please refresh",
+    message: "This item update was successfully, please refresh",
     code: "4034",
   },
   DISH_NOT_FOUND: {
@@ -263,5 +262,13 @@ export const errors = {
     message:
       "This dish has orders on a published listing and cannot be changed",
     code: "4053",
+  },
+  MIXED_COOK_LISTINGS: {
+    message: "All items must be from the same cook and delivery date",
+    code: "4054",
+  },
+  COOK_KYC_INCOMPLETE: {
+    message: "This cook is not accepting orders yet",
+    code: "4055",
   },
 };

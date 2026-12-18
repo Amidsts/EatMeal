@@ -76,7 +76,7 @@ export async function discoverListings({
     throw new RouteError(errors.ADDRESS_NOT_SUPPORTED, 422);
   }
 
-  const [daysWindow, discoveryRadius, maxDeliveryDistance, roadFactorBps] =
+  const [daysWindow, discoveryRadius, maxRoadDistance, roadFactorBps] =
     await Promise.all([
       getNumberConfig(ConfigKeys.DELIVERY_DAYS_WINDOW, 14),
       getNumberConfig(ConfigKeys.MAX_DISCOVERY_RADIUS_M, 25_000),
@@ -95,13 +95,14 @@ export async function discoverListings({
     return { date: deliveryDate, count: 0, items: [], nextCursor: null };
   }
 
-  // road_distance = 1.3 x Straight_line_distance
-  // 1.3 converted to BPS is 13_000BPS (i.e 1.3 x 10_000)
+  // PostGIS measures straight-line distance; couriers drive roads, which are longer.
+  //   road = straight x roadFactorBps / 10_000   (13_000 bps = 1.3x)
+  // The delivery limit is on road distance, so solve for the straight-line search radius:
+  //   straight <= road x 10_000 / roadFactorBps
+  // e.g. 10 km limit at 1.3x -> 7,692 m radius. Capped by the general discovery radius.
 
-  const newDiscoveryRadius = Math.min(
-    discoveryRadius,
-    (maxDeliveryDistance * 10_000) / roadFactorBps,
-  );
+  const straightLineDistance = (maxRoadDistance * 10_000) / roadFactorBps;
+  const newDiscoveryRadius = Math.min(discoveryRadius, straightLineDistance);
   const params: unknown[] = [];
   const p = (value: unknown) => `$${params.push(value)}`;
 

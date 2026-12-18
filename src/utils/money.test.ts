@@ -1,14 +1,14 @@
 import Big from "big.js";
 import { expect } from "chai";
 import {
-  addMoney,
-  compareMoney,
+  addValue,
+  compareValue,
   koboToNaira,
-  multiplyMoney,
-  negateMoney,
-  percentOfMoney,
-  scaleMoney,
-  subtractMoney,
+  multiplyValue,
+  negateValue,
+  percentOfValue,
+  calculateValue,
+  subtractValue,
   toMoney,
 } from "./money";
 
@@ -39,24 +39,24 @@ describe("toMoney() accepts exact numbers with up to 6 decimal places", () => {
 
   it("should never print a negative zero", () => {
     expect(toMoney("-0")).to.equal("0.000000");
-    expect(negateMoney("0")).to.equal("0.000000");
-    expect(subtractMoney("1.5", "1.5")).to.equal("0.000000");
+    expect(negateValue("0")).to.equal("0.000000");
+    expect(subtractValue("1.5", "1.5")).to.equal("0.000000");
   });
 });
 
 describe("exact arithmetic", () => {
   it("should add, subtract and multiply without float error", () => {
-    expect(addMoney("0.1", "0.2")).to.equal("0.300000");
-    expect(addMoney()).to.equal("0.000000");
-    expect(subtractMoney("0.3", "0.1")).to.equal("0.200000");
-    expect(multiplyMoney("19.99", 3)).to.equal("59.970000");
-    expect(() => multiplyMoney("1", 1.5)).to.throw("multiplied by an integer");
+    expect(addValue("0.1", "0.2")).to.equal("0.300000");
+    expect(addValue()).to.equal("0.000000");
+    expect(subtractValue("0.3", "0.1")).to.equal("0.200000");
+    expect(multiplyValue("19.99", 3)).to.equal("59.970000");
+    expect(() => multiplyValue("1", 1.5)).to.throw("multiplied by an integer");
   });
 
   it("should compare as -1, 0 or 1", () => {
-    expect(compareMoney("1.10", "1.1")).to.equal(0);
-    expect(compareMoney("-1", "0.000001")).to.equal(-1);
-    expect(compareMoney("10", "9.999999")).to.equal(1);
+    expect(compareValue("1.10", "1.1")).to.equal(0);
+    expect(compareValue("-1", "0.000001")).to.equal(-1);
+    expect(compareValue("10", "9.999999")).to.equal(1);
   });
 
   it("should convert kobo to naira, even if Big.DP is changed elsewhere", () => {
@@ -74,22 +74,22 @@ describe("exact arithmetic", () => {
   });
 });
 
-describe("percentOfMoney() rounds half up to the given decimals", () => {
+describe("percentOfValue() rounds half up to the given decimals", () => {
   it("should round to the requested places", () => {
-    expect(percentOfMoney("10.05", 50, 2)).to.equal("5.030000");
-    expect(percentOfMoney("10.04", 50, 2)).to.equal("5.020000");
-    expect(percentOfMoney("2.50", 100, 0)).to.equal("3.000000");
-    expect(percentOfMoney("-2.50", 100, 0)).to.equal("-3.000000");
+    expect(percentOfValue("10.05", 50, 2)).to.equal("5.030000");
+    expect(percentOfValue("10.04", 50, 2)).to.equal("5.020000");
+    expect(percentOfValue("2.50", 100, 0)).to.equal("3.000000");
+    expect(percentOfValue("-2.50", 100, 0)).to.equal("-3.000000");
   });
 
   it("should reject a non-integer percent or out-of-range decimals", () => {
-    expect(() => percentOfMoney("1", 1.5, 2)).to.throw("invalid percent/decimals");
-    expect(() => percentOfMoney("1", 1, 7)).to.throw("invalid percent/decimals");
-    expect(() => percentOfMoney("1", 1, 2.5)).to.throw("invalid percent/decimals");
+    expect(() => percentOfValue("1", 1.5, 2)).to.throw("invalid percent/decimals");
+    expect(() => percentOfValue("1", 1, 7)).to.throw("invalid percent/decimals");
+    expect(() => percentOfValue("1", 1, 2.5)).to.throw("invalid percent/decimals");
   });
 });
 
-describe("scaleMoney() multiplies money by a ratio and rounds half up to 2 decimals", () => {
+describe("calculateValue() multiplies money by a ratio and rounds half up to 2 decimals", () => {
   const cases: [string, number, number, string, string][] = [
     ["10% of 1000.00", 1000, 10000, "1000.00", "100.000000"],
     ["zero bps", 0, 10000, "1234.56", "0.000000"],
@@ -106,12 +106,12 @@ describe("scaleMoney() multiplies money by a ratio and rounds half up to 2 decim
 
   for (const [name, numerator, denominator, value, expected] of cases) {
     it(`should handle ${name}`, () => {
-      expect(scaleMoney(value, numerator, denominator)).to.equal(expected);
+      expect(calculateValue(value, numerator, denominator)).to.equal(expected);
     });
   }
 
   it("should reject a non-integer or non-positive ratio", () => {
-    expect(() => scaleMoney("1", 1.5, 10000)).to.throw("invalid ratio");
-    expect(() => scaleMoney("1", 1, 0)).to.throw("invalid ratio");
+    expect(() => calculateValue("1", 1.5, 10000)).to.throw("invalid ratio");
+    expect(() => calculateValue("1", 1, 0)).to.throw("invalid ratio");
   });
 });

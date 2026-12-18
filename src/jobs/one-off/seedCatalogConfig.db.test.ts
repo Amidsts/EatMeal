@@ -16,14 +16,14 @@ describe("seedCatalogConfig()", () => {
   it("should not overwrite a value an admin changed when re-run", async () => {
     await seedCatalogConfig();
     await ConfigEntryEntity.update(
-      { key: ConfigKeys.PRICING_MEAL_COMMISSION_BPS },
+      { key: ConfigKeys.PRICING_SERVICE_FEE },
       { value: 1500 },
     );
 
     await seedCatalogConfig();
 
     const row = await ConfigEntryEntity.findOneByOrFail({
-      key: ConfigKeys.PRICING_MEAL_COMMISSION_BPS,
+      key: ConfigKeys.PRICING_SERVICE_FEE,
     });
     expect(row.value).to.equal(1500);
   });

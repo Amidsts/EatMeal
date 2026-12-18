@@ -15,30 +15,30 @@ export function koboToNaira(kobo: number): string {
   return format(new Big(kobo).times("0.01"));
 }
 
-export function addMoney(...values: (string | number)[]): string {
+export function addValue(...values: (string | number)[]): string {
   return format(values.reduce<Big>((sum, value) => sum.plus(new Big(value)), new Big(0)));
 }
 
-export function subtractMoney(a: string | number, b: string | number): string {
+export function subtractValue(a: string | number, b: string | number): string {
   return format(new Big(a).minus(new Big(b)));
 }
 
-export function negateMoney(value: string | number): string {
+export function negateValue(value: string | number): string {
   return format(new Big(value).neg());
 }
 
-export function multiplyMoney(value: string | number, quantity: number): string {
+export function multiplyValue(value: string | number, quantity: number): string {
   if (!Number.isInteger(quantity)) {
     throw new Error(`money can only be multiplied by an integer: ${quantity}`);
   }
   return format(new Big(value).times(quantity));
 }
 
-export function compareMoney(a: string | number, b: string | number): number {
+export function compareValue(a: string | number, b: string | number): number {
   return new Big(a).cmp(new Big(b));
 }
 
-export function percentOfMoney(
+export function percentOfValue(
   value: string | number,
   percent: number,
   decimals = 2,
@@ -56,7 +56,7 @@ export function percentOfMoney(
   );
 }
 
-export function scaleMoney(
+export function calculateValue(
   value: string | number,
   numerator: number,
   denominator: number,

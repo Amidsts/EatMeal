@@ -11,7 +11,7 @@ import {
 } from "typeorm";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { AppDataSource } from "models/datasource";
-import { compareMoney, negateMoney } from "utils/money";
+import { compareValue, negateValue } from "utils/money";
 import { ReferenceType } from "./type";
 
 const POSITIVE_DECIMAL = /^\d+(\.\d{1,6})?$/;
@@ -111,7 +111,7 @@ export class LedgerEntriesEntity extends BaseEntity {
     },
     manager?: EntityManager,
   ) {
-    if (!POSITIVE_DECIMAL.test(amount) || compareMoney(amount, "0") <= 0) {
+    if (!POSITIVE_DECIMAL.test(amount) || compareValue(amount, "0") <= 0) {
       throw new Error(`invalid ledger amount: ${amount}`);
     }
     if (senderId === recipientId) {
@@ -127,7 +127,7 @@ export class LedgerEntriesEntity extends BaseEntity {
           referenceId,
           userId: senderId,
           currency,
-          amount: negateMoney(amount),
+          amount: negateValue(amount),
         },
         {
           referenceType,

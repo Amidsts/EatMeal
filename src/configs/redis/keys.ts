@@ -8,7 +8,6 @@ export const redisKeys = {
   userRateLimitKey: (userId: string, scope: string) =>
     `rl:user:${scope}:${userId}`,
   configKey: (key: string) => `config:${key}`,
-  quoteKey: (quoteId: string) => `quote:${quoteId}`,
   listingKey: (listingId: string) => `listing:${listingId}`,
   // Rounded to 5 decimals (~1 m) so nearby pins share a cache entry.
   geoReverseKey: (lat: number, lng: number) =>

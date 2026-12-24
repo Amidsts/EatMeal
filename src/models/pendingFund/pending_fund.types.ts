@@ -1,12 +1,12 @@
 export enum PendingFundStatus {
   PENDING = "PENDING",
-  RESOLVED = "RESOLVED",
-  VOIDED = "VOIDED",
-  REVERSED = "REVERSED"
+  RELEASED = "RELEASED",
+  CANCELED = "CANCELED",
 }
 
 export enum PendingFundReferenceType {
   ORDER = "ORDER",
+  PAYOUT = "PAYOUT",
   WALLET_FUNDING = "WALLET_FUNDING",
 }
 

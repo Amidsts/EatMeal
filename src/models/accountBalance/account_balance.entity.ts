@@ -21,10 +21,10 @@ export class AccountBalanceEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "user_id", type: "varchar" })
+  @Column({ name: "user_id", type: "text" })
   userId: string;
 
-  @Column({ name: "currency", type: "varchar" })
+  @Column({ name: "currency", type: "char", length: 3, default: Currency.NGN })
   currency: Currency;
 
   @Column({

@@ -6,11 +6,16 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   BaseEntity,
+  Check,
   FindOptionsWhere,
   Index,
 } from "typeorm";
 
 @Entity({ name: "users" })
+@Check(
+  "CHK_users_phone_number_required",
+  `"phone_number" IS NOT NULL OR "role" IS NOT DISTINCT FROM 'SYSTEM'`,
+)
 export class UserEntity extends BaseEntity {
   @PrimaryColumn({ type: "text", default: () => "gen_random_uuid()::text" })
   id: string;
@@ -32,6 +37,7 @@ export class UserEntity extends BaseEntity {
   @Column({
     name: "phone_number",
     type: "varchar",
+    nullable: true,
   })
   phoneNumber: string;
 

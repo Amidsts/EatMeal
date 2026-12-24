@@ -2,7 +2,7 @@ export enum WalletFundingStatus {
   PENDING = "PENDING",
   // claimed by the charge webhook flow (atomic PENDING -> PROCESSING)
   PROCESSING = "PROCESSING",
-  // ledger entries exist but the SETTLED stamp failed; sweeper finishes it
+  // ledger entries exist but the SETTLED stamp failed; processStaleWalletFundings finishes it
   POSTED = "POSTED",
   SETTLED = "SETTLED",
   FAILED = "FAILED",

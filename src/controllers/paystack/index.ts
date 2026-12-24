@@ -61,7 +61,7 @@ export async function queueWebhookEvent(
  * Not wired to a scheduler yet — call this from a cron/periodic-job runner
  * once one exists in this codebase.
  */
-// export async function sweepStuckPaystackWebhookEvents(
+// export async function processStalePaystackWebhookEvents(
 //   olderThanMinutes: number = 5,
 // ): Promise<void> {
 //   const stuck = await WebhookEventEntity.getStuckEvents(olderThanMinutes);
@@ -93,10 +93,12 @@ export async function processWebhookEvent(data: {
   const payload = webhookEvent.payload as unknown as PaystackWebhookEvent;
   const eventType = (payload?.event ?? "").split(".")[0];
   switch (eventType) {
+    // charge: paystack has collected money
     case "charge":
       await processChargeEvent(payload as PaystackChargeWebhookEvent);
       break;
 
+      // transfer: paystack is sending money out
     case "transfer":
       await processTransferEvent(payload as PaystackTransferWebhookEvent);
       break;

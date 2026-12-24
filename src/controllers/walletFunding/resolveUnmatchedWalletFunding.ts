@@ -13,11 +13,12 @@ import { ConfigKeys } from "controllers/config/configKeys";
 import { creditWalletFunding } from "controllers/paystack/funding";
 import { resolveParkedPendingFund } from "controllers/walletFunding";
 import { submitPayout } from "controllers/payout/requestPayout";
-import { WALLET_FUNDING_REFUND_KIND } from "controllers/payout/applyPayoutEvent";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Controller, "WALLET_FUNDING_OPS");
+
+const WALLET_FUNDING_REFUND_KIND = "wallet_funding_refund";
 
 /**
  * Ops matches a parked (AWAITING_APPROVAL) wallet funding to a user:
@@ -53,7 +54,7 @@ export async function resolveUnmatchedWalletFunding({
       });
       if (!posted) throw error;
 
-      // money moved, SETTLED stamp failed: the sweeper finishes it
+      // money moved, SETTLED stamp failed: processStaleWalletFundings finishes it
       await WalletFundingEntity.updateWalletFunding(
         {
           id: walletFundingId,
@@ -104,7 +105,7 @@ export async function refundUnmatchedWalletFunding({
     walletFundingId,
     async (walletFunding) => {
       ({ payout: refund } = await Payouts.insertData({
-        reference: `wallet_funding_refund_${walletFundingId}`,
+        providerReference: `wallet_funding_refund_${walletFundingId}`,
         // the unmatched sender has no users row; base_ngn owns the refund
         userId: getBaseUserId(walletFunding.currency),
         amount: walletFunding.amount,

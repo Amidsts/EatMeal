@@ -1,53 +1,18 @@
 export const errors = {
   INVALID_TOKEN: "invalid token",
   ACCOUNT_SUSPENDED: "Your account is suspended. You can only view your data",
-  NOT_A_COOK: (name: string) => `${name} is not a cook`,
   NOT_A_CUSTOMER: (name: string) => `${name} is not a customer`,
-  ORDER_NOT_FOUND: "Order not found",
-  ONLY_CUSTOMERS_CAN_PAY_FOR_ORDER: "Only customers can pay for an order",
-  ORDER_NOT_AWAITING_PAYMENT: "Order is not awaiting payment",
-  ORDER_PAYMENT_WINDOW_EXPIRED: "Order has expired",
   CART_UPDATE_IN_PROGRESS: "Your cart is being updated, please try again",
   //   CANNOT_ORDER_OWN_MEAL: (mealName: string) =>
   //     `You cannot add your own meal (${mealName}) to your cart`,
   //   CANNOT_ADD_MEAL_TO_CART: (mealId: string) =>
   //     `Meal ${mealId} could not be added to your cart: meal not found or invalid quantity`,
-  INSUFFICIENT_WALLET_BALANCE: "Insufficient wallet balance",
-  WALLET_PAYMENT_LOCK_HELD: (walletId: string) =>
-    `wallet payment lock held for wallet ${walletId}`,
-  WALLET_NOT_FOUND: (walletId: string) => `Wallet not found: ${walletId}`,
-  INVALID_ORDER_AMOUNT: "Order amount is invalid",
-  ORDER_STATUS_NOT_ALLOWED: (action: string) =>
-    `Order status does not allow this action: ${action}`,
-  ORDER_ALREADY_IN_PROGRESS:
-    "This order has already been picked-up/offered and cannot be cancelled",
-  ORDER_CANCEL_IN_PROGRESS: "This order is already being cancelled",
-  ORDER_CREATE_IN_PROGRESS: "Your order is already being placed",
-  DELIVERY_NOT_FOUND: "Delivery not found",
-  DELIVERY_ILLEGAL_TRANSITION: (status: string) =>
-    `This action is not allowed while the delivery is ${status}`,
-  DELIVERY_ESCROW_MISMATCH:
-    "Delivery cannot be completed right now, please contact support",
-  OFFER_NOT_FOUND: "Offer not found",
-  OFFER_EXPIRED: "This offer has expired",
-  // OFFER_ALREADY_RESOLVED: "This offer has already been resolved",
-  OFFER_ALREADY_TAKEN: "This delivery has already been taken by another rider",
-  OFFER_DECLINED: "This offer was previously declined",
-  RIDER_BUSY: "You already have an active delivery",
-  COOK_EARNING_WALLET_REQUIRED:
-    "Please create your wallet before marking orders as ready",
-  RIDER_EARNING_WALLET_REQUIRED:
-    "Please create your wallet before going online",
-  ORDER_NOT_OWNED_BY_COOK: "This order does not belong to this cook",
-  UNABLE_TO_ACCEPT_OFFER: "unable to accept delivery offer",
-  UNABLE_TO_UPDATE_DELIVERY_OFFERING: (reason: string) =>
-    `delivery ${reason} not allowed`,
   PAYOUT_BELOW_MINIMUM: (min: number) =>
     `payout amount must be at least ${min}`,
   PAYOUT_IN_PROGRESS: "A payout is already in progress",
   PAYOUT_DAILY_LIMIT_EXCEEDED: "Daily payout limit exceeded",
+  PAYOUT_ABOVE_MAXIMUM: (max: number) => `payout amount must be at most ${max}`,
   IDEMPOTENCY_KEY_REUSED: "Idempotency-Key already used for another request",
-  IDEMPOTENCY_KEY_REQUIRED: "Idempotency-Key header is required",
   PAYOUT_ACCOUNT_MISSING: "Please set up a payout bank account first",
   WALLET_FUNDING_NOT_FOUND: "Wallet funding not found",
   WALLET_FUNDING_NOT_AWAITING_APPROVAL:
@@ -55,10 +20,6 @@ export const errors = {
   WALLET_FUNDING_IN_PROGRESS: "This wallet funding is already being processed",
   WALLET_OPS_NOT_ALLOWED: "admin not allowed to manage wallet fundings",
   NUBAN_NOT_FOUND: "Please claim your NUBAN before funding your wallet",
-  NUBAN_CLAIM_IN_PROGRESS: "Your NUBAN is already being created",
-  ORDER_PAYMENT_IN_PROGRESS: "This order is already being paid",
-  ORDER_PENDING_FUND_MISSING: (orderId: string) =>
-    `order ${orderId} has no pending fund`,
   CONFIG_NOT_ALLOWED: "admin not allowed to manage config",
   CONFIG_KEY_UNKNOWN: (key: string) => `Config key "${key}" not found`,
   CONFIG_VALUE_INVALID: (key: string, valueType: string) =>
@@ -93,10 +54,6 @@ export const errors = {
     message: "This code has expired, please request a new one",
     code: "4004",
   },
-  OTP_SEND_FAILED: {
-    message: "We could not send your code, please try again",
-    code: "4007",
-  },
   SESSION_EXPIRED: {
     message: "Session expired. Please login again",
     code: "4008",
@@ -120,16 +77,6 @@ export const errors = {
     message: "This role cannot be chosen",
     code: "4014",
   },
-  ONBOARDING_EMAIL_NOT_VERIFIED: "Please verify your email first",
-  ONBOARDING_ROLE_SELECTION_IN_PROGRESS: "Your role is already being set",
-  ONBOARDING_PROFILE_INCOMPLETE: {
-    message: "Please complete your profile first",
-    code: "4015",
-  },
-  ONBOARDING_PROFILE_LOCKED: (reason: string) => ({
-    message: `This change is not allowed while you have ${reason}`,
-    code: "4016",
-  }),
   ADDRESS_NOT_SUPPORTED: {
     message: "This address is out of scope",
     code: "4017",
@@ -218,10 +165,6 @@ export const errors = {
     message: "This dish already has a listing for that delivery date",
     code: "4041",
   },
-  LISTING_CAP_BELOW_RESERVED: {
-    message: "Portion cap cannot be lower than the portions already ordered",
-    code: "4042",
-  },
   LISTING_NOT_OPEN: {
     message: "This listing is not taking orders",
     code: "4043",
@@ -241,14 +184,6 @@ export const errors = {
   PRICING_OUT_OF_RANGE: {
     message: "This address is too far from the kitchen",
     code: "4048",
-  },
-  PRICING_QUOTE_EXPIRED: {
-    message: "This price has expired, please review the new price",
-    code: "4049",
-  },
-  PRICING_QUOTE_CHANGED: {
-    message: "The price has changed, please review the new price",
-    code: "4050",
   },
   GEO_LOOKUP_FAILED: {
     message: "We could not look up this location, please try again",
@@ -271,4 +206,36 @@ export const errors = {
     message: "This cook is not accepting orders yet",
     code: "4055",
   },
+  WALLET_NOT_FOUND: {
+    message: "Wallet not found",
+    code: "4056",
+  },
+  WALLET_INSUFFICIENT_BALANCE: {
+    message: "Your available balance is not enough",
+    code: "4057",
+  },
+  TRANSFER_NOT_FOUND: {
+    message: "Transfer not found",
+    code: "4058",
+  },
+  TRANSFER_QUOTE_NOT_FOUND: {
+    message: "Transfer quote not found",
+    code: "4060",
+  },
+  TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE: (quoteId: string) =>
+    `transfer quote ${quoteId} amount is not positive`,
+  TRANSFER_QUOTE_CHANGES_CURRENCY: (quoteId: string) =>
+    `transfer quote ${quoteId} changes currency`,
+  TRANSFER_QUOTE_USED: (quoteId: string) =>
+    `transfer quote ${quoteId} already used`,
+  TRANSFER_ALREADY_EXECUTED: (transferId: string) =>
+    `transfer ${transferId} was executed concurrently`,
+  TRANSFER_INVARIANT_VIOLATION: (reason: string) =>
+    `transfer invariant violated: ${reason}`,
+  PAYOUT_NOT_FOUND: (reference: string) => `unknown payout ${reference}`,
+  PAYOUT_STATUS_NOT_ALLOWED: (
+    action: string,
+    payoutId: string,
+    status: string,
+  ) => `cannot ${action} payout ${payoutId} in status ${status}`,
 };

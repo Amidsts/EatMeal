@@ -1,23 +1,26 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
+  BaseEntity,
+  Check,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
-  BaseEntity,
-  FindOptionsWhere,
+  Entity,
+  EntityManager,
   Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from "typeorm";
+import { UserEntity } from "models/users/users.entity";
+import { Currency } from "utils/types";
 import {
   PendingFundReferenceType,
   PendingFundStatus,
 } from "./pending_fund.types";
 
-// Money held inside the platform that isn't (yet) in a real balance
 @Index(["referenceType", "referenceId"], { unique: true })
-@Index(["referenceType", "status", "createdAt"], {
-  where: `"status" = 'pending'`,
-})
+@Index(["userId", "status"])
+@Check("CHK_pending_funds_amount_positive", `"amount" > 0`)
 @Entity({ name: "pending_funds" })
 export class PendingFundEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
@@ -26,25 +29,25 @@ export class PendingFundEntity extends BaseEntity {
   @Column({
     name: "status",
     type: "varchar",
-    length: 20,
+    length: 40,
     default: PendingFundStatus.PENDING,
   })
   status: PendingFundStatus;
 
+  @Column({ name: "user_id", type: "text" })
+  userId: string;
+
   @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
   amount: string;
 
-  @Column({ name: "currency", type: "varchar", length: 3, default: "NGN" })
-  currency: string;
+  @Column({ name: "currency", type: "char", length: 3 })
+  currency: Currency;
 
-  @Column({ name: "reference_type", type: "varchar", length: 20 })
+  @Column({ name: "reference_type", type: "varchar", length: 40 })
   referenceType: PendingFundReferenceType;
 
   @Column({ name: "reference_id", type: "uuid" })
   referenceId: string;
-
-  @Column({ name: "metadata", type: "jsonb" })
-  metadata: {};
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -52,40 +55,28 @@ export class PendingFundEntity extends BaseEntity {
   @UpdateDateColumn({ name: "updated_at", type: "timestamp with time zone" })
   updatedAt: Date;
 
-  static async getPendingFund(
-    criteria: FindOptionsWhere<PendingFundEntity>,
-  ): Promise<PendingFundEntity | null> {
-    return this.getRepository().findOne({ where: criteria });
-  }
+  @ManyToOne(() => UserEntity)
+  @JoinColumn({ name: "user_id" })
+  user: UserEntity;
 
-  static async insertData(
-    data: Partial<PendingFundEntity>,
-  ): Promise<PendingFundEntity> {
-    await this.getRepository()
-      .createQueryBuilder()
-      .insert()
-      .into(PendingFundEntity)
-      .values(data)
-      .orIgnore()
-      .execute();
-
-    return (await this.getRepository().findOne({
-      where: {
-        referenceType: data.referenceType,
-        referenceId: data.referenceId,
-      },
-    }))!;
-  }
-
-  static async transition(
-    id: string,
-    from: PendingFundStatus,
-    to: PendingFundStatus,
-    metadata?: Record<string, unknown>,
+  static async closePendingFund(
+    {
+      referenceType,
+      referenceId,
+      status,
+    }: {
+      referenceType: PendingFundReferenceType;
+      referenceId: string;
+      status: PendingFundStatus.RELEASED | PendingFundStatus.CANCELED;
+    },
+    manager?: EntityManager,
   ): Promise<boolean> {
-    const result = await this.getRepository().update(
-      { id, status: from },
-      { status: to, ...(metadata ? { metadata } : {}) },
+    const repo = manager
+      ? manager.getRepository(PendingFundEntity)
+      : this.getRepository();
+    const result = await repo.update(
+      { referenceType, referenceId, status: PendingFundStatus.PENDING },
+      { status },
     );
     return result.affected === 1;
   }

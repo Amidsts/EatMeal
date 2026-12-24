@@ -1,37 +1,52 @@
-import { PayoutEvent } from "models/payout/payout.types";
-import { PaystackTransferWebhookEvent } from "controllers/paystack/types_paystack";
+import { verifyPaystackTransfer } from "controllers/paystack/client";
+import {
+  PaystackTransferStatus,
+  PaystackTransferWebhookEvent,
+} from "controllers/paystack/types_paystack";
 import createLogger, { ModuleType } from "utils/logger";
-import { applyPayoutEvent } from "./applyPayoutEvent";
+import { failPayout, settlePayout } from "./index";
 
 const logger = createLogger(ModuleType.Controller, "TRANSFER_WEBHOOK");
 
-const transferWebhookEvent: Record<
+const webhookTransferStatus: Record<
   PaystackTransferWebhookEvent["event"],
-  PayoutEvent
+  PaystackTransferStatus
 > = {
-  "transfer.success": PayoutEvent.SUCCESS,
-  "transfer.failed": PayoutEvent.FAILED,
-  "transfer.reversed": PayoutEvent.REVERSED,
+  "transfer.success": "success",
+  "transfer.failed": "failed",
 };
 
-/** transfer.* webhooks route through the same applyPayoutEvent as the API and sweeper. */
 export async function processTransferEvent(
   payload: PaystackTransferWebhookEvent,
 ): Promise<void> {
-  const event = transferWebhookEvent[payload.event];
-  const reference = payload.data?.reference;
-  if (!event || !reference) {
-    logger.info("ignoring transfer webhook event", {
-      event: payload.event,
+  const { event, data } = payload;
+  const eventStatus = webhookTransferStatus[event];
+  const reference = data?.reference;
+  if (!eventStatus || !reference) {
+    logger.info("ignoring transfer webhook event", { event, reference });
+    return;
+  }
+
+  //NOTE: check if reference could have text prefix, if so, remove before sending to paystack
+  const { status: providerStatus } = await verifyPaystackTransfer(reference);
+  if (providerStatus !== eventStatus) {
+    logger.info("transfer webhook does not match paystack status, ignoring", {
+      event,
       reference,
+      providerStatus,
     });
     return;
   }
 
-  await applyPayoutEvent(reference, event, {
-    transferCode: payload.data?.transfer_code,
-    // data.reason is the transfer narration we sent; the outcome is in
-    // gateway_response
-    reason: payload.data?.gateway_response ?? undefined,
-  });
+  switch (event) {
+    case "transfer.success":
+      await settlePayout(reference, data);
+      break;
+    case "transfer.failed":
+      await failPayout(reference, {
+        reason: data.gateway_response ?? "failed",
+        transfer: data,
+      });
+      break;
+  }
 }

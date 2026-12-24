@@ -298,7 +298,7 @@ async function buildVerificationData({
   };
 }
 
-export async function sweepDiditWebhookEvents(
+export async function processStaleDiditWebhookEvents(
   olderThanMinutes = 5,
 ): Promise<void> {
   const stuck = await WebhookEventEntity.getStuckEvents(

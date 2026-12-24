@@ -31,6 +31,18 @@ export type CreatePayoutRecipientResult = {
   recipientCode: string;
 } | null;
 
+export interface InitiatePayoutParams {
+  amount: string;
+  currency: Currency;
+  recipientCode: string;
+  reference: string;
+}
+
+export interface InitiatePayoutResult {
+  providerTransferId?: string;
+  data: unknown;
+}
+
 export interface TransactionProviderHandler<TVerified = unknown> {
   createNuban: (user: UserEntity) => Promise<Nubans>;
   initializeTransaction: (
@@ -40,4 +52,5 @@ export interface TransactionProviderHandler<TVerified = unknown> {
   createPayoutRecipient: (
     params: CreatePayoutRecipientParams,
   ) => Promise<CreatePayoutRecipientResult>;
+  initiatePayout: (params: InitiatePayoutParams) => Promise<InitiatePayoutResult>;
 }

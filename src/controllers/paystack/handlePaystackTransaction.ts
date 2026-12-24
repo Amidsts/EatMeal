@@ -11,6 +11,8 @@ import {
   CreatePayoutRecipientParams,
   CreatePayoutRecipientResult,
   InitializeTransactionParams,
+  InitiatePayoutParams,
+  InitiatePayoutResult,
   InitializeTransactionResult,
   TransactionProviderHandler,
 } from "controllers/providers/types_providers";
@@ -22,6 +24,7 @@ import {
   fetchPaystackTransaction,
   resolveBankAccount,
   createTransferRecipient,
+  initiatePaystackTransfer,
 } from "./client";
 import {
   PaystackInitializedTransaction,
@@ -153,6 +156,22 @@ export const handlePaystack: TransactionProviderHandler<PaystackTransactionRespo
         accountName: resolved.account_name,
         bankName: recipient.details.bank_name,
         recipientCode: recipient.recipient_code,
+      };
+    },
+
+    async initiatePayout({
+      amount,
+      recipientCode,
+      reference,
+    }: InitiatePayoutParams): Promise<InitiatePayoutResult> {
+      const body = await initiatePaystackTransfer({
+        amountKobo: Math.round(Number(amount) * 100),
+        recipientCode,
+        reference,
+      });
+      return {
+        providerTransferId: body?.data?.transfer_code,
+        data: body?.data,
       };
     },
   };

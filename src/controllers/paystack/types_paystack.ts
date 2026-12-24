@@ -252,7 +252,7 @@ export type PaystackChargeWebhookEvent = {
 };
 
 export type PaystackTransferWebhookEvent = {
-  event: "transfer.success" | "transfer.failed" | "transfer.reversed";
+  event: "transfer.success" | "transfer.failed";
   data: PaystackTransfer;
 };
 

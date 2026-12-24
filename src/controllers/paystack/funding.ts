@@ -88,7 +88,7 @@ async function handleChargeSuccess(
 }
 
 /**
- * providerMetadata stores the webhook payload per status. The sweeper re-runs
+ * providerMetadata stores the webhook payload per status. processStaleWalletFundings re-runs
  * without a webhook payload, so no metadata is written on that path.
  */
 function webhookMetadata(
@@ -204,7 +204,7 @@ export async function processWalletFunding(
         return;
       }
 
-      // left PROCESSING: the sweeper re-runs it after STUCK_FUNDING_MINUTES
+      // left PROCESSING: processStaleWalletFundings re-runs it after STUCK_FUNDING_MINUTES
       logger.error("wallet funding failed before posting", {
         walletFundingId: walletFunding.id,
         error: error?.message,

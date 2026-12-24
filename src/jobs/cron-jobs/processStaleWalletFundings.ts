@@ -10,14 +10,14 @@ import {
 } from "controllers/paystack/funding";
 import createLogger, { ModuleType } from "utils/logger";
 
-const logger = createLogger(ModuleType.Job, "SWEEP_WALLET_FUNDINGS");
+const logger = createLogger(ModuleType.Job, "PROCESS_STALE_WALLET_FUNDINGS");
 
 /**
  * Recovers rows a crashed or failed funding flow left behind:
  * PROCESSING (stale) -> SETTLED if entries exist, else re-run;
  * POSTED -> SETTLED.
  */
-export async function sweepWalletFundings(): Promise<void> {
+export async function processStaleWalletFundings(): Promise<void> {
   const walletFundings = await WalletFundingEntity.find({
     where: 
       {
@@ -32,7 +32,7 @@ export async function sweepWalletFundings(): Promise<void> {
 
   if (!walletFundings.length) return;
 
-  logger.info("sweeping stuck wallet fundings", {
+  logger.info("processing stale wallet fundings", {
     count: walletFundings.length,
   });
 
@@ -68,7 +68,7 @@ async function recoverWalletFunding(
         WalletFundingStatus.SETTLED,
         {
           fromStatus: walletFunding.status,
-          recoveredBy: "sweeper",
+          recoveredBy: "processStaleWalletFundings",
         },
       );
       await resolveParkedPendingFund(walletFunding.id);

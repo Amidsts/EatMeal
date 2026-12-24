@@ -1,47 +1,76 @@
-import { RouteError } from "configs/errors";
+import { InternalError, RouteError } from "configs/errors";
 import { acquireRedlock, releaseRedlock } from "configs/redlock";
-import { Payouts } from "models/payout/payout.entity";
-import { PayoutEvent, PayoutStatus } from "models/payout/payout.types";
-import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
-import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
-import { ActivityEntity } from "models/activity/activity.entity";
-import { BankAccountEntity } from "models/bankAccounts/bank_accounts.entity";
-import { initiatePaystackTransfer } from "controllers/paystack/client";
 import { getNumberConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
+import { getAccountBalanceAndPendingFunds } from "controllers/pendingFunds";
+import { getProviderHandler, providerHandlers } from "controllers/providers";
+import { createTransfer, executeTransfer } from "controllers/transfers";
+import { ActivityEntity } from "models/activity/activity.entity";
+import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
+import { LinkedAccountEntity } from "models/linkedAccounts/linked_accounts.entity";
+import { Payouts } from "models/payout/payout.entity";
+import { PayoutStatus } from "models/payout/payout.types";
+import { TransferQuoteEntity } from "models/transferQuotes/transfer_quote.entity";
+import { TransferEntity } from "models/transfers/transfer.entity";
+import {
+  MoneyReferenceType,
+  TransferType,
+} from "models/transfers/transfer.types";
 import createLogger, { ModuleType } from "utils/logger";
 import { addValue, compareValue, toMoney } from "utils/money";
 import { errors } from "utils/errors";
-import {
-  applyPayoutEvent,
-  PayoutEventDetail,
-} from "./applyPayoutEvent";
+import { Currency } from "utils/types";
 
 const logger = createLogger(ModuleType.Controller, "PAYOUT");
 
-const DEFAULT_PAYOUT_MIN_AMOUNT = 100;
-const NGN = "NGN";
-
-export async function requestPayout({
+export async function createPayoutQuote({
   userId,
   amount,
-  idempotencyKey,
+  linkedAccountId,
 }: {
   userId: string;
   amount: string;
-  idempotencyKey: string;
-}): Promise<Payouts> {
+  linkedAccountId: string;
+}): Promise<TransferQuoteEntity> {
   const payoutAmount = toMoney(amount);
-  const minAmount = await getNumberConfig(
-    ConfigKeys.PAYOUT_MIN_AMOUNT,
-    DEFAULT_PAYOUT_MIN_AMOUNT,
-  );
+  const minAmount = await getNumberConfig(ConfigKeys.PAYOUT_MIN_AMOUNT, 100);
   if (compareValue(payoutAmount, minAmount) < 0) {
-    throw new RouteError({ message: errors.PAYOUT_BELOW_MINIMUM(minAmount) }, 400);
+    throw new RouteError(
+      { message: errors.PAYOUT_BELOW_MINIMUM(minAmount) },
+      400,
+    );
   }
 
-  const reference = `payout_${idempotencyKey}`;
+  const linkedAccount = await LinkedAccountEntity.findOneBy({
+    id: linkedAccountId,
+    userId,
+  });
+  if (!linkedAccount) {
+    throw new RouteError({ message: errors.PAYOUT_ACCOUNT_MISSING }, 400);
+  }
 
+  await ensurePayoutAffordable(userId, payoutAmount, Currency.NGN);
+
+  return TransferQuoteEntity.save({
+    originAmount: payoutAmount,
+    originCurrency: Currency.NGN,
+    destinationAmount: payoutAmount,
+    destinationCurrency: Currency.NGN,
+    senderId: userId,
+    recipientId: getBaseUserId(Currency.NGN),
+    linkedAccountId,
+  });
+}
+
+export async function requestPayout({
+  transferQuoteId,
+  linkedAccountId,
+  userId,
+}: {
+  transferQuoteId: string;
+  linkedAccountId: string;
+  userId: string;
+}): Promise<Payouts> {
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `payout:${userId}`,
   );
@@ -51,58 +80,49 @@ export async function requestPayout({
 
   let payout: Payouts;
   try {
-    const existing = await Payouts.getPayout({ reference });
-    if (existing) {
-      if (existing.userId !== userId) {
-        throw new RouteError({ message: errors.IDEMPOTENCY_KEY_REUSED }, 409);
-      }
-      logger.info("duplicate payout request, returning existing", {
+    const quote = await verifyPayoutIsAllowed({ transferQuoteId, userId });
+
+    const transfer = await createTransfer({
+      quote,
+      linkedAccountId,
+      type: TransferType.PAYOUT,
+      referenceType: MoneyReferenceType.PAYOUT,
+    });
+    const { provider } = await getProviderHandler();
+    //create Journal here and add its id to payout
+    payout = (
+      await Payouts.insertData({
         userId,
-        reference,
-      });
-      return existing;
+        provider,
+        transferId: transfer.id,
+        transferQuoteId: quote.id,
+        linkedAccountId,
+      })
+    ).payout;
+
+    await TransferEntity.update(
+      { id: transfer.id },
+      { referenceId: payout.id },
+    );
+
+    try {
+      await executeTransfer({ transferId: transfer.id });
+    } catch (error: any) {
+      throw error;
     }
 
-    await checkDailyLimit(userId, payoutAmount);
+    await Promise.all([
+      TransferQuoteEntity.update({ id: quote.id }, { transferId: transfer.id }),
+      Payouts.update({ id: payout.id }, { status: PayoutStatus.PROCESSING }),
+    ]);
 
-    const recipientCode = await getPayoutRecipientCode(userId);
-    if (!recipientCode) {
-      throw new RouteError({ message: errors.PAYOUT_ACCOUNT_MISSING }, 400);
-    }
-
-    ({ payout } = await Payouts.insertData({
-      reference,
-      userId,
-      amount: payoutAmount,
-      currency: NGN,
-      recipientCode,
-      status: PayoutStatus.PENDING,
-    }));
     ActivityEntity.recordActivity({
       referenceType: ReferenceType.PAYOUT,
       referenceId: payout.id,
-      status: PayoutStatus.PENDING,
+      status: PayoutStatus.PROCESSING,
     }).catch((e) => {
       logger.error(e.message);
     });
-
-    try {
-      await LedgerEntriesEntity.writeDoubleLedgerEntries({
-        referenceType: ReferenceType.PAYOUT,
-        referenceId: payout.id,
-        senderId: userId,
-        recipientId: getBaseUserId(NGN),
-        currency: NGN,
-        amount: payoutAmount,
-      });
-    } catch (error: any) {
-      // no hold, no transfer: close the row so it doesn't sit PENDING
-      await Payouts.transition(payout.id, PayoutStatus.PENDING, {
-        status: PayoutStatus.REVERSED,
-        failureReason: error?.message,
-      });
-      throw error;
-    }
   } finally {
     await releaseRedlock(acquiredRedlock);
   }
@@ -111,70 +131,105 @@ export async function requestPayout({
   return (await Payouts.getPayout({ id: payout.id }))!;
 }
 
-/**
- * Calls Paystack and routes the outcome through applyPayoutEvent.
- */
 export async function submitPayout(payout: Payouts): Promise<void> {
-  const { event, detail } = await callPaystackTransfer(payout);
-  logger.info("paystack transfer outcome", {
-    reference: payout.reference,
-    event,
-    ...detail,
-  });
-  await applyPayoutEvent(payout.reference, event, detail);
-}
+  const [{ bankAccount }, transfer] = await Promise.all([
+    LinkedAccountEntity.findOneOrFail({
+      where: { id: payout.linkedAccountId },
+      relations: { bankAccount: true },
+    }),
+    TransferEntity.findOneByOrFail({ id: payout.transferId }),
+  ]);
 
-async function callPaystackTransfer(
-  payout: Payouts,
-): Promise<{ event: PayoutEvent; detail: PayoutEventDetail }> {
   try {
-    const body = await initiatePaystackTransfer({
-      amountKobo: Math.round(Number(payout.amount) * 100),
-      recipientCode: payout.recipientCode!,
-      reference: payout.reference,
+    const handler = providerHandlers[payout.provider];
+    const result = await handler.initiatePayout({
+      amount: transfer.originAmount,
+      currency: transfer.originCurrency,
+      recipientCode: bankAccount.recipientCode,
+      reference: payout.id,
     });
-    if (body?.status) {
-      return {
-        event: PayoutEvent.API_ACCEPTED,
-        detail: { transferCode: body?.data?.transfer_code },
-      };
-    }
-    return {
-      event: PayoutEvent.API_REJECTED,
-      detail: { reason: body?.message ?? "rejected" },
-    };
-  } catch (error: any) {
-    const httpStatus = error?.response?.status;
-    if (httpStatus >= 400 && httpStatus < 500) {
-      return {
-        event: PayoutEvent.API_REJECTED,
-        detail: {
-          reason: error?.response?.data?.message ?? `http ${httpStatus}`,
+    await Payouts.update(
+      { id: payout.id, status: PayoutStatus.PROCESSING },
+      {
+        status: PayoutStatus.SENT_FOR_PAYOUT,
+        providerTransferId: result.providerTransferId,
+        metadata: {
+          ...payout.metadata,
+          [PayoutStatus.SENT_FOR_PAYOUT]: result.data,
         },
-      };
-    }
-    return {
-      event: PayoutEvent.API_UNKNOWN,
-      detail: { reason: error?.message ?? "network" },
-    };
+      },
+    );
+  } catch (error: any) {
+    logger.error("payout provider outcome unknown, left for processStalePayouts", {
+      error: error?.message,
+    });
+    await Payouts.update(
+      { id: payout.id, status: PayoutStatus.PROCESSING },
+      { status: PayoutStatus.SENT_FOR_PAYOUT },
+    );
   }
 }
 
-async function checkDailyLimit(userId: string, amount: string): Promise<void> {
+async function verifyPayoutIsAllowed({
+  transferQuoteId,
+  userId,
+}: {
+  transferQuoteId: string;
+  userId: string;
+}): Promise<TransferQuoteEntity> {
+  const quote = await TransferQuoteEntity.findOneBy({ id: transferQuoteId });
+  if (!quote) throw new InternalError(errors.TRANSFER_QUOTE_NOT_FOUND.message);
+  if (quote.transferId) {
+    throw new InternalError(errors.TRANSFER_QUOTE_USED(quote.id));
+  }
+  if (quote.originCurrency !== quote.destinationCurrency) {
+    throw new InternalError(errors.TRANSFER_QUOTE_CHANGES_CURRENCY(quote.id));
+  }
+
+  if (
+    compareValue(quote.originAmount, 0) <= 0 ||
+    compareValue(quote.destinationAmount, 0) <= 0
+  ) {
+    throw new InternalError(
+      errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE(quote.id),
+    );
+  }
+
+  await ensurePayoutAffordable(
+    userId,
+    quote.originAmount,
+    quote.originCurrency,
+  );
+  return quote;
+}
+
+async function ensurePayoutAffordable(
+  userId: string,
+  amount: string,
+  currency: Currency,
+): Promise<void> {
+  const { availableBalance } = await getAccountBalanceAndPendingFunds({
+    userId,
+    currency,
+  });
+  if (compareValue(availableBalance, amount) < 0) {
+    throw new RouteError(errors.WALLET_INSUFFICIENT_BALANCE, 400);
+  }
+
+  const maxAmount = await getNumberConfig(ConfigKeys.PAYOUT_MAX_AMOUNT, 0);
+  if (maxAmount > 0 && compareValue(amount, maxAmount) > 0) {
+    throw new RouteError(
+      { message: errors.PAYOUT_ABOVE_MAXIMUM(maxAmount) },
+      400,
+    );
+  }
+
   const dailyLimit = await getNumberConfig(ConfigKeys.PAYOUT_DAILY_LIMIT, 0);
   if (dailyLimit <= 0) return;
 
   const withdrawnToday = await Payouts.getDailyTotal(userId);
-  if (compareValue(addValue(withdrawnToday, amount), dailyLimit) > 0) {
+  const value = addValue(withdrawnToday, amount);
+  if (compareValue(value, dailyLimit) > 0) {
     throw new RouteError({ message: errors.PAYOUT_DAILY_LIMIT_EXCEEDED }, 400);
   }
-}
-
-async function getPayoutRecipientCode(userId: string): Promise<string | null> {
-  const bankAccount = await BankAccountEntity.getActiveBankAccount(userId);
-  if (!bankAccount) {
-    logger.info("no payout recipient configured for user", { userId });
-    return null;
-  }
-  return bankAccount.recipientCode;
 }

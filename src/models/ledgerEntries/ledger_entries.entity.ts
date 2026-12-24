@@ -1,44 +1,37 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
+  BaseEntity,
+  Check,
   Column,
   CreateDateColumn,
-  BaseEntity,
-  Index,
-  ManyToOne,
-  JoinColumn,
+  Entity,
   EntityManager,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
 } from "typeorm";
-import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
-import { AppDataSource } from "models/datasource";
-import { compareValue, negateValue } from "utils/money";
-import { ReferenceType } from "./type";
+import { JournalEntity } from "models/journals/journal.entity";
+import { TransferEntity } from "models/transfers/transfer.entity";
+import { UserEntity } from "models/users/users.entity";
+import { negateValue } from "utils/money";
+import { Currency } from "utils/types";
 
-const POSITIVE_DECIMAL = /^\d+(\.\d{1,6})?$/;
-const SYSTEM_USER_PREFIX = "base_";
-
-// TODO(Hameedat): revisit posting uniqueness key — (reference_type, reference_id)
-// is not unique per posting (order pending fund + refund, cook + rider payout pairs,
-// payout hold + undo). Needs a DB-enforced UNIQUE index so concurrent
-// replays can't both post.
+@Index(["journalId"])
 @Index(["userId", "currency"])
-@Index(["referenceType", "referenceId"])
+@Check("CHK_ledger_entries_amount_not_zero", `"amount" <> 0`)
 @Entity({ name: "ledger_entries" })
 export class LedgerEntriesEntity extends BaseEntity {
   @PrimaryGeneratedColumn({ type: "bigint" })
   id: string;
 
-  @Column({ name: "reference_type", type: "varchar" })
-  referenceType: ReferenceType;
-
-  @Column({ name: "reference_id", type: "uuid" })
-  referenceId: string;
+  @Column({ name: "journal_id", type: "uuid" })
+  journalId: string;
 
   @Column({ name: "user_id", type: "text" })
   userId: string;
 
-  @Column({ name: "currency", type: "char", length: 3, default: "NGN" })
-  currency: string;
+  @Column({ name: "currency", type: "char", length: 3, default: Currency.NGN })
+  currency: Currency;
 
   @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
   amount: string;
@@ -46,101 +39,32 @@ export class LedgerEntriesEntity extends BaseEntity {
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt: Date;
 
-  @ManyToOne(() => AccountBalanceEntity)
-  @JoinColumn([
-    { name: "user_id", referencedColumnName: "userId" },
-    { name: "currency", referencedColumnName: "currency" },
-  ])
-  accountBalance: AccountBalanceEntity;
+  @ManyToOne(() => JournalEntity)
+  @JoinColumn({ name: "journal_id" })
+  journal: JournalEntity;
 
-  // TODO(Hameedat): revisit pre-check key — interim key is
-  // (reference_type, reference_id, user_id, sign(amount)).
-  // static async hasEntry({
-  //   referenceType,
-  //   referenceId,
-  //   userId,
-  //   direction,
-  // }: {
-  //   referenceType: ReferenceType;
-  //   referenceId: string;
-  //   userId?: string;
-  //   direction: "credit" | "debit";
-  // }): Promise<boolean> {
-  //   const entry = await this.findEntry({
-  //     referenceType,
-  //     referenceId,
-  //     userId,
-  //   })
-  // }
+  @ManyToOne(() => UserEntity)
+  @JoinColumn({ name: "user_id" })
+  user: UserEntity;
 
-  static async hasEntries({
-    referenceType,
-    referenceId,
-    userId,
-  }: {
-    referenceType: ReferenceType;
-    referenceId: string;
-    userId: string;
-  }): Promise<boolean> {
-    const entries = await this.getRepository()
-      .createQueryBuilder("entry")
-      .where("entry.reference_type = :referenceType", { referenceType })
-      .andWhere("entry.reference_id = :referenceId", { referenceId })
-      .andWhere("entry.user_id = :userId", { userId })
-      .getMany();
-
-    if (entries.length && entries.length === 2) return true;
-    return false;
-  }
-
-  static async writeDoubleLedgerEntries(
-    {
-      senderId,
-      recipientId,
-      referenceType,
-      referenceId,
-      currency,
-      amount,
-    }: {
-      referenceType: ReferenceType;
-      referenceId: string;
-      senderId: string;
-      recipientId: string;
-      currency: string;
-      amount: string;
-    },
-    manager?: EntityManager,
-  ) {
-    if (!POSITIVE_DECIMAL.test(amount) || compareValue(amount, "0") <= 0) {
-      throw new Error(`invalid ledger amount: ${amount}`);
-    }
-    if (senderId === recipientId) {
-      throw new Error(`sender and recipient are the same: ${senderId}`);
-    }
-
-    //TODO: ensure sender accountId is grater than 0
-
-    const writeEntries = async (manager: EntityManager) => {
-      await manager.getRepository(LedgerEntriesEntity).save([
-        {
-          referenceType,
-          referenceId,
-          userId: senderId,
-          currency,
-          amount: negateValue(amount),
-        },
-        {
-          referenceType,
-          referenceId,
-          userId: recipientId,
-          currency,
-          amount,
-        },
-      ]);
-    };
-
-    return manager
-      ? writeEntries(manager)
-      : AppDataSource.transaction(writeEntries);
+  static async writeLedgerEntries(
+    transfer: TransferEntity,
+    journalId: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.getRepository(LedgerEntriesEntity).insert([
+      {
+        journalId,
+        userId: transfer.senderId,
+        currency: transfer.originCurrency,
+        amount: negateValue(transfer.originAmount),
+      },
+      {
+        journalId,
+        userId: transfer.recipientId,
+        currency: transfer.destinationCurrency,
+        amount: transfer.destinationAmount,
+      },
+    ]);
   }
 }

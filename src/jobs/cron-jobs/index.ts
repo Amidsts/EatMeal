@@ -1,15 +1,15 @@
-import { sweepWalletFundings } from "./sweepWalletFundings";
-import { sweepPayouts } from "./sweepPayouts";
+import { processStaleWalletFundings } from "./processStaleWalletFundings";
+import { processStalePayouts } from "./processStalePayouts";
 import { purgeSessions } from "./purgeSessions";
-import { sweepDiditWebhooks } from "./sweepDiditWebhooks";
+import { processStaleDiditWebhooks } from "./processStaleDiditWebhooks";
 import { ScheduledJob } from "./types_jobs";
 
 export type { ScheduledJob };
 
 /** Scheduled jobs; triggered by a separate scheduler service (TODO). */
 export const scheduledJobs: ScheduledJob[] = [
-  { name: "sweepWalletFundings", schedule: "*/5 * * * *", job: sweepWalletFundings },
-  { name: "sweepPayouts", schedule: "*/5 * * * *", job: sweepPayouts },
+  { name: "processStaleWalletFundings", schedule: "*/5 * * * *", job: processStaleWalletFundings },
+  { name: "processStalePayouts", schedule: "*/5 * * * *", job: processStalePayouts },
   { name: "purgeSessions", schedule: "0 3 * * *", job: purgeSessions },
-  { name: "sweepDiditWebhooks", schedule: "*/5 * * * *", job: sweepDiditWebhooks },
+  { name: "processStaleDiditWebhooks", schedule: "*/5 * * * *", job: processStaleDiditWebhooks },
 ];

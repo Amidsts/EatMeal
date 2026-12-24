@@ -125,7 +125,7 @@ export async function parkWalletFunding({
     {
       amount,
       currency: currency as WalletFundingEntity["currency"],
-      // webhook payload; absent on the sweeper path, so metadata is left as-is
+      // webhook payload; absent on the processStaleWalletFundings path, so metadata is left as-is
       ...(webhookData && {
         providerMetadata: {
           ...walletFunding.providerMetadata,

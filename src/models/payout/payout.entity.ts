@@ -12,11 +12,14 @@ import {
   ManyToOne,
   JoinColumn,
 } from "typeorm";
+import { JournalEntity } from "models/journals/journal.entity";
+import { LinkedAccountEntity } from "models/linkedAccounts/linked_accounts.entity";
 import { UserEntity } from "models/users/users.entity";
+import { Provider } from "utils/types";
+import { TransferQuoteEntity } from "models/transferQuotes/transfer_quote.entity";
+import { TransferStatus } from "models/transfers/transfer.types";
 import { PayoutStatus } from "./payout.types";
 
-// reference: our idempotency key, stored before Paystack is called.
-@Index(["reference"], { unique: true })
 @Index(["status", "updatedAt"], {
   where: `"status" IN ('PENDING', 'SENT_FOR_PAYOUT')`,
 })
@@ -25,29 +28,28 @@ export class Payouts extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ name: "reference", type: "varchar" })
-  reference: string;
-
   @Column({ name: "user_id", type: "text" })
   userId: string;
 
-  @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
-  amount: string;
+  @Column({ name: "provider", type: "varchar", length: 50 })
+  provider: Provider;
 
-  @Column({ name: "currency", type: "varchar", length: 3, default: "NGN" })
-  currency: string;
+  @Column({ name: "transfer_id", type: "uuid", unique: true })
+  transferId: string;
 
   @Column({
-    name: "fee",
-    type: "numeric",
-    precision: 100,
-    scale: 6,
+    name: "transfer_quote_id",
+    type: "uuid",
     nullable: true,
+    unique: true,
   })
-  fee: string;
+  transferQuoteId: string | null;
 
-  @Column({ name: "recipient_code", type: "varchar", nullable: true })
-  recipientCode: string;
+  @Column({ name: "journal_id", type: "uuid", nullable: true })
+  journalId: string | null;
+
+  @Column({ name: "linked_account_id", type: "uuid" })
+  linkedAccountId: string;
 
   @Column({
     name: "status",
@@ -57,14 +59,17 @@ export class Payouts extends BaseEntity {
   })
   status: PayoutStatus;
 
-  @Column({ name: "provider_transfer_code", type: "varchar", nullable: true })
-  providerTransferCode: string;
+  @Column({ name: "provider_transfer_id", type: "varchar", nullable: true })
+  providerTransferId: string;
 
-  @Column({ name: "failure_reason", type: "varchar", nullable: true })
-  failureReason: string;
+  @Column({ name: "error_message", type: "varchar", nullable: true })
+  errorMessage: string;
 
   @Column({ name: "metadata", type: "jsonb", default: {} })
-  metadata: Record<string, unknown>;
+  metadata: {};
+
+  @Column({ name: "reverse_transfer_id", type: "uuid", nullable: true })
+  reverseTransferId: string | null;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -76,13 +81,24 @@ export class Payouts extends BaseEntity {
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
 
+  @ManyToOne(() => JournalEntity)
+  @JoinColumn({ name: "journal_id" })
+  journal: JournalEntity;
+
+  @ManyToOne(() => LinkedAccountEntity)
+  @JoinColumn({ name: "linked_account_id" })
+  linkedAccount: LinkedAccountEntity;
+
+  @ManyToOne(() => TransferQuoteEntity)
+  @JoinColumn({ name: "transfer_quote_id" })
+  transferQuote: TransferQuoteEntity;
+
   static async getPayout(
     criteria: FindOptionsWhere<Payouts>,
   ): Promise<Payouts | null> {
     return this.getRepository().findOne({ where: criteria });
   }
 
-  /** Idempotent on reference: returns the existing row on replay. */
   static async insertData(
     data: Partial<Payouts>,
   ): Promise<{ payout: Payouts; created: boolean }> {
@@ -95,22 +111,9 @@ export class Payouts extends BaseEntity {
       .execute();
 
     const payout = (await this.getRepository().findOne({
-      where: { reference: data.reference },
+      where: { transferId: data.transferId },
     }))!;
     return { payout, created: !!inserted.identifiers[0]?.id };
-  }
-
-  /** Optimistic transition; returns false if another writer moved it first. */
-  static async transition(
-    id: string,
-    from: PayoutStatus,
-    data: Partial<Payouts>,
-  ): Promise<boolean> {
-    const result = await this.getRepository().update(
-      { id, status: from },
-      data,
-    );
-    return result.affected === 1;
   }
 
   static async getStuck(
@@ -119,25 +122,21 @@ export class Payouts extends BaseEntity {
   ): Promise<Payouts[]> {
     return this.find({
       where: {
-        status: In([
-          PayoutStatus.PENDING,
-          PayoutStatus.SENT_FOR_PAYOUT,
-          PayoutStatus.FAILED,
-        ]),
+        status: In([PayoutStatus.PROCESSING, PayoutStatus.SENT_FOR_PAYOUT]),
         updatedAt: LessThan(new Date(Date.now() - olderThanMinutes * 60_000)),
       },
       take,
     });
   }
 
-  /** Sum of today's payouts that still hold or moved money (not REVERSED). */
   static async getDailyTotal(userId: string): Promise<string> {
     const { sum } = await this.getRepository()
       .createQueryBuilder("payout")
-      .select("COALESCE(SUM(payout.amount), 0)", "sum")
+      .innerJoin("transfers", "transfer", "transfer.id = payout.transfer_id")
+      .select("COALESCE(SUM(transfer.origin_amount), 0)", "sum")
       .where("payout.user_id = :userId", { userId })
-      .andWhere("payout.status != :reversed", {
-        reversed: PayoutStatus.REVERSED,
+      .andWhere("transfer.status = :settled", {
+        settled: TransferStatus.SETTLED,
       })
       .andWhere("payout.created_at >= date_trunc('day', now())")
       .getRawOne();

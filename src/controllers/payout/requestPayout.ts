@@ -45,7 +45,7 @@ export async function createPayoutQuote({
     id: linkedAccountId,
     userId,
   });
-  if (!linkedAccount) {
+  if (!linkedAccount || !linkedAccount.bankAccountId) {
     throw new RouteError({ message: errors.PAYOUT_ACCOUNT_MISSING }, 400);
   }
 
@@ -62,15 +62,10 @@ export async function createPayoutQuote({
   });
 }
 
-export async function requestPayout({
-  transferQuoteId,
-  linkedAccountId,
-  userId,
-}: {
-  transferQuoteId: string;
-  linkedAccountId: string;
-  userId: string;
-}): Promise<Payouts> {
+export async function requestPayout(
+  transferQuoteId: string,
+  userId: string,
+): Promise<Payouts> {
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `payout:${userId}`,
   );
@@ -78,54 +73,44 @@ export async function requestPayout({
     throw new RouteError({ message: errors.PAYOUT_IN_PROGRESS }, 400);
   }
 
-  let payout: Payouts;
+  const quote = await verifyPayoutIsAllowed({ transferQuoteId, userId });
+
+  const transfer = await createTransfer({
+    quote,
+    linkedAccountId: quote.linkedAccountId,
+    type: TransferType.PAYOUT,
+    referenceType: MoneyReferenceType.PAYOUT,
+  });
+  const { provider } = await getProviderHandler();
+  const payout = await Payouts.insertData({
+    userId,
+    provider,
+    transferId: transfer.id,
+    transferQuoteId: quote.id,
+    linkedAccountId: quote.linkedAccountId,
+  });
+  if (payout.status === PayoutStatus.SETTLED) return payout;
+
   try {
-    const quote = await verifyPayoutIsAllowed({ transferQuoteId, userId });
-
-    const transfer = await createTransfer({
-      quote,
-      linkedAccountId,
-      type: TransferType.PAYOUT,
-      referenceType: MoneyReferenceType.PAYOUT,
-    });
-    const { provider } = await getProviderHandler();
-    //create Journal here and add its id to payout
-    payout = (
-      await Payouts.insertData({
-        userId,
-        provider,
-        transferId: transfer.id,
-        transferQuoteId: quote.id,
-        linkedAccountId,
-      })
-    ).payout;
-
-    await TransferEntity.update(
-      { id: transfer.id },
-      { referenceId: payout.id },
-    );
-
-    try {
-      await executeTransfer({ transferId: transfer.id });
-    } catch (error: any) {
-      throw error;
-    }
-
-    await Promise.all([
-      TransferQuoteEntity.update({ id: quote.id }, { transferId: transfer.id }),
-      Payouts.update({ id: payout.id }, { status: PayoutStatus.PROCESSING }),
-    ]);
-
-    ActivityEntity.recordActivity({
-      referenceType: ReferenceType.PAYOUT,
-      referenceId: payout.id,
-      status: PayoutStatus.PROCESSING,
-    }).catch((e) => {
-      logger.error(e.message);
-    });
-  } finally {
-    await releaseRedlock(acquiredRedlock);
+    await executeTransfer({ transferId: transfer.id });
+  } catch (error: any) {
+    throw error;
   }
+
+  await Promise.all([
+    TransferQuoteEntity.update({ id: quote.id }, { transferId: transfer.id }),
+    Payouts.update({ id: payout.id }, { status: PayoutStatus.PROCESSING }),
+  ]);
+
+  ActivityEntity.recordActivity({
+    referenceType: ReferenceType.PAYOUT,
+    referenceId: payout.id,
+    status: PayoutStatus.PROCESSING,
+  }).catch((e) => {
+    logger.error(e.message);
+  });
+
+  await releaseRedlock(acquiredRedlock);
 
   await submitPayout(payout);
   return (await Payouts.getPayout({ id: payout.id }))!;
@@ -160,12 +145,11 @@ export async function submitPayout(payout: Payouts): Promise<void> {
       },
     );
   } catch (error: any) {
-    logger.error("payout provider outcome unknown, left for processStalePayouts", {
-      error: error?.message,
-    });
-    await Payouts.update(
-      { id: payout.id, status: PayoutStatus.PROCESSING },
-      { status: PayoutStatus.SENT_FOR_PAYOUT },
+    logger.error(
+      "payout provider outcome unknown",
+      {
+        error: error?.message,
+      },
     );
   }
 }
@@ -177,7 +161,10 @@ async function verifyPayoutIsAllowed({
   transferQuoteId: string;
   userId: string;
 }): Promise<TransferQuoteEntity> {
-  const quote = await TransferQuoteEntity.findOneBy({ id: transferQuoteId });
+  const quote = await TransferQuoteEntity.findOneBy({
+    id: transferQuoteId,
+    senderId: userId,
+  });
   if (!quote) throw new InternalError(errors.TRANSFER_QUOTE_NOT_FOUND.message);
   if (quote.transferId) {
     throw new InternalError(errors.TRANSFER_QUOTE_USED(quote.id));

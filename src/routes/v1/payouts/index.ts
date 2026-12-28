@@ -38,13 +38,9 @@ router.post(
   "/",
   validateInput(requestPayoutSchema),
   asyncWrapper(async (req: IRequest, res: Response) => {
-    res.status(201).json(
-      await requestPayout({
-        userId: req.userId,
-        transferQuoteId: req.body.transferQuoteId,
-        linkedAccountId: req.body.linkedAccountId,
-      }),
-    );
+    res
+      .status(201)
+      .json(await requestPayout(req.body.transferQuoteId, req.userId));
   }),
 );
 

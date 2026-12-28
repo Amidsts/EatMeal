@@ -65,27 +65,21 @@ export async function failPayout(
 
   await transferValue({ transfer: reversedTransfer, journalId });
 
-  await Promise.all([
-    TransferEntity.update(
-      { id: transfer.id },
-      { status: TransferStatus.SETTLED, journalId },
-    ),
-    Payouts.update(
-      { id: payout.id },
-      {
-        status: PayoutStatus.FAILED,
-        errorMessage: reason,
-        reverseTransferId: reversedTransfer.id,
-        ...(providerTransfer && {
-          providerTransferId: providerTransfer.transfer_code,
-          metadata: {
-            ...payout.metadata,
-            [PayoutStatus.FAILED]: providerTransfer,
-          },
-        }),
-      },
-    ),
-  ]);
+  await Payouts.update(
+    { id: payout.id },
+    {
+      status: PayoutStatus.FAILED,
+      errorMessage: reason,
+      reverseTransferId: reversedTransfer.id,
+      ...(providerTransfer && {
+        providerTransferId: providerTransfer.transfer_code,
+        metadata: {
+          ...payout.metadata,
+          [PayoutStatus.FAILED]: providerTransfer,
+        },
+      }),
+    },
+  );
 
   recordPayoutActivity(payout.id, PayoutStatus.FAILED, { reason });
 }

@@ -26,17 +26,31 @@ export async function createTransfer({
   type: TransferType;
   referenceType: MoneyReferenceType;
 }): Promise<TransferEntity> {
-  return TransferEntity.create({
-    type,
-    referenceType,
-    linkedAccountId,
-    originAmount: quote.originAmount,
-    originCurrency: quote.originCurrency,
-    destinationAmount: quote.destinationAmount,
-    destinationCurrency: quote.destinationCurrency,
-    senderId: quote.senderId,
-    recipientId: quote.recipientId,
-  }).save();
+  try {
+    return await TransferEntity.create({
+      type,
+      referenceType,
+      linkedAccountId,
+      transferQuoteId: quote.id,
+      originAmount: quote.originAmount,
+      originCurrency: quote.originCurrency,
+      destinationAmount: quote.destinationAmount,
+      destinationCurrency: quote.destinationCurrency,
+      senderId: quote.senderId,
+      recipientId: quote.recipientId,
+    }).save();
+  } catch (error: any) {
+    if (error?.code !== "23505") throw error;
+
+    const transfer = await TransferEntity.findOneBy({
+      transferQuoteId: quote.id,
+    });
+    if (!transfer) throw error;
+    if (transfer.status === TransferStatus.SETTLED) {
+      throw new InternalError(errors.TRANSFER_ALREADY_EXECUTED(transfer.id));
+    }
+    return transfer;
+  }
 }
 
 export async function executeTransfer({

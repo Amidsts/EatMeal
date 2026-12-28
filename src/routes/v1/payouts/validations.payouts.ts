@@ -7,5 +7,4 @@ export const createPayoutQuoteSchema = Joi.object({
 
 export const requestPayoutSchema = Joi.object({
   transferQuoteId: Joi.string().uuid().required(),
-  linkedAccountId: Joi.string().uuid().required(),
 });

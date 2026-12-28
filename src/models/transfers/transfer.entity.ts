@@ -13,6 +13,7 @@ import {
 } from "typeorm";
 import { JournalEntity } from "models/journals/journal.entity";
 import { LinkedAccountEntity } from "models/linkedAccounts/linked_accounts.entity";
+import { TransferQuoteEntity } from "models/transferQuotes/transfer_quote.entity";
 import { UserEntity } from "models/users/users.entity";
 import { Currency } from "utils/types";
 import {
@@ -97,6 +98,14 @@ export class TransferEntity extends BaseEntity {
   @Column({ name: "linked_account_id", type: "uuid" })
   linkedAccountId: string
 
+  @Column({
+    name: "transfer_quote_id",
+    type: "uuid",
+    nullable: true,
+    unique: true,
+  })
+  transferQuoteId: string | null;
+
   @Column({ name: "admin_id", type: "text", nullable: true })
   adminId: string | null;
 
@@ -125,6 +134,10 @@ export class TransferEntity extends BaseEntity {
   @ManyToOne(() => LinkedAccountEntity)
   @JoinColumn({ name: "linked_account_id" })
   linkedAccount: LinkedAccountEntity;
+
+  @ManyToOne(() => TransferQuoteEntity)
+  @JoinColumn({ name: "transfer_quote_id" })
+  transferQuote: TransferQuoteEntity;
 
   static async failTransfer(id: string): Promise<boolean> {
     const result = await this.update(

@@ -17,7 +17,10 @@ import { LinkedAccountEntity } from "models/linkedAccounts/linked_accounts.entit
 import { UserEntity } from "models/users/users.entity";
 import { Provider } from "utils/types";
 import { TransferQuoteEntity } from "models/transferQuotes/transfer_quote.entity";
+import { InternalError } from "configs/errors";
+import { TransferEntity } from "models/transfers/transfer.entity";
 import { TransferStatus } from "models/transfers/transfer.types";
+import { errors } from "utils/errors";
 import { PayoutStatus } from "./payout.types";
 
 @Index(["status", "updatedAt"], {
@@ -99,21 +102,37 @@ export class Payouts extends BaseEntity {
     return this.getRepository().findOne({ where: criteria });
   }
 
-  static async insertData(
-    data: Partial<Payouts>,
-  ): Promise<{ payout: Payouts; created: boolean }> {
-    const inserted = await this.getRepository()
-      .createQueryBuilder()
-      .insert()
-      .into(Payouts)
-      .values(data)
-      .orIgnore()
-      .execute();
+  static async insertData(data: Partial<Payouts>): Promise<Payouts> {
+    let payout: Payouts | null;
+    try {
+      payout = await this.getRepository().save(this.create(data));
+    } catch (error: any) {
+      if (error?.code !== "23505") throw error;
 
-    const payout = (await this.getRepository().findOne({
-      where: { transferId: data.transferId },
-    }))!;
-    return { payout, created: !!inserted.identifiers[0]?.id };
+      payout = await this.getRepository().findOne({
+        where: { transferId: data.transferId },
+      });
+      if (!payout) throw error;
+
+      if (payout.status === PayoutStatus.SETTLED) {
+        const transfer = await TransferEntity.findOneByOrFail({
+          id: payout.transferId,
+        });
+        if (transfer.status !== TransferStatus.SETTLED) {
+          throw new InternalError(
+            errors.TRANSFER_INVARIANT_VIOLATION(
+              `payout ${payout.id} is SETTLED but transfer ${transfer.id} is ${transfer.status}`,
+            ),
+          );
+        }
+      }
+    }
+
+    await TransferEntity.update(
+      { id: payout.transferId },
+      { referenceId: payout.id },
+    );
+    return payout;
   }
 
   static async getStuck(

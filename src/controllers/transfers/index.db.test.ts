@@ -26,7 +26,6 @@ import {
   ngn,
 } from "test/helpers/money";
 import { errors } from "utils/errors";
-import { Currency } from "utils/types";
 import { seedBaseNgn } from "../../jobs/one-off/seedBaseNgn";
 import { createTransfer, executeTransfer } from "./index";
 
@@ -126,24 +125,6 @@ describe("transfers controller", () => {
   });
 
   describe("executeTransfer()", () => {
-    it("should write nothing for a transfer that changes currency", async () => {
-      await fundUser(ada, "100");
-      const transfer = await TransferEntity.save({
-        type: TransferType.COOK_ORDER_PAYMENT,
-        ...ngn("100"),
-        destinationAmount: "0.06",
-        destinationCurrency: "USD" as Currency,
-        senderId: ada,
-        recipientId: bola,
-        referenceType: MoneyReferenceType.ORDER,
-        referenceId: randomUUID(),
-      });
-
-      await expect(executeTransfer({ transferId: transfer.id })).to.be.rejectedWith(
-        "changes currency",
-      );
-      expect(await LedgerEntriesEntity.count()).to.equal(2);
-    });
 
     it("should write one journal and two opposite entries", async () => {
       const transfer = await makeFundingTransfer(ada, "5000");
@@ -175,7 +156,7 @@ describe("transfers controller", () => {
 
       await expect(
         executeTransfer({ transferId: transfer.id }),
-      ).to.be.rejectedWith(errors.TRANSFER_ALREADY_EXECUTED(transfer.id));
+      ).to.be.rejectedWith(errors.TRANSFER_ALREADY_EXECUTED);
       expect(await JournalEntity.count()).to.equal(1);
       expect(await LedgerEntriesEntity.count()).to.equal(2);
     });
@@ -195,7 +176,7 @@ describe("transfers controller", () => {
       for (const result of results) {
         if (result.status === "rejected") {
           expect(result.reason.message).to.equal(
-            errors.TRANSFER_ALREADY_EXECUTED(transfer.id),
+            errors.TRANSFER_ALREADY_EXECUTED,
           );
         }
       }
@@ -345,7 +326,7 @@ describe("transfers controller", () => {
       expect(await TransferEntity.failTransfer(transfer.id)).to.equal(false);
       await expect(
         executeTransfer({ transferId: transfer.id }),
-      ).to.be.rejectedWith(errors.TRANSFER_ALREADY_EXECUTED(transfer.id));
+      ).to.be.rejectedWith(errors.TRANSFER_ALREADY_EXECUTED);
       expect(await LedgerEntriesEntity.count()).to.equal(0);
     });
 

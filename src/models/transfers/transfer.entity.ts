@@ -28,8 +28,8 @@ import {
   `"origin_amount" > 0 AND "destination_amount" > 0`,
 )
 @Check(
-  "CHK_transfers_same_currency_same_amount",
-  `"origin_currency" <> "destination_currency" OR "origin_amount" = "destination_amount"`,
+  "CHK_transfers_same_amount",
+  `"origin_amount" = "destination_amount"`,
 )
 @Check("CHK_transfers_sender_not_recipient", `"sender_id" <> "recipient_id"`)
 @Check(
@@ -66,8 +66,8 @@ export class TransferEntity extends BaseEntity {
   @Column({ name: "origin_amount", type: "numeric", precision: 100, scale: 6 })
   originAmount: string;
 
-  @Column({ name: "origin_currency", type: "char", length: 3 })
-  originCurrency: Currency;
+  @Column({ name: "currency", type: "char", length: 3 })
+  currency: Currency;
 
   @Column({
     name: "destination_amount",
@@ -77,8 +77,6 @@ export class TransferEntity extends BaseEntity {
   })
   destinationAmount: string;
 
-  @Column({ name: "destination_currency", type: "char", length: 3 })
-  destinationCurrency: Currency;
 
   @Column({ name: "sender_id", type: "text" })
   senderId: string;

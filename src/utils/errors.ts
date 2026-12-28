@@ -222,20 +222,12 @@ export const errors = {
     message: "Transfer quote not found",
     code: "4060",
   },
-  TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE: (quoteId: string) =>
-    `transfer quote ${quoteId} amount is not positive`,
-  TRANSFER_QUOTE_CHANGES_CURRENCY: (quoteId: string) =>
-    `transfer quote ${quoteId} changes currency`,
-  TRANSFER_QUOTE_USED: (quoteId: string) =>
-    `transfer quote ${quoteId} already used`,
-  TRANSFER_ALREADY_EXECUTED: (transferId: string) =>
-    `transfer ${transferId} was executed concurrently`,
+  TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE: "this transfer quote amount is not positive",
+  TRANSFER_QUOTE_USED: "this transfer quote is already used",
+  TRANSFER_ALREADY_EXECUTED: "this transfer has already been executed",
   TRANSFER_INVARIANT_VIOLATION: (reason: string) =>
     `transfer invariant violated: ${reason}`,
-  PAYOUT_NOT_FOUND: (reference: string) => `unknown payout ${reference}`,
-  PAYOUT_STATUS_NOT_ALLOWED: (
-    action: string,
-    payoutId: string,
-    status: string,
-  ) => `cannot ${action} payout ${payoutId} in status ${status}`,
+  PAYOUT_NOT_FOUND: "payout not found",
+  PAYOUT_STATUS_NOT_ALLOWED: (action: string, status: string) =>
+    `cannot ${action} a payout in status ${status}`,
 };

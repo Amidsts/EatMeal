@@ -33,9 +33,8 @@ export async function createTransfer({
       linkedAccountId,
       transferQuoteId: quote.id,
       originAmount: quote.originAmount,
-      originCurrency: quote.originCurrency,
+      currency: quote.currency,
       destinationAmount: quote.destinationAmount,
-      destinationCurrency: quote.destinationCurrency,
       senderId: quote.senderId,
       recipientId: quote.recipientId,
     }).save();
@@ -47,7 +46,7 @@ export async function createTransfer({
     });
     if (!transfer) throw error;
     if (transfer.status === TransferStatus.SETTLED) {
-      throw new InternalError(errors.TRANSFER_ALREADY_EXECUTED(transfer.id));
+      throw new InternalError(errors.TRANSFER_ALREADY_EXECUTED);
     }
     return transfer;
   }
@@ -63,7 +62,7 @@ export async function executeTransfer({
   const transfer = await TransferEntity.findOneBy({ id: transferId });
   if (!transfer) throw new InternalError(errors.TRANSFER_NOT_FOUND.message);
   if (transfer.status === TransferStatus.SETTLED) {
-    throw new InternalError(errors.TRANSFER_ALREADY_EXECUTED(transferId));
+    throw new InternalError(errors.TRANSFER_ALREADY_EXECUTED);
   }
 
   const journal = await JournalEntity.save({
@@ -87,16 +86,16 @@ export async function transferValue({
   journalId: string;
   pendingFundId?: string;
 }): Promise<void> {
-  const { senderId, originAmount, originCurrency } = transfer;
+  const { senderId, originAmount, currency } = transfer;
   try {
     await AppDataSource.transaction(async (manager) => {
-      if (senderId !== getBaseUserId(originCurrency)) {
+      if (senderId !== getBaseUserId(currency)) {
         await manager.getRepository(AccountBalanceEntity).findOne({
-          where: { userId: senderId, currency: originCurrency },
+          where: { userId: senderId, currency },
           lock: { mode: "pessimistic_write" },
         });
         const { availableBalance } = await getAccountBalanceAndPendingFunds(
-          { userId: senderId, currency: originCurrency, pendingFundId },
+          { userId: senderId, currency, pendingFundId },
           manager,
         );
         if (compareValue(availableBalance, originAmount) < 0) {

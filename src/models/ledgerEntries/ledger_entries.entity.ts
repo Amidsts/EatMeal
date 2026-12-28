@@ -56,13 +56,13 @@ export class LedgerEntriesEntity extends BaseEntity {
       {
         journalId,
         userId: transfer.senderId,
-        currency: transfer.originCurrency,
+        currency: transfer.currency,
         amount: negateValue(transfer.originAmount),
       },
       {
         journalId,
         userId: transfer.recipientId,
-        currency: transfer.destinationCurrency,
+        currency: transfer.currency,
         amount: transfer.destinationAmount,
       },
     ]);

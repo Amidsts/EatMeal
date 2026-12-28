@@ -14,8 +14,8 @@ import { Currency } from "utils/types";
 
 @Entity({ name: "transfer_quotes" })
 @Check(
-  "CHK_transfer_quotes_same_currency_same_amount",
-  `"origin_currency" <> "destination_currency" OR "origin_amount" = "destination_amount"`,
+  "CHK_transfer_quotes_same_amount",
+  `"origin_amount" = "destination_amount"`,
 )
 @Check(
   "CHK_transfer_quotes_sender_not_recipient",
@@ -28,8 +28,8 @@ export class TransferQuoteEntity extends BaseEntity {
   @Column({ name: "origin_amount", type: "numeric", precision: 100, scale: 6 })
   originAmount: string;
 
-  @Column({ name: "origin_currency", type: "char", length: 3 })
-  originCurrency: Currency;
+  @Column({ name: "currency", type: "char", length: 3 })
+  currency: Currency;
 
   @Column({
     name: "destination_amount",
@@ -39,8 +39,6 @@ export class TransferQuoteEntity extends BaseEntity {
   })
   destinationAmount: string;
 
-  @Column({ name: "destination_currency", type: "char", length: 3 })
-  destinationCurrency: Currency;
 
   @Column({ name: "sender_id", type: "text" })
   senderId: string;

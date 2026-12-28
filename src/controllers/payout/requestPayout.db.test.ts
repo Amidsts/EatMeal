@@ -23,7 +23,6 @@ import {
   NGN,
 } from "test/helpers/money";
 import { errors } from "utils/errors";
-import { Currency } from "utils/types";
 import { settlePayout } from "./index";
 import { createPayoutQuote, requestPayout } from "./requestPayout";
 
@@ -65,9 +64,8 @@ describe("payout request", () => {
       });
       expect(stored).to.include({
         originAmount: "400.000000",
-        originCurrency: NGN,
+        currency: NGN,
         destinationAmount: "400.000000",
-        destinationCurrency: NGN,
         senderId: bola,
         recipientId: BASE_NGN,
         linkedAccountId,
@@ -193,7 +191,7 @@ describe("payout request", () => {
       await request(quote.id);
 
       await expect(request(quote.id)).to.be.rejectedWith(
-        errors.TRANSFER_QUOTE_USED(quote.id),
+        errors.TRANSFER_QUOTE_USED,
       );
 
       expect(await Payouts.count()).to.equal(1);
@@ -264,37 +262,20 @@ describe("payout request", () => {
       const initiate = stubPaystackAccepts();
       const quote = await TransferQuoteEntity.save({
         originAmount: "0",
-        originCurrency: NGN,
+        currency: NGN,
         destinationAmount: "0",
-        destinationCurrency: NGN,
         senderId: bola,
         recipientId: BASE_NGN,
         linkedAccountId,
       });
 
       await expect(request(quote.id)).to.be.rejectedWith(
-        errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE(quote.id),
+        errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE,
       );
       expect(await Payouts.count()).to.equal(0);
       sinon.assert.notCalled(initiate);
     });
 
-    it("should refuse a quote that changes currency", async () => {
-      const quote = await TransferQuoteEntity.save({
-        originAmount: "400",
-        originCurrency: NGN,
-        destinationAmount: "0.25",
-        destinationCurrency: "USD" as Currency,
-        senderId: bola,
-        recipientId: BASE_NGN,
-        linkedAccountId,
-      });
-
-      await expect(request(quote.id)).to.be.rejectedWith(
-        errors.TRANSFER_QUOTE_CHANGES_CURRENCY(quote.id),
-      );
-      expect(await TransferEntity.count()).to.equal(1);
-    });
 
     it("should refuse a quote the balance no longer covers", async () => {
       const first = await quoteFor("700");

@@ -121,7 +121,7 @@ export class Payouts extends BaseEntity {
         if (transfer.status !== TransferStatus.SETTLED) {
           throw new InternalError(
             errors.TRANSFER_INVARIANT_VIOLATION(
-              `payout ${payout.id} is SETTLED but transfer ${transfer.id} is ${transfer.status}`,
+              `payout is SETTLED but its transfer is ${transfer.status}`,
             ),
           );
         }

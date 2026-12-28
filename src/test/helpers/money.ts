@@ -23,9 +23,8 @@ export const BASE_NGN = getBaseUserId(NGN);
 export function ngn(amount: string) {
   return {
     originAmount: amount,
-    originCurrency: NGN,
     destinationAmount: amount,
-    destinationCurrency: NGN,
+    currency: NGN,
   };
 }
 

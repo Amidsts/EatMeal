@@ -1,4 +1,4 @@
-import { InternalError, RouteError } from "configs/errors";
+import { RouteError } from "configs/errors";
 import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { getNumberConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
@@ -53,9 +53,8 @@ export async function createPayoutQuote({
 
   return TransferQuoteEntity.save({
     originAmount: payoutAmount,
-    originCurrency: Currency.NGN,
+    currency: Currency.NGN,
     destinationAmount: payoutAmount,
-    destinationCurrency: Currency.NGN,
     senderId: userId,
     recipientId: getBaseUserId(Currency.NGN),
     linkedAccountId,
@@ -129,7 +128,7 @@ export async function submitPayout(payout: Payouts): Promise<void> {
     const handler = providerHandlers[payout.provider];
     const result = await handler.initiatePayout({
       amount: transfer.originAmount,
-      currency: transfer.originCurrency,
+      currency: transfer.currency,
       recipientCode: bankAccount.recipientCode,
       reference: payout.id,
     });
@@ -165,27 +164,25 @@ async function verifyPayoutIsAllowed({
     id: transferQuoteId,
     senderId: userId,
   });
-  if (!quote) throw new InternalError(errors.TRANSFER_QUOTE_NOT_FOUND.message);
+  if (!quote) throw new RouteError(errors.TRANSFER_QUOTE_NOT_FOUND, 404);
   if (quote.transferId) {
-    throw new InternalError(errors.TRANSFER_QUOTE_USED(quote.id));
-  }
-  if (quote.originCurrency !== quote.destinationCurrency) {
-    throw new InternalError(errors.TRANSFER_QUOTE_CHANGES_CURRENCY(quote.id));
+    throw new RouteError({ message: errors.TRANSFER_QUOTE_USED }, 409);
   }
 
   if (
     compareValue(quote.originAmount, 0) <= 0 ||
     compareValue(quote.destinationAmount, 0) <= 0
   ) {
-    throw new InternalError(
-      errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE(quote.id),
+    throw new RouteError(
+      { message: errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE },
+      400,
     );
   }
 
   await ensurePayoutAffordable(
     userId,
     quote.originAmount,
-    quote.originCurrency,
+    quote.currency,
   );
   return quote;
 }

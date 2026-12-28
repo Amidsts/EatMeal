@@ -33,7 +33,7 @@ export async function settlePayout(
   );
   if (settled.affected !== 1) {
     throw new InternalError(
-      errors.PAYOUT_STATUS_NOT_ALLOWED("settle", payout.id, payout.status),
+      errors.PAYOUT_STATUS_NOT_ALLOWED("settle", payout.status),
     );
   }
 
@@ -56,9 +56,8 @@ export async function failPayout(
     referenceId: payout.id,
     linkedAccountId: transfer.linkedAccountId,
     originAmount: transfer.destinationAmount,
-    originCurrency: transfer.destinationCurrency,
+    currency: transfer.currency,
     destinationAmount: transfer.originAmount,
-    destinationCurrency: transfer.originCurrency,
     senderId: transfer.recipientId,
     recipientId: transfer.senderId,
   }).save();
@@ -89,13 +88,13 @@ export async function ensureCanSettlePayout(
   reference: string,
 ): Promise<{ payout: Payouts; journalId: string | null }> {
   if (!isUuid(reference)) {
-    throw new InternalError(errors.PAYOUT_NOT_FOUND(reference));
+    throw new InternalError(errors.PAYOUT_NOT_FOUND);
   }
   const payout = await Payouts.getPayout({ id: reference });
-  if (!payout) throw new InternalError(errors.PAYOUT_NOT_FOUND(reference));
+  if (!payout) throw new InternalError(errors.PAYOUT_NOT_FOUND);
   if (payout.status !== PayoutStatus.SENT_FOR_PAYOUT) {
     throw new InternalError(
-      errors.PAYOUT_STATUS_NOT_ALLOWED("settle", payout.id, payout.status),
+      errors.PAYOUT_STATUS_NOT_ALLOWED("settle", payout.status),
     );
   }
 
@@ -105,7 +104,7 @@ export async function ensureCanSettlePayout(
   if (status !== TransferStatus.SETTLED) {
     throw new InternalError(
       errors.TRANSFER_INVARIANT_VIOLATION(
-        `payout ${payout.id} transfer is ${status}, not SETTLED`,
+        `payout transfer is ${status}, not SETTLED`,
       ),
     );
   }
@@ -121,13 +120,13 @@ export async function ensureCanFailPayout(
   reference: string,
 ): Promise<{ payout: Payouts; transfer: TransferEntity }> {
   if (!isUuid(reference)) {
-    throw new InternalError(errors.PAYOUT_NOT_FOUND(reference));
+    throw new InternalError(errors.PAYOUT_NOT_FOUND);
   }
   const payout = await Payouts.getPayout({ id: reference });
-  if (!payout) throw new InternalError(errors.PAYOUT_NOT_FOUND(reference));
+  if (!payout) throw new InternalError(errors.PAYOUT_NOT_FOUND);
   if (!FAILABLE_PAYOUT_STATUSES.includes(payout.status)) {
     throw new InternalError(
-      errors.PAYOUT_STATUS_NOT_ALLOWED("fail", payout.id, payout.status),
+      errors.PAYOUT_STATUS_NOT_ALLOWED("fail", payout.status),
     );
   }
 
@@ -137,7 +136,7 @@ export async function ensureCanFailPayout(
   if (transfer.status !== TransferStatus.SETTLED) {
     throw new InternalError(
       errors.TRANSFER_INVARIANT_VIOLATION(
-        `payout ${payout.id} transfer is ${transfer.status}, not SETTLED`,
+        `payout transfer is ${transfer.status}, not SETTLED`,
       ),
     );
   }
@@ -150,7 +149,7 @@ export async function ensureCanFailPayout(
   if (refunded) {
     throw new InternalError(
       errors.TRANSFER_INVARIANT_VIOLATION(
-        `payout ${payout.id} transfer ${transfer.id} was already refunded`,
+        "payout transfer was already refunded",
       ),
     );
   }
@@ -162,7 +161,7 @@ export async function ensureCanFailPayout(
     if (reversedTransfer.status === TransferStatus.SETTLED) {
       throw new InternalError(
         errors.TRANSFER_INVARIANT_VIOLATION(
-          `payout ${payout.id} reversedTransfer ${reversedTransfer.id} is already SETTLED`,
+          "payout reverse transfer is already SETTLED",
         ),
       );
     }

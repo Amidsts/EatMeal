@@ -30,7 +30,7 @@ export async function addBankAccount({
   });
   if (!recipient) {
     logger.info("bank account could not be resolved", { userId, bankCode });
-    throw new RouteError({ message: errors.BANK_ACCOUNT_NOT_RESOLVED }, 400);
+    throw new RouteError(errors.BANK_ACCOUNT_NOT_RESOLVED, 400);
   }
 
   const bankAccount = await AppDataSource.transaction(async (manager) => {
@@ -84,6 +84,6 @@ export async function getActiveBankAccount(
   userId: string,
 ): Promise<BankAccountEntity> {
   const bankAccount = await BankAccountEntity.getActiveBankAccount(userId);
-  if (!bankAccount) throw new RouteError({ message: errors.BANK_ACCOUNT_NOT_FOUND }, 404);
+  if (!bankAccount) throw new RouteError(errors.BANK_ACCOUNT_NOT_FOUND, 404);
   return bankAccount;
 }

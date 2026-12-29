@@ -24,9 +24,7 @@ export async function changeUserStatus(
     user.status === newStatus
   ) {
     throw new RouteError(
-      {
-        message: errors.ACCOUNT_STATUS_TRANSITION_NOT_ALLOWED(user.status, newStatus),
-      },
+      errors.ACCOUNT_STATUS_TRANSITION_NOT_ALLOWED(user.status, newStatus),
       409,
     );
   }
@@ -47,12 +45,10 @@ export async function changeUserStatus(
       to: newStatus,
     });
     throw new RouteError(
-      {
-        message: errors.ACCOUNT_STATUS_TRANSITION_NOT_ALLOWED(
+      errors.ACCOUNT_STATUS_TRANSITION_NOT_ALLOWED(
           user.status,
           newStatus,
         ),
-      },
       409,
     );
   }

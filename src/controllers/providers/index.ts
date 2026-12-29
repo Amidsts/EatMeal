@@ -4,6 +4,7 @@ import { ConfigKeys } from "controllers/config/configKeys";
 import { handlePaystack } from "controllers/paystack/handlePaystackTransaction";
 import { Provider } from "utils/types";
 import { TransactionProviderHandler } from "./types_providers";
+import { errors } from "utils/errors";
 
 export { TransactionProviderHandler } from "./types_providers";
 
@@ -18,7 +19,7 @@ export async function getProviderHandler(): Promise<{
 
   const providerHandler = providerHandlers[provider];
   if (!providerHandler) {
-    throw new RouteError({ message: `Unsupported transaction provider: ${provider}` }, 400);
+    throw new RouteError(errors.PAYMENT_PROVIDER_UNSUPPORTED(provider), 400);
   }
 
   return { provider: provider as Provider, handler: providerHandler };

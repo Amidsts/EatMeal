@@ -15,22 +15,7 @@ const { port, environment } = appConfig;
 
   logger.info("Starting the server...", {});
 
-  try {
-    await createDbConnection();
-    logger.info(
-      `Connected to eatMeal database in ${environment} environment`,
-      {},
-    );
-  } catch (error: any) {
-    logger.error(
-      `Error connecting to eatMeal database in ${environment} environment`,
-      {
-        reason: error.message,
-        error,
-      },
-    );
-    throw error;
-  }
+  await createDbConnection();
 
   app.listen(port, () => {
     logger.info(

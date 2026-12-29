@@ -110,14 +110,14 @@ describe("OTP service that issues and consumes one-time codes", () => {
     it("should throw OTP_EXPIRED when no code is stored", async () => {
       sinon.stub(redisClient, "get").resolves(null);
       const err = await consume("123456").catch((e) => e);
-      expect(err.code).to.equal("4004");
+      expect(err.code).to.equal("otp_expired");
     });
 
     it("should throw OTP_EXPIRED when a concurrent request consumed the code first", async () => {
       sinon.stub(redisClient, "get").resolves("123456");
       sinon.stub(redisClient, "del").resolves(0);
       const err = await consume("123456").catch((e) => e);
-      expect(err.code).to.equal("4004");
+      expect(err.code).to.equal("otp_expired");
     });
 
     it("should throw OTP_INVALID and keep the code when it does not match", async () => {
@@ -127,7 +127,7 @@ describe("OTP service that issues and consumes one-time codes", () => {
       const err = await consume("000000").catch((e) => e);
 
       expect(err.statusCode).to.equal(400);
-      expect(err.code).to.equal("4003");
+      expect(err.code).to.equal("otp_invalid");
       expect(del.called).to.equal(false);
     });
   });

@@ -13,7 +13,7 @@ export const rateLimitByUser =
   async (req: Request, _res: Response, next: NextFunction) => {
     try {
       const { userId } = req as IRequest;
-      if (!userId) throw new RouteError({ message: errors.INVALID_TOKEN }, 401);
+      if (!userId) throw new RouteError(errors.INVALID_TOKEN, 401);
 
       const key = redisKeys.userRateLimitKey(userId, scope);
 
@@ -22,7 +22,7 @@ export const rateLimitByUser =
 
       if (count > maxRequests) {
         logger.info("user rate limit exceeded", { scope, userId, count });
-        throw new RouteError({ message: errors.TOO_MANY_REQUESTS }, 429);
+        throw new RouteError(errors.TOO_MANY_REQUESTS, 429);
       }
 
       next();

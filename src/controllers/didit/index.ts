@@ -24,6 +24,7 @@ import {
   DiditWebhookJob,
 } from "./types_didit";
 import { persistMedia } from "controllers/media";
+import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Controller, "DIDIT");
 
@@ -65,7 +66,7 @@ export function verifyDiditSignature({
   const sentAt = Number(timestamp);
   const now = Date.now() / 1000;
   if (!Number.isFinite(sentAt) || Math.abs(now - sentAt) > 300) {
-    throw new RouteError({ message: "Invalid webhook event" }, 401);
+    throw new RouteError(errors.INVALID_WEBHOOK_EVENT, 401);
   }
 
   const expected = crypto
@@ -77,7 +78,7 @@ export function verifyDiditSignature({
     !safeEqualHex(expected, signature) &&
     !safeEqualHex(expected, previousSignature)
   ) {
-    throw new RouteError({ message: "Invalid webhook event" }, 401);
+    throw new RouteError(errors.INVALID_WEBHOOK_EVENT, 401);
   }
 }
 

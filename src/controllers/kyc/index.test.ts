@@ -110,7 +110,7 @@ describe("KYC steps", () => {
       const err = await getKycStatus("user-1").catch((e) => e);
 
       expect(err.statusCode).to.equal(403);
-      expect(err.code).to.equal("4026");
+      expect(err.code).to.equal("kyc_not_required");
     });
   });
 
@@ -252,7 +252,7 @@ describe("KYC steps", () => {
       );
 
       expect(err.statusCode).to.equal(409);
-      expect(err.code).to.equal("4029");
+      expect(err.code).to.equal("kyc_step_in_progress");
       expect(release.calledOnceWith("lock")).to.equal(true);
     });
 
@@ -299,7 +299,7 @@ describe("KYC steps", () => {
       );
 
       expect(err.statusCode).to.equal(409);
-      expect(err.code).to.equal("4032");
+      expect(err.code).to.equal("kyc_in_progress");
       expect(createSession.called).to.equal(false);
       expect(release.called).to.equal(false);
     });
@@ -338,7 +338,7 @@ describe("KYC steps", () => {
       );
 
       expect(err.statusCode).to.equal(409);
-      expect(err.code).to.equal("4031");
+      expect(err.code).to.equal("kyc_id_document_not_rejected");
       expect(findIdDocument.firstCall.args[0].where.userId).to.equal("user-1");
       expect(createSession.called).to.equal(false);
     });
@@ -423,7 +423,7 @@ describe("KYC steps", () => {
       const err = await updateKitchenPhotos("user-1", []).catch((e) => e);
 
       expect(err.statusCode).to.equal(400);
-      expect(err.code).to.equal("4033");
+      expect(err.code).to.equal("kitchen_photos_required");
       expect(getUserStub.called).to.equal(false);
       expect(save.called).to.equal(false);
     });
@@ -439,7 +439,7 @@ describe("KYC steps", () => {
       );
 
       expect(err.statusCode).to.equal(409);
-      expect(err.code).to.equal("4029");
+      expect(err.code).to.equal("kyc_step_in_progress");
     });
 
     it("should refuse riders", async () => {

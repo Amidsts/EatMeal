@@ -64,7 +64,7 @@ describe("rateLimitByEmail() limits requests per email address using a Redis cou
     const err = next.firstCall.args[0];
     expect(err).to.be.instanceOf(RouteError);
     expect(err.statusCode).to.equal(429);
-    expect(err.message).to.equal(errors.TOO_MANY_REQUESTS);
+    expect(err.message).to.equal(errors.TOO_MANY_REQUESTS.message);
   });
 
   it("should pass a 400 error to next() without touching Redis when the body has no email", async () => {
@@ -73,7 +73,7 @@ describe("rateLimitByEmail() limits requests per email address using a Redis cou
     const err = next.firstCall.args[0];
     expect(err).to.be.instanceOf(RouteError);
     expect(err.statusCode).to.equal(400);
-    expect(err.message).to.equal(errors.EMAIL_REQUIRED);
+    expect(err.message).to.equal(errors.EMAIL_REQUIRED.message);
     expect(incr.called).to.equal(false);
   });
 

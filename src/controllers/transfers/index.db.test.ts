@@ -73,8 +73,12 @@ describe("transfers controller", () => {
         linkedAccountId: linkedAccount.id,
       });
 
+      const journal = await JournalEntity.save({
+        referenceType: MoneyReferenceType.PAYOUT,
+      });
       const transfer = await createTransfer({
         quote,
+        journalId: journal.id,
         linkedAccountId: linkedAccount.id,
         type: TransferType.PAYOUT,
         referenceType: MoneyReferenceType.PAYOUT,
@@ -92,7 +96,7 @@ describe("transfers controller", () => {
         referenceType: MoneyReferenceType.PAYOUT,
         referenceId: null,
         linkedAccountId: linkedAccount.id,
-        journalId: null,
+        journalId: journal.id,
       });
       expect(await LedgerEntriesEntity.count()).to.equal(0);
       expect(await totalOf(ada)).to.equal("0.000000");
@@ -156,7 +160,7 @@ describe("transfers controller", () => {
 
       await expect(
         executeTransfer({ transferId: transfer.id }),
-      ).to.be.rejectedWith(errors.TRANSFER_ALREADY_EXECUTED);
+      ).to.be.rejectedWith(errors.TRANSFER_ALREADY_EXECUTED.message);
       expect(await JournalEntity.count()).to.equal(1);
       expect(await LedgerEntriesEntity.count()).to.equal(2);
     });
@@ -176,7 +180,7 @@ describe("transfers controller", () => {
       for (const result of results) {
         if (result.status === "rejected") {
           expect(result.reason.message).to.equal(
-            errors.TRANSFER_ALREADY_EXECUTED,
+            errors.TRANSFER_ALREADY_EXECUTED.message,
           );
         }
       }
@@ -326,7 +330,7 @@ describe("transfers controller", () => {
       expect(await TransferEntity.failTransfer(transfer.id)).to.equal(false);
       await expect(
         executeTransfer({ transferId: transfer.id }),
-      ).to.be.rejectedWith(errors.TRANSFER_ALREADY_EXECUTED);
+      ).to.be.rejectedWith(errors.TRANSFER_ALREADY_EXECUTED.message);
       expect(await LedgerEntriesEntity.count()).to.equal(0);
     });
 

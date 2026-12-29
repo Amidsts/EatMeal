@@ -100,7 +100,7 @@ export async function prepareLoginToken(
     `auth:login:${user.id}`,
   );
   if (lockExists) {
-    throw new RouteError({ message: errors.AUTH_LOGIN_IN_PROGRESS }, 409);
+    throw new RouteError(errors.AUTH_LOGIN_IN_PROGRESS, 409);
   }
 
   try {
@@ -149,7 +149,7 @@ export async function revokeSessions(
 ) {
   const value = "userId" in criteria ? criteria.userId : criteria.id;
   if (!value)
-    throw new InternalError("cannot revoke session with invalid criteria");
+    throw new InternalError(errors.SESSION_CRITERIA_INVALID);
 
   const result = await SessionEntity.createQueryBuilder()
     .update()

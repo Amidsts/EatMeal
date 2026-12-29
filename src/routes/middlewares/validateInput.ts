@@ -1,6 +1,7 @@
 import { RouteError } from "configs/errors";
 import { NextFunction, Response, Request } from "express";
 import Joi from "joi";
+import { errors } from "utils/errors";
 
 export const validateInput =
   (
@@ -23,7 +24,7 @@ export const validateInput =
         .map((d) => d.message)
         .join(", ")
         .replace(/"/g, "");
-      return next(new RouteError({ message: message }, 400));
+      return next(new RouteError(errors.VALIDATION_FAILED(message), 400));
     }
 
     req[fieldType] = value;

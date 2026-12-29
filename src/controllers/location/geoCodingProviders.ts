@@ -3,6 +3,7 @@ import { googleGeocoding } from "configs/locationLibray/google";
 import { getStringConfig } from "controllers/config";
 import { ConfigKeys } from "controllers/config/configKeys";
 import { GeocodingProvider, GeocodingProviderHandler } from "./types_location";
+import { errors } from "utils/errors";
 
 export const geocodingProviderHandlers: Partial<
   Record<GeocodingProvider, GeocodingProviderHandler>
@@ -18,7 +19,7 @@ export async function getGeocodingProviderHandler(): Promise<GeocodingProviderHa
 
   const handler = geocodingProviderHandlers[provider];
   if (!handler) {
-    throw new InternalError(`Unsupported geocoding provider: ${provider}`);
+    throw new InternalError(errors.GEO_PROVIDER_UNSUPPORTED(provider));
   }
 
   return handler;

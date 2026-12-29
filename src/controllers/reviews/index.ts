@@ -2,6 +2,7 @@ import { RouteError } from "configs/errors";
 import { ReviewEntity } from "models/reviews/review.entity";
 import { getUser } from "controllers/auth/util_auth";
 import createLogger, { ModuleType } from "utils/logger";
+import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Controller, "REVIEWS");
 
@@ -20,7 +21,7 @@ export async function addReview({
   const cook = await getUser(cookId);
 
   if (user.id === cook.id) {
-    const error = new RouteError({ message: "Users cannot review themselves" });
+    const error = new RouteError(errors.REVIEW_SELF_NOT_ALLOWED);
     logger.error("Users cannot review themselves", { userId, cookId, error });
     throw error;
   }

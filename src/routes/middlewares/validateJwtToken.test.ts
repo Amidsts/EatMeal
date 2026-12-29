@@ -64,7 +64,7 @@ describe("validateJwtToken() authenticates requests using the Bearer access toke
     const { req, next } = await run();
     const err = next.firstCall.args[0];
     expect(err.statusCode).to.equal(401);
-    expect(err.message).to.equal(errors.INVALID_TOKEN);
+    expect(err.message).to.equal(errors.INVALID_TOKEN.message);
     expect(req.userId).to.equal(undefined);
   });
 
@@ -87,13 +87,13 @@ describe("validateJwtToken() authenticates requests using the Bearer access toke
     const err = next.firstCall.args[0];
     expect(err).to.be.instanceOf(RouteError);
     expect(err.statusCode).to.equal(401);
-    expect(err.code).to.equal("4008");
+    expect(err.code).to.equal("session_expired");
   });
 
   it("should pass 401 when the user no longer exists", async () => {
     state.resolves(null);
     const { next } = await run(await valid());
-    expect(next.firstCall.args[0].code).to.equal("4008");
+    expect(next.firstCall.args[0].code).to.equal("session_expired");
   });
 
   it("should revoke every session and pass 403 for a DEACTIVATED account", async () => {
@@ -104,7 +104,7 @@ describe("validateJwtToken() authenticates requests using the Bearer access toke
       SessionRevokeReason.DEACTIVATED,
     ]);
     expect(next.firstCall.args[0].statusCode).to.equal(403);
-    expect(next.firstCall.args[0].code).to.equal("4011");
+    expect(next.firstCall.args[0].code).to.equal("auth_account_deactivated");
   });
 
   it("should let a SUSPENDED account read but not write", async () => {
@@ -114,7 +114,7 @@ describe("validateJwtToken() authenticates requests using the Bearer access toke
     );
 
     const { next } = await run(await valid(), "POST");
-    expect(next.firstCall.args[0].message).to.equal(errors.ACCOUNT_SUSPENDED);
+    expect(next.firstCall.args[0].message).to.equal(errors.ACCOUNT_SUSPENDED.message);
   });
 });
 
@@ -152,7 +152,7 @@ describe("ensureUserIs() / ensureUserIsOnboarding() gate routes on role and stat
       UserStatus.PENDING_VERIFICATION,
     );
     expect(err.statusCode).to.equal(403);
-    expect(err.code).to.equal("4012");
+    expect(err.code).to.equal("account_not_active");
   });
 
   it("should let a PENDING_VERIFICATION cook through onboarding routes", () => {

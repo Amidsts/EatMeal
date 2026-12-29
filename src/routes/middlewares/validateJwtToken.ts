@@ -27,7 +27,7 @@ export const validateJwtToken = async (
   token = token?.replace("Bearer ", "");
 
   try {
-    if (!token) throw new RouteError({ message: errors.INVALID_TOKEN }, 401);
+    if (!token) throw new RouteError(errors.INVALID_TOKEN, 401);
 
     const decoded = verifyToken({ token });
 
@@ -58,7 +58,7 @@ export const validateJwtToken = async (
       user.status === UserStatus.SUSPENDED &&
       !READ_ONLY_METHODS.includes(req.method)
     ) {
-      throw new RouteError({ message: errors.ACCOUNT_SUSPENDED }, 403);
+      throw new RouteError(errors.ACCOUNT_SUSPENDED, 403);
     }
 
     (req as IRequest).userId = decoded.userId;
@@ -70,7 +70,7 @@ export const validateJwtToken = async (
   } catch (err: any) {
     logger.error("error validating jwt token", { err });
     if (err instanceof TokenExpiredError) {
-      return next(new RouteError({ message: errors.INVALID_TOKEN }, 401));
+      return next(new RouteError(errors.INVALID_TOKEN, 401));
     }
     next(err);
   }

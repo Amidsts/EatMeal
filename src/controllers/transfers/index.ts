@@ -2,7 +2,6 @@ import { InternalError, RouteError } from "configs/errors";
 import { getAccountBalanceAndPendingFunds } from "controllers/pendingFunds";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { AppDataSource } from "models/datasource";
-import { JournalEntity } from "models/journals/journal.entity";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
 import { getBaseUserId } from "models/ledgerEntries/type";
 import { TransferEntity } from "models/transfers/transfer.entity";
@@ -17,11 +16,13 @@ import { compareValue } from "utils/money";
 
 export async function createTransfer({
   quote,
+  journalId,
   linkedAccountId,
   type,
   referenceType,
 }: {
   quote: TransferQuoteEntity;
+  journalId: string;
   linkedAccountId: string;
   type: TransferType;
   referenceType: MoneyReferenceType;
@@ -30,6 +31,7 @@ export async function createTransfer({
     return await TransferEntity.create({
       type,
       referenceType,
+      journalId,
       linkedAccountId,
       transferQuoteId: quote.id,
       originAmount: quote.originAmount,
@@ -45,8 +47,8 @@ export async function createTransfer({
       transferQuoteId: quote.id,
     });
     if (!transfer) throw error;
-    if (transfer.status === TransferStatus.SETTLED) {
-      throw new InternalError(errors.TRANSFER_ALREADY_EXECUTED);
+    if (transfer.status !== TransferStatus.PENDING) {
+      throw new RouteError(errors.TRANSFER_ALREADY_EXECUTED);
     }
     return transfer;
   }
@@ -60,20 +62,26 @@ export async function executeTransfer({
   pendingFundId?: string;
 }): Promise<void> {
   const transfer = await TransferEntity.findOneBy({ id: transferId });
-  if (!transfer) throw new InternalError(errors.TRANSFER_NOT_FOUND.message);
-  if (transfer.status === TransferStatus.SETTLED) {
+  if (!transfer) throw new InternalError(errors.TRANSFER_NOT_FOUND);
+  if (transfer.status !== TransferStatus.PENDING) {
     throw new InternalError(errors.TRANSFER_ALREADY_EXECUTED);
   }
 
-  const journal = await JournalEntity.save({
-    referenceType: transfer.referenceType,
-  });
+  const { journalId } = transfer;
+  if (!journalId) {
+    throw new InternalError(
+      errors.TRANSFER_INVARIANT_VIOLATION("transfer has no journal"),
+    );
+  }
 
-  await transferValue({ transfer, journalId: journal.id, pendingFundId });
+  const hasLedgerEntries = await LedgerEntriesEntity.existsBy({ journalId });
+  if (!hasLedgerEntries) {
+    await transferValue({ transfer, journalId, pendingFundId });
+  }
 
   await TransferEntity.update(
     { id: transferId },
-    { status: TransferStatus.SETTLED, journalId: journal.id },
+    { status: TransferStatus.SETTLED },
   );
 }
 
@@ -87,6 +95,7 @@ export async function transferValue({
   pendingFundId?: string;
 }): Promise<void> {
   const { senderId, originAmount, currency } = transfer;
+  //TODO: throw if sender and recipient are the same
   try {
     await AppDataSource.transaction(async (manager) => {
       if (senderId !== getBaseUserId(currency)) {
@@ -103,7 +112,11 @@ export async function transferValue({
         }
       }
 
-      await LedgerEntriesEntity.writeLedgerEntries(transfer, journalId, manager);
+      await LedgerEntriesEntity.writeLedgerEntries(
+        transfer,
+        journalId,
+        manager,
+      );
     });
   } catch (error) {
     await TransferEntity.failTransfer(transfer.id);

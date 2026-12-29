@@ -11,6 +11,7 @@ import {
 } from "./types_paystack";
 import { processTransferEvent } from "controllers/payout/processTransferEvent";
 import createLogger, { ModuleType } from "utils/logger";
+import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Controller, "PAYSTACK_WEBHOOK");
 const { paystackSecretKey } = appConfig;
@@ -25,7 +26,7 @@ export function verifyPaystackSignature(
     .digest("hex");
 
   if (hash !== signature) {
-    throw new RouteError({ message: "Invalid webhook event" }, 401);
+    throw new RouteError(errors.INVALID_WEBHOOK_EVENT, 401);
   }
 }
 

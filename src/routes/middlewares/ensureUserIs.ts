@@ -22,9 +22,8 @@ export const ensureUserIs =
   (req: Request, _res: Response, next: NextFunction) => {
     const { userId, role, status } = req as IRequest;
     if (!role || !allowedRoles.includes(role)) {
-      const message = `unauthorised`;
-      logger.info(message, { userId, role });
-      return next(new RouteError({ message }, 403));
+      logger.info(errors.UNAUTHORISED.message, { userId, role });
+      return next(new RouteError(errors.UNAUTHORISED, 403));
     }
 
     if (!status || !allowedStatuses.includes(status)) {

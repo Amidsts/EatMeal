@@ -61,7 +61,7 @@ describe("rateLimitByUser() limits requests per signed-in user using a Redis cou
     const err = next.firstCall.args[0];
     expect(err).to.be.instanceOf(RouteError);
     expect(err.statusCode).to.equal(429);
-    expect(err.message).to.equal(errors.TOO_MANY_REQUESTS);
+    expect(err.message).to.equal(errors.TOO_MANY_REQUESTS.message);
   });
 
   it("should pass a 401 error to next() without touching Redis when there is no user", async () => {

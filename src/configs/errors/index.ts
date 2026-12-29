@@ -24,12 +24,14 @@ class BaseError extends Error {
  */
 export class InternalError extends BaseError {
   readonly statusCode: HttpCode;
+  readonly code: string;
 
-  constructor(message: string) {
+  constructor({ message, code }: { message: string; code: string }) {
     super(message);
 
     this.name = "InternalError";
     this.statusCode = 500;
+    this.code = code;
   }
 }
 
@@ -40,10 +42,10 @@ export class InternalError extends BaseError {
  */
 export class RouteError extends BaseError {
   readonly statusCode: HttpCode;
-  readonly code?: string;
+  readonly code: string;
 
   constructor(
-    { message, code }: { message: string; code?: string },
+    { message, code }: { message: string; code: string },
     httpCode?: HttpCode,
   ) {
     super(message);
@@ -60,6 +62,7 @@ export class RouteError extends BaseError {
  */
 export class IntegrationError extends BaseError {
   readonly statusCode: HttpCode;
+  readonly code = "integration_failed";
 
   constructor(message: string, httpCode?: HttpCode) {
     super(message);

@@ -100,7 +100,7 @@ describe("KYC address: one per cook/rider, never overwritten", () => {
     );
 
     expect(err.statusCode).to.equal(409);
-    expect(err.code).to.equal("4030");
+    expect(err.code).to.equal("address_already_verified");
     expect(err.message).to.equal("Address already verified for cook");
     expect(txAddressRepo.save.called).to.equal(false);
     expect(txStepRepo.save.called).to.equal(false);
@@ -117,7 +117,7 @@ describe("KYC address: one per cook/rider, never overwritten", () => {
     );
 
     expect(err.statusCode).to.equal(409);
-    expect(err.code).to.equal("4030");
+    expect(err.code).to.equal("address_already_verified");
     expect(err.message).to.equal("Address already verified for rider");
     expect(txStepRepo.save.called).to.equal(false);
   });
@@ -132,7 +132,7 @@ describe("KYC address: one per cook/rider, never overwritten", () => {
     }).catch((e) => e);
 
     expect(err.statusCode).to.equal(422);
-    expect(err.code).to.equal("4017");
+    expect(err.code).to.equal("address_not_supported");
     expect(txAddressRepo.save.called).to.equal(false);
   });
 });
@@ -193,7 +193,7 @@ describe("Customer delivery addresses: many per customer, no KYC", () => {
     }).catch((e) => e);
 
     expect(err.statusCode).to.equal(422);
-    expect(err.code).to.equal("4017");
+    expect(err.code).to.equal("address_not_supported");
     expect(saveStub.called).to.equal(false);
   });
 });

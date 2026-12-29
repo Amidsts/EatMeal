@@ -105,7 +105,7 @@ describe("config controller reads and updates runtime config", () => {
       findEntry.resolves(makeEntry({ value: "not a number" }));
       await expect(getNumberConfig("OFFER_TTL_SECONDS", 25)).to.be.rejectedWith(
         InternalError,
-        errors.CONFIG_VALUE_WRONG_TYPE("OFFER_TTL_SECONDS", "number"),
+        errors.CONFIG_VALUE_WRONG_TYPE("OFFER_TTL_SECONDS", "number").message,
       );
     });
 
@@ -128,7 +128,7 @@ describe("config controller reads and updates runtime config", () => {
         redisGet.resolves(JSON.stringify(value));
         await expect(read()).to.be.rejectedWith(
           InternalError,
-          errors.CONFIG_VALUE_WRONG_TYPE("K", expected),
+          errors.CONFIG_VALUE_WRONG_TYPE("K", expected).message,
         );
       });
     }
@@ -164,7 +164,7 @@ describe("config controller reads and updates runtime config", () => {
         else
           expect(run).to.throw(
             RouteError,
-            errors.CONFIG_VALUE_INVALID(entry.key, valueType),
+            errors.CONFIG_VALUE_INVALID(entry.key, valueType).message,
           );
       });
     }
@@ -177,7 +177,7 @@ describe("config controller reads and updates runtime config", () => {
         expect(err).to.be.instanceOf(RouteError);
         expect(err.statusCode).to.equal(422);
         expect(err.message).to.equal(
-          errors.CONFIG_VALUE_OUT_OF_BOUNDS("OFFER_TTL_SECONDS"),
+          errors.CONFIG_VALUE_OUT_OF_BOUNDS("OFFER_TTL_SECONDS").message,
         );
       }
     });
@@ -203,7 +203,7 @@ describe("config controller reads and updates runtime config", () => {
           value: 30,
           adminId: "admin-2",
         }),
-      ).to.be.rejectedWith(RouteError, errors.CONFIG_NOT_ALLOWED);
+      ).to.be.rejectedWith(RouteError, errors.CONFIG_NOT_ALLOWED.message);
       expect(update.called).to.equal(false);
     });
 
@@ -228,7 +228,7 @@ describe("config controller reads and updates runtime config", () => {
     it("should reject an unknown key with 404 and write nothing", async () => {
       await expect(
         updateConfigEntry({ key: "NOPE", value: 1, adminId: "admin-1" }),
-      ).to.be.rejectedWith(RouteError, errors.CONFIG_KEY_UNKNOWN("NOPE"));
+      ).to.be.rejectedWith(RouteError, errors.CONFIG_KEY_UNKNOWN("NOPE").message);
       expect(update.called).to.equal(false);
       expect(redisDel.called).to.equal(false);
     });
@@ -276,7 +276,7 @@ describe("config controller reads and updates runtime config", () => {
               expect(err).to.be.instanceOf(RouteError);
               expect(err.statusCode).to.equal(400);
               expect(err.message).to.equal(
-                errors.CONFIG_WHITELIST_INVALID(key),
+                errors.CONFIG_WHITELIST_INVALID(key).message,
               );
             }
             expect(update.called).to.equal(false);
@@ -295,7 +295,7 @@ describe("config controller reads and updates runtime config", () => {
         } catch (err: any) {
           expect(err).to.be.instanceOf(RouteError);
           expect(err.statusCode).to.equal(422);
-          expect(err.message).to.equal(errors.CONFIG_CANNOT_REMOVE_SELF);
+          expect(err.message).to.equal(errors.CONFIG_CANNOT_REMOVE_SELF.message);
         }
         expect(update.called).to.equal(false);
       });
@@ -328,7 +328,7 @@ describe("config controller reads and updates runtime config", () => {
         }),
       ).to.be.rejectedWith(
         RouteError,
-        errors.CONFIG_VALUE_OUT_OF_BOUNDS("OFFER_TTL_SECONDS"),
+        errors.CONFIG_VALUE_OUT_OF_BOUNDS("OFFER_TTL_SECONDS").message,
       );
       expect(update.called).to.equal(false);
     });

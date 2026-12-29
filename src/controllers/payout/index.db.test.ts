@@ -8,6 +8,7 @@ import {
 import { getAccountBalanceAndPendingFunds } from "controllers/pendingFunds";
 import { createTransfer, executeTransfer } from "controllers/transfers";
 import { UserRole } from "controllers/users/types_users";
+import { JournalEntity } from "models/journals/journal.entity";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
 import { Payouts } from "models/payout/payout.entity";
 import { PayoutStatus } from "models/payout/payout.types";
@@ -47,8 +48,12 @@ async function makePayout(
     recipientId: BASE_NGN,
     linkedAccountId: linkedAccount.id,
   });
+  const journal = await JournalEntity.save({
+    referenceType: MoneyReferenceType.PAYOUT,
+  });
   const transfer = await createTransfer({
     quote,
+    journalId: journal.id,
     linkedAccountId: linkedAccount.id,
     type: TransferType.PAYOUT,
     referenceType: MoneyReferenceType.PAYOUT,

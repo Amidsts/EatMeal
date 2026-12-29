@@ -27,27 +27,15 @@ import {
   "CHK_transfers_amount_positive",
   `"origin_amount" > 0 AND "destination_amount" > 0`,
 )
-@Check(
-  "CHK_transfers_same_amount",
-  `"origin_amount" = "destination_amount"`,
-)
 @Check("CHK_transfers_sender_not_recipient", `"sender_id" <> "recipient_id"`)
-@Check(
-  "CHK_transfers_settled_has_journal",
-  `("status" = 'SETTLED') = ("journal_id" IS NOT NULL)`,
+@Index(
+  "UQ_transfers_reference_type",
+  ["referenceId", "referenceType", "type"],
+  {
+    unique: true,
+    where: `"type" <> 'REVERSAL'`,
+  },
 )
-@Check(
-  "CHK_transfers_settled_has_recipient",
-  `"status" <> 'SETTLED' OR "recipient_id" IS NOT NULL`,
-)
-@Index("UQ_transfers_reference_type", ["referenceType", "referenceId", "type"], {
-  unique: true,
-  where: `"type" <> 'REVERSAL'`,
-})
-@Index("IDX_transfers_reference", ["referenceType", "referenceId"])
-@Index("IDX_transfers_sender_created_at", ["senderId", "createdAt"])
-@Index("IDX_transfers_recipient_created_at", ["recipientId", "createdAt"])
-@Index("IDX_transfers_status_updated_at", ["status", "updatedAt"])
 export class TransferEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
@@ -77,12 +65,11 @@ export class TransferEntity extends BaseEntity {
   })
   destinationAmount: string;
 
-
   @Column({ name: "sender_id", type: "text" })
   senderId: string;
 
   @Column({ name: "recipient_id", type: "text" })
-  recipientId: string
+  recipientId: string;
 
   @Column({ name: "reference_type", type: "varchar", length: 40 })
   referenceType: MoneyReferenceType;
@@ -94,7 +81,7 @@ export class TransferEntity extends BaseEntity {
   journalId: string | null;
 
   @Column({ name: "linked_account_id", type: "uuid" })
-  linkedAccountId: string
+  linkedAccountId: string;
 
   @Column({
     name: "transfer_quote_id",
@@ -139,7 +126,7 @@ export class TransferEntity extends BaseEntity {
 
   static async failTransfer(id: string): Promise<boolean> {
     const result = await this.update(
-      { id },
+      { id, status: TransferStatus.PENDING },
       { status: TransferStatus.FAILED },
     );
     return result.affected === 1;

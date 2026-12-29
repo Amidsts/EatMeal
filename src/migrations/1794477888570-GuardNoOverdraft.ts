@@ -16,7 +16,7 @@ export class GuardNoOverdraft1794477888570 implements MigrationInterface {
 
     await queryRunner.query(`
       CREATE TRIGGER account_balances_no_overdraft
-        BEFORE INSERT OR UPDATE OF balance ON account_balances
+        AFTER INSERT OR UPDATE OF balance ON account_balances
         FOR EACH ROW EXECUTE FUNCTION guard_no_overdraft();
     `);
   }

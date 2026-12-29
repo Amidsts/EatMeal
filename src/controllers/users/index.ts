@@ -59,7 +59,7 @@ export async function addFavouriteCook(userId: string, cookId: string) {
   const [_user, cook] = await Promise.all([getUser(userId), getUser(cookId)]);
 
   if (cook.role !== UserRole.COOK || cook.status !== UserStatus.ACTIVE) {
-    const error = new RouteError({ message: "The specified user is not a cook" });
+    const error = new RouteError(errors.USER_NOT_A_COOK);
     logger.info("specified user is not a cook", { cookId, error });
     throw error;
   }
@@ -83,7 +83,7 @@ export async function removeFavouriteCook(userId: string, cookId: string) {
     { isDeleted: true },
   );
   if (!deleted) {
-    const error = new RouteError({ message: "Favourite cook not found" });
+    const error = new RouteError(errors.FAVOURITE_COOK_NOT_FOUND);
     logger.info("favourite cook not found", { userId, cookId, error });
     throw error;
   }

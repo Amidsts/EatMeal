@@ -78,7 +78,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
         expect(err).to.be.instanceOf(RouteError);
         expect(err.statusCode).to.equal(409);
-        expect(err.code).to.equal("4001");
+        expect(err.code).to.equal("account_exists");
         expect(update.called).to.equal(false);
         expect(create.called).to.equal(false);
         expect(issue.called).to.equal(false);
@@ -105,7 +105,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
       expect(err).to.be.instanceOf(RouteError);
       expect(err.statusCode).to.equal(409);
-      expect(err.code).to.equal("4001");
+      expect(err.code).to.equal("account_exists");
       expect(issue.called).to.equal(false);
     });
     it("should throw AUTH_PHONE_TAKEN when the phone number belongs to another account", async () => {
@@ -118,7 +118,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
       expect(err).to.be.instanceOf(RouteError);
       expect(err.statusCode).to.equal(409);
-      expect(err.code).to.equal("4002");
+      expect(err.code).to.equal("auth_phone_taken");
       expect(issue.called).to.equal(false);
     });
   });
@@ -165,7 +165,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         code: "123456",
         device: DEVICE,
       }).catch((e) => e);
-      expect(err.code).to.equal("4003");
+      expect(err.code).to.equal("otp_invalid");
       expect(consume.called).to.equal(false);
     });
   });
@@ -187,7 +187,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       const err = await signIn(EMAIL).catch((e) => e);
       await flush();
       expect(err.statusCode).to.equal(403);
-      expect(err.code).to.equal("4011");
+      expect(err.code).to.equal("auth_account_deactivated");
       expect(issue.called).to.equal(false);
     });
 
@@ -249,7 +249,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         device: DEVICE,
       }).catch((e) => e);
       expect(err.statusCode).to.equal(403);
-      expect(err.code).to.equal("4011");
+      expect(err.code).to.equal("auth_account_deactivated");
     });
   });
 
@@ -271,7 +271,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       const err = await refreshToken("raw").catch((e) => e);
 
       expect(err.statusCode).to.equal(401);
-      expect(err.code).to.equal("4008");
+      expect(err.code).to.equal("session_expired");
       expect(revoke.firstCall.args).to.deep.equal([
         { id: "session-1" },
         SessionRevokeReason.REUSE_DETECTED,
@@ -284,7 +284,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       const err = await refreshToken("raw").catch((e) => e);
 
       expect(err.statusCode).to.equal(401);
-      expect(err.code).to.equal("4008");
+      expect(err.code).to.equal("session_expired");
       expect(revoke.called).to.equal(false);
     });
 
@@ -295,7 +295,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         } as any),
       );
       const err = await refreshToken("raw").catch((e) => e);
-      expect(err.code).to.equal("4008");
+      expect(err.code).to.equal("session_expired");
       expect(revoke.called).to.equal(false);
     });
 
@@ -306,7 +306,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         } as any),
       );
       const err = await refreshToken("raw").catch((e) => e);
-      expect(err.code).to.equal("4008");
+      expect(err.code).to.equal("session_expired");
       expect(revoke.firstCall.args[1]).to.equal(SessionRevokeReason.EXPIRED);
     });
 
@@ -350,7 +350,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
       const insertToken = sinon.stub(RefreshTokenEntity, "insert");
 
       const err = await refreshToken("raw").catch((e) => e);
-      expect(err.code).to.equal("4008");
+      expect(err.code).to.equal("session_expired");
       expect(revoke.firstCall.args[1]).to.equal(
         SessionRevokeReason.REUSE_DETECTED,
       );
@@ -445,7 +445,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
         const err = await selectRole({ userId: "user-1", role }).catch((e) => e);
 
         expect(err).to.be.instanceOf(RouteError);
-        expect(err.code).to.equal("4014");
+        expect(err.code).to.equal("onboarding_role_not_allowed");
         expect(updateUser.called).to.equal(false);
         expect(createBalance.called).to.equal(false);
       });
@@ -460,7 +460,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
       expect(err).to.be.instanceOf(RouteError);
       expect(err.statusCode).to.equal(409);
-      expect(err.code).to.equal("4013");
+      expect(err.code).to.equal("onboarding_role_already_set");
       expect(updateUser.called).to.equal(false);
       expect(createBalance.called).to.equal(false);
       expect(release.calledOnce).to.equal(true);
@@ -499,7 +499,7 @@ describe("Auth controller for passwordless sign-up, sign-in and token refresh", 
 
       const err = await selectRole({ userId: "user-1", role: UserRole.COOK }).catch((e) => e);
 
-      expect(err.code).to.equal("4013");
+      expect(err.code).to.equal("onboarding_role_already_set");
       expect(insertCook.called).to.equal(false);
       expect(createBalance.called).to.equal(false);
       expect(release.calledOnce).to.equal(true);

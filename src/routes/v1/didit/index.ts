@@ -6,6 +6,7 @@ import {
 } from "controllers/didit";
 import { asyncWrapper } from "utils/helpers";
 import createLogger, { ModuleType } from "utils/logger";
+import { errors } from "utils/errors";
 
 const logger = createLogger(ModuleType.Route, "DIDIT_WEBHOOK");
 const router = Router();
@@ -26,7 +27,7 @@ router.post(
     ) => {
       logger.info("didit webhook payload: ", { reqPayload: req.rawBody });
       if (!req.rawBody) {
-        throw new RouteError({ message: "Invalid webhook event" }, 401);
+        throw new RouteError(errors.INVALID_WEBHOOK_EVENT, 401);
       }
 
       verifyDiditSignature({

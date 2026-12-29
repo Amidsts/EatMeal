@@ -29,7 +29,7 @@ export async function createInvitation(adminId: string, email: string) {
   );
   if (!allowed.includes(adminId)) {
     logger.info("admin not whitelisted for invitations", { adminId });
-    throw new RouteError({ message: errors.INVITATION_NOT_ALLOWED }, 403);
+    throw new RouteError(errors.INVITATION_NOT_ALLOWED, 403);
   }
 
   if (await UserEntity.exists({ where: { email } })) {
@@ -69,7 +69,7 @@ export async function createInvitation(adminId: string, email: string) {
     return safe;
   } catch (error: any) {
     if (error?.code === "23505") {
-      throw new RouteError({ message: errors.INVITATION_ALREADY_PENDING }, 409);
+      throw new RouteError(errors.INVITATION_ALREADY_PENDING, 409);
     }
     throw error;
   }
@@ -109,7 +109,7 @@ export async function revokeInvitation(adminId: string, invitationId: string) {
   );
   if (!allowed.includes(adminId)) {
     logger.info("admin not whitelisted for invitations", { adminId });
-    throw new RouteError({ message: errors.INVITATION_NOT_ALLOWED }, 403);
+    throw new RouteError(errors.INVITATION_NOT_ALLOWED, 403);
   }
 
   const result = await AdminInvitationEntity.update(

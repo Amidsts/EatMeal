@@ -62,7 +62,7 @@ export async function signIn(email: string): Promise<OtpDetails> {
   email = ToLowwercase(email);
   const user = await UserEntity.findOneBy({ email });
   if (!user) {
-    throw new RouteError({ message: errors.ACCOUNT_NOT_FOUND }, 404);
+    throw new RouteError(errors.ACCOUNT_NOT_FOUND, 404);
   }
   if (user.status === UserStatus.DEACTIVATED) {
     throw new RouteError(errors.AUTH_ACCOUNT_DEACTIVATED, 403);

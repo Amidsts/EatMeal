@@ -124,7 +124,7 @@ export async function refundUnmatchedWalletFunding({
       );
       if (!refunded) {
         throw new RouteError(
-          { message: errors.WALLET_FUNDING_NOT_AWAITING_APPROVAL },
+          errors.WALLET_FUNDING_NOT_AWAITING_APPROVAL,
           400,
         );
       }
@@ -154,7 +154,7 @@ async function withParkedWalletFunding(
     `wallet:fund:${walletFundingId}`,
   );
   if (lockExists) {
-    throw new RouteError({ message: errors.WALLET_FUNDING_IN_PROGRESS }, 400);
+    throw new RouteError(errors.WALLET_FUNDING_IN_PROGRESS, 400);
   }
 
   try {
@@ -162,11 +162,11 @@ async function withParkedWalletFunding(
       id: walletFundingId,
     });
     if (!walletFunding) {
-      throw new RouteError({ message: errors.WALLET_FUNDING_NOT_FOUND }, 404);
+      throw new RouteError(errors.WALLET_FUNDING_NOT_FOUND, 404);
     }
     if (walletFunding.status !== WalletFundingStatus.AWAITING_APPROVAL) {
       throw new RouteError(
-        { message: errors.WALLET_FUNDING_NOT_AWAITING_APPROVAL },
+        errors.WALLET_FUNDING_NOT_AWAITING_APPROVAL,
         400,
       );
     }
@@ -187,6 +187,6 @@ async function ensureWalletOpsAdmin(adminId: string): Promise<void> {
   );
   if (!whitelistedAdmins.includes(adminId)) {
     logger.info("admin not whitelisted for wallet ops", { adminId });
-    throw new RouteError({ message: errors.WALLET_OPS_NOT_ALLOWED }, 403);
+    throw new RouteError(errors.WALLET_OPS_NOT_ALLOWED, 403);
   }
 }

@@ -109,9 +109,7 @@ export async function getListings({
 
   if (dateDifference < 0 || dateDifference > MAX_LIST_RANGE_DAYS) {
     throw new RouteError(
-      {
-        message: `end date must be on or after start date and at most ${MAX_LIST_RANGE_DAYS} days later`,
-      },
+      errors.LISTING_DATE_RANGE_INVALID(MAX_LIST_RANGE_DAYS),
       400,
     );
   }
@@ -133,7 +131,7 @@ export async function publishListing(
   const listing = await findCookListing(cookId, listingId);
   if (listing.status !== ListingStatus.DRAFT) {
     throw new RouteError(
-      { message: "only listings in draft can be published" },
+      errors.LISTING_NOT_PUBLISHABLE,
       409,
     );
   }

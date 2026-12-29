@@ -1,6 +1,7 @@
 import { addItem, getItemByKey } from "configs/redis";
 import { PaginateParams, PaginateResult, PaginateResultMeta } from "./types";
 import { InternalError } from "configs/errors";
+import { errors } from "utils/errors";
 
 export const handlePaginate = ({
   page,
@@ -35,7 +36,7 @@ export const handlePaginate = ({
 export async function acquireLock(key: string, value: string) {
   const existingValue = await getItemByKey(key);
   if (existingValue) {
-    throw new InternalError("Lock is already acquired.");
+    throw new InternalError(errors.LOCK_ALREADY_ACQUIRED);
   }
 
   await addItem(key, value, 10); // 10 seconds TTL

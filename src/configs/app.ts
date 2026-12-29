@@ -6,6 +6,7 @@ import helmet from "helmet";
 import { v1Routes } from "../routes";
 import appConfig from ".";
 import { errorHandler } from "./errorHandler";
+import { errors } from "utils/errors";
 import createLogger, { ModuleType } from "utils/logger";
 
 const app = express();
@@ -35,7 +36,7 @@ app
   .use((_req: Request, res: Response) => {
     // Catch-all 404 handler
     logger.info("404 Not Found", { url: _req.originalUrl });
-    res.status(404).json({ message: "Not found!" });
+    res.status(404).json(errors.ROUTE_NOT_FOUND);
   });
 
 export default app;

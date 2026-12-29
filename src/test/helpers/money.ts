@@ -4,6 +4,7 @@ import { executeTransfer } from "controllers/transfers";
 import { seedBaseNgn } from "../../jobs/one-off/seedBaseNgn";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { BankAccountEntity } from "models/bankAccounts/bank_accounts.entity";
+import { JournalEntity } from "models/journals/journal.entity";
 import { getBaseUserId } from "models/ledgerEntries/type";
 import { LinkedAccountEntity } from "models/linkedAccounts/linked_accounts.entity";
 import { LinkedAccountType } from "models/linkedAccounts/linked_accounts.types";
@@ -50,7 +51,11 @@ export async function makeWalletUser(role = UserRole.CUSTOMER) {
 export async function makeFundingTransfer(userId: string, amount: string) {
   await seedBaseNgn();
   const walletFundingId = randomUUID();
+  const journal = await JournalEntity.save({
+    referenceType: MoneyReferenceType.WALLET_FUNDING,
+  });
   const transfer = await TransferEntity.create({
+    journalId: journal.id,
     type: TransferType.WALLET_FUNDING,
     ...ngn(amount),
     senderId: BASE_NGN,

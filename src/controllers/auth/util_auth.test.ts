@@ -150,7 +150,7 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
       const err = await getUser("missing").catch((e) => e);
       expect(err).to.be.instanceOf(InternalError);
       expect(err.statusCode).to.equal(500);
-      expect(err.message).to.equal(errors.ACCOUNT_NOT_FOUND);
+      expect(err.message).to.equal(errors.ACCOUNT_NOT_FOUND.message);
     });
   });
 
@@ -313,7 +313,7 @@ describe("Auth helpers for tokens, sessions and user lookup", () => {
 
       expect(err).to.be.instanceOf(RouteError);
       expect(err.statusCode).to.equal(409);
-      expect(err.message).to.equal(errors.AUTH_LOGIN_IN_PROGRESS);
+      expect(err.message).to.equal(errors.AUTH_LOGIN_IN_PROGRESS.message);
       expect(saveSession.called).to.equal(false);
     });
 

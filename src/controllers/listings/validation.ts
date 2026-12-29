@@ -17,26 +17,26 @@ export function ValidateListingParams(
 ) {
   if (listing.pickupWindowStart >= listing.pickupWindowEnd) {
     throw new RouteError(
-      { message: "pickup window must start before it ends" },
+      errors.PICKUP_WINDOW_INVALID,
       400,
     );
   }
   const tomorrow = moment.tz(timezone).startOf("day").add(1, "day");
   if (moment(listing.deliveryDate).isBefore(tomorrow)) {
     throw new RouteError(
-      { message: "delivery date must be in the future" },
+      errors.DELIVERY_DATE_IN_PAST,
       400,
     );
   }
   if (moment(listing.orderDeadline).isSameOrBefore(moment())) {
     throw new RouteError(
-      { message: "order deadline must be in the future" },
+      errors.ORDER_DEADLINE_IN_PAST,
       400,
     );
   }
   if (listing.orderDeadline >= listing.deliveryDate) {
     throw new RouteError(
-      { message: "order deadline must be before the delivery date" },
+      errors.ORDER_DEADLINE_TOO_LATE,
       400,
     );
   }
@@ -49,13 +49,13 @@ export function ValidateListingParams(
     listing.pickupWindowEnd > nextDayStart
   ) {
     throw new RouteError(
-      { message: "pickup window must fall on the delivery date" },
+      errors.PICKUP_WINDOW_WRONG_DATE,
       400,
     );
   }
   if (listing.maxPortionsPerOrder > listing.maxPortion) {
     throw new RouteError(
-      { message: "maxPortionsPerOrder cannot exceed maxPortion" },
+      errors.PORTION_LIMIT_INVALID,
       400,
     );
   }

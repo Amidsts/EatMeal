@@ -49,7 +49,7 @@ describe("Media ingestion guards (SSRF, file type)", () => {
     ]) {
       expect(() => ensureSecureUrl(url), url)
         .to.throw()
-        .with.property("code", "4025");
+        .with.property("code", "kyc_upload_invalid");
     }
     expect(
       ensureSecureUrl("https://uploads.example.com/a.jpg").hostname,

@@ -6,6 +6,7 @@ import { getAccountBalanceAndPendingFunds } from "controllers/pendingFunds";
 import { getProviderHandler, providerHandlers } from "controllers/providers";
 import { createTransfer, executeTransfer } from "controllers/transfers";
 import { ActivityEntity } from "models/activity/activity.entity";
+import { JournalEntity } from "models/journals/journal.entity";
 import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
 import { LinkedAccountEntity } from "models/linkedAccounts/linked_accounts.entity";
 import { Payouts } from "models/payout/payout.entity";
@@ -14,6 +15,7 @@ import { TransferQuoteEntity } from "models/transferQuotes/transfer_quote.entity
 import { TransferEntity } from "models/transfers/transfer.entity";
 import {
   MoneyReferenceType,
+  TransferStatus,
   TransferType,
 } from "models/transfers/transfer.types";
 import createLogger, { ModuleType } from "utils/logger";
@@ -36,7 +38,7 @@ export async function createPayoutQuote({
   const minAmount = await getNumberConfig(ConfigKeys.PAYOUT_MIN_AMOUNT, 100);
   if (compareValue(payoutAmount, minAmount) < 0) {
     throw new RouteError(
-      { message: errors.PAYOUT_BELOW_MINIMUM(minAmount) },
+      errors.PAYOUT_BELOW_MINIMUM(minAmount),
       400,
     );
   }
@@ -46,7 +48,7 @@ export async function createPayoutQuote({
     userId,
   });
   if (!linkedAccount || !linkedAccount.bankAccountId) {
-    throw new RouteError({ message: errors.PAYOUT_ACCOUNT_MISSING }, 400);
+    throw new RouteError(errors.PAYOUT_ACCOUNT_MISSING, 400);
   }
 
   await ensurePayoutAffordable(userId, payoutAmount, Currency.NGN);
@@ -69,47 +71,61 @@ export async function requestPayout(
     `payout:${userId}`,
   );
   if (lockExists) {
-    throw new RouteError({ message: errors.PAYOUT_IN_PROGRESS }, 400);
+    throw new RouteError(errors.PAYOUT_IN_PROGRESS, 400);
   }
 
-  const quote = await verifyPayoutIsAllowed({ transferQuoteId, userId });
-
-  const transfer = await createTransfer({
-    quote,
-    linkedAccountId: quote.linkedAccountId,
-    type: TransferType.PAYOUT,
-    referenceType: MoneyReferenceType.PAYOUT,
-  });
-  const { provider } = await getProviderHandler();
-  const payout = await Payouts.insertData({
-    userId,
-    provider,
-    transferId: transfer.id,
-    transferQuoteId: quote.id,
-    linkedAccountId: quote.linkedAccountId,
-  });
-  if (payout.status === PayoutStatus.SETTLED) return payout;
-
+  let payout: Payouts;
   try {
-    await executeTransfer({ transferId: transfer.id });
-  } catch (error: any) {
-    throw error;
+    const quote = await verifyPayoutIsAllowed({ transferQuoteId, userId });
+
+    const journal = await JournalEntity.save({
+      referenceType: MoneyReferenceType.PAYOUT,
+    });
+    const transfer = await createTransfer({
+      quote,
+      journalId: journal.id,
+      linkedAccountId: quote.linkedAccountId,
+      type: TransferType.PAYOUT,
+      referenceType: MoneyReferenceType.PAYOUT,
+    });
+    const { provider } = await getProviderHandler();
+    payout = await Payouts.insertData({
+      userId,
+      provider,
+      transferId: transfer.id,
+      transferQuoteId: quote.id,
+      linkedAccountId: quote.linkedAccountId,
+    });
+    if (payout.status === PayoutStatus.SETTLED) return payout;
+
+    try {
+      await executeTransfer({ transferId: transfer.id });
+    } catch (error: any) {
+      await transfer.reload();
+      if (transfer.status === TransferStatus.FAILED) {
+        await Payouts.update(
+          { id: payout.id, status: PayoutStatus.PENDING },
+          { status: PayoutStatus.FAILED, errorMessage: error.message },
+        );
+      }
+      throw error;
+    }
+
+    await Promise.all([
+      TransferQuoteEntity.update({ id: quote.id }, { transferId: transfer.id }),
+      Payouts.update({ id: payout.id }, { status: PayoutStatus.PROCESSING }),
+    ]);
+
+    ActivityEntity.recordActivity({
+      referenceType: ReferenceType.PAYOUT,
+      referenceId: payout.id,
+      status: PayoutStatus.PROCESSING,
+    }).catch((e) => {
+      logger.error(e.message);
+    });
+  } finally {
+    await releaseRedlock(acquiredRedlock);
   }
-
-  await Promise.all([
-    TransferQuoteEntity.update({ id: quote.id }, { transferId: transfer.id }),
-    Payouts.update({ id: payout.id }, { status: PayoutStatus.PROCESSING }),
-  ]);
-
-  ActivityEntity.recordActivity({
-    referenceType: ReferenceType.PAYOUT,
-    referenceId: payout.id,
-    status: PayoutStatus.PROCESSING,
-  }).catch((e) => {
-    logger.error(e.message);
-  });
-
-  await releaseRedlock(acquiredRedlock);
 
   await submitPayout(payout);
   return (await Payouts.getPayout({ id: payout.id }))!;
@@ -166,7 +182,7 @@ async function verifyPayoutIsAllowed({
   });
   if (!quote) throw new RouteError(errors.TRANSFER_QUOTE_NOT_FOUND, 404);
   if (quote.transferId) {
-    throw new RouteError({ message: errors.TRANSFER_QUOTE_USED }, 409);
+    throw new RouteError(errors.TRANSFER_QUOTE_USED, 409);
   }
 
   if (
@@ -174,7 +190,7 @@ async function verifyPayoutIsAllowed({
     compareValue(quote.destinationAmount, 0) <= 0
   ) {
     throw new RouteError(
-      { message: errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE },
+      errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE,
       400,
     );
   }
@@ -203,7 +219,7 @@ async function ensurePayoutAffordable(
   const maxAmount = await getNumberConfig(ConfigKeys.PAYOUT_MAX_AMOUNT, 0);
   if (maxAmount > 0 && compareValue(amount, maxAmount) > 0) {
     throw new RouteError(
-      { message: errors.PAYOUT_ABOVE_MAXIMUM(maxAmount) },
+      errors.PAYOUT_ABOVE_MAXIMUM(maxAmount),
       400,
     );
   }
@@ -214,6 +230,6 @@ async function ensurePayoutAffordable(
   const withdrawnToday = await Payouts.getDailyTotal(userId);
   const value = addValue(withdrawnToday, amount);
   if (compareValue(value, dailyLimit) > 0) {
-    throw new RouteError({ message: errors.PAYOUT_DAILY_LIMIT_EXCEEDED }, 400);
+    throw new RouteError(errors.PAYOUT_DAILY_LIMIT_EXCEEDED, 400);
   }
 }

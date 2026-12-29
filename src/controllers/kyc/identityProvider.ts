@@ -4,6 +4,7 @@ import { ConfigKeys } from "controllers/config/configKeys";
 import { handleDidit } from "controllers/didit/handleDidit";
 import { KycProvider } from "models/kyc/kyc.types";
 import { IdentityProviderHandler } from "./types_kyc";
+import { errors } from "utils/errors";
 
 export const identityProviderHandlers: Partial<
   Record<KycProvider, IdentityProviderHandler>
@@ -22,7 +23,7 @@ export async function getIdentityProviderHandler(): Promise<{
 
   const handler = identityProviderHandlers[provider];
   if (!handler) {
-    throw new InternalError(`Unsupported identity provider: ${provider}`);
+    throw new InternalError(errors.KYC_PROVIDER_UNSUPPORTED(provider));
   }
 
   return { provider, handler };

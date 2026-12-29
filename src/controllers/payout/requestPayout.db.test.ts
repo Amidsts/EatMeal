@@ -75,7 +75,7 @@ describe("payout request", () => {
 
     it("should reject an amount below the minimum", async () => {
       await expect(quoteFor("99.99")).to.be.rejectedWith(
-        errors.PAYOUT_BELOW_MINIMUM(100),
+        errors.PAYOUT_BELOW_MINIMUM(100).message,
       );
       expect(await TransferQuoteEntity.count()).to.equal(0);
     });
@@ -90,7 +90,7 @@ describe("payout request", () => {
           amount: "400",
           linkedAccountId: adaAccount.id,
         }),
-      ).to.be.rejectedWith(errors.PAYOUT_ACCOUNT_MISSING);
+      ).to.be.rejectedWith(errors.PAYOUT_ACCOUNT_MISSING.message);
     });
 
     it("should reject an amount above the available balance", async () => {
@@ -107,7 +107,7 @@ describe("payout request", () => {
         );
 
       await expect(quoteFor("300.01")).to.be.rejectedWith(
-        errors.PAYOUT_ABOVE_MAXIMUM(300),
+        errors.PAYOUT_ABOVE_MAXIMUM(300).message,
       );
       expect((await quoteFor("300")).id).to.be.a("string");
     });
@@ -122,7 +122,7 @@ describe("payout request", () => {
       await request((await quoteFor("300")).id);
 
       await expect(quoteFor("200.01")).to.be.rejectedWith(
-        errors.PAYOUT_DAILY_LIMIT_EXCEEDED,
+        errors.PAYOUT_DAILY_LIMIT_EXCEEDED.message,
       );
       expect((await quoteFor("200")).id).to.be.a("string");
     });
@@ -191,7 +191,7 @@ describe("payout request", () => {
       await request(quote.id);
 
       await expect(request(quote.id)).to.be.rejectedWith(
-        errors.TRANSFER_QUOTE_USED,
+        errors.TRANSFER_QUOTE_USED.message,
       );
 
       expect(await Payouts.count()).to.equal(1);
@@ -252,7 +252,7 @@ describe("payout request", () => {
         );
 
       await expect(request(quote.id)).to.be.rejectedWith(
-        errors.PAYOUT_ABOVE_MAXIMUM(300),
+        errors.PAYOUT_ABOVE_MAXIMUM(300).message,
       );
       expect(await Payouts.count()).to.equal(0);
       sinon.assert.notCalled(initiate);
@@ -270,7 +270,7 @@ describe("payout request", () => {
       });
 
       await expect(request(quote.id)).to.be.rejectedWith(
-        errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE,
+        errors.TRANSFER_QUOTE_AMOUNT_NOT_POSITIVE.message,
       );
       expect(await Payouts.count()).to.equal(0);
       sinon.assert.notCalled(initiate);

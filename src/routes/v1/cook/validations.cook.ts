@@ -1,13 +1,5 @@
 import Joi from "joi";
 
-export const addFavouriteCookSchema = Joi.object({
-  cookId: Joi.string().required(),
-});
-
-export const removeFavouriteCookSchema = Joi.object({
-  cookId: Joi.string().required(),
-});
-
 export const kitchenSchema = Joi.object({
   kitchenName: Joi.string().trim().min(2).max(120),
   kitchenPhotoUrls: Joi.array()

@@ -33,7 +33,7 @@ export class LedgerEntriesEntity extends BaseEntity {
   @Column({ name: "currency", type: "char", length: 3, default: Currency.NGN })
   currency: Currency;
 
-  @Column({ name: "amount", type: "numeric", precision: 100, scale: 6 })
+  @Column({ name: "amount", type: "numeric", precision: 20, scale: 6 })
   amount: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })

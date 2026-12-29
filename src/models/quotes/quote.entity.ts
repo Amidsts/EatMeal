@@ -47,16 +47,16 @@ export class QuoteEntity extends BaseEntity {
   @Column({ name: "road_distance", type: "integer" })
   roadDistance: number;
 
-  @Column({ name: "subtotal", type: "numeric", precision: 100, scale: 6 })
+  @Column({ name: "subtotal", type: "numeric", precision: 20, scale: 6 })
   subtotal: string;
 
-  @Column({ name: "delivery_fee", type: "numeric", precision: 100, scale: 6 })
+  @Column({ name: "delivery_fee", type: "numeric", precision: 20, scale: 6 })
   deliveryFee: string;
 
-  @Column({ name: "service_fee", type: "numeric", precision: 100, scale: 6 })
+  @Column({ name: "service_fee", type: "numeric", precision: 20, scale: 6 })
   serviceFee: string;
 
-  @Column({ name: "total", type: "numeric", precision: 100, scale: 6 })
+  @Column({ name: "total", type: "numeric", precision: 20, scale: 6 })
   total: string;
 
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })

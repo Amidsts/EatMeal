@@ -1,11 +1,5 @@
-import { RouteError } from "configs/errors";
-import { acquireRedlock, releaseRedlock } from "configs/redlock";
-import { getUser } from "controllers/auth/util_auth";
-import { getProviderHandler } from "controllers/providers";
-import { getNuban } from "controllers/nuban";
 import { WalletFundingEntity } from "models/walletFunding/wallet_funding.entity";
 import {
-  PaymentMethod,
   WalletFundingStatus,
 } from "models/walletFunding/wallet_funding.types";
 import { ReferenceType } from "models/ledgerEntries/type";
@@ -19,59 +13,8 @@ import { ActivityEntity } from "models/activity/activity.entity";
 import { recordFundingActivity } from "controllers/paystack/funding";
 import { PaystackTransactionResponse } from "controllers/paystack/types_paystack";
 import createLogger, { ModuleType } from "utils/logger";
-import { errors } from "utils/errors";
-import { CurrencyForCountry } from "utils/types";
-import { InitiateWalletFundingPayload } from "./types_walletfunding";
 
 const logger = createLogger(ModuleType.Controller, "WALLET_FUNDING");
-
-const WALLET_FUNDING_INIT_LOCK_MS = 30_000;
-
-/**
- * card/USSD funding, app-initiated. Nothing is credited here; this only
- * starts the payment, the webhook is the sole source of truth for success.
- */
-export async function initiateWalletFunding({
-  userId,
-  amount,
-  paymentMethod,
-}: InitiateWalletFundingPayload): Promise<{
-  authorizationUrl: string | null;
-}> {
-  if (![PaymentMethod.USSD, PaymentMethod.CARD].includes(paymentMethod)) {
-    throw new RouteError(
-      errors.FUND_BY_NUBAN_ONLY,
-      400,
-    );
-  }
-
-  const { acquiredRedlock, lockExists } = await acquireRedlock(
-    `wallet_funding_init:${userId}`,
-    WALLET_FUNDING_INIT_LOCK_MS,
-  );
-  if (lockExists) {
-    throw new RouteError(errors.WALLET_FUNDING_IN_PROGRESS, 400);
-  }
-
-  try {
-    const user = await getUser(userId);
-    const { provider, handler } = await getProviderHandler();
-    await getNuban({ userId, provider });
-
-    const result = await handler.initializeTransaction({
-      userId,
-      email: user.email,
-      amount,
-      currency: CurrencyForCountry[user.country],
-      paymentMethod,
-    });
-
-    logger.info("wallet funding initiated", { userId, provider });
-    return result;
-  } finally {
-    await releaseRedlock(acquiredRedlock);
-  }
-}
 
 export async function resolveParkedPendingFund(
   walletFundingId: string,
@@ -99,7 +42,7 @@ export async function resolveParkedPendingFund(
   }
 }
 
-export async function parkWalletFunding({
+export async function holdWalletFundingForReview({
   walletFunding,
   webhookData,
   reason,

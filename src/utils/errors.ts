@@ -43,26 +43,6 @@ export const errors = {
     message: "Please set up a payout bank account first",
     code: "payout_account_missing",
   },
-  WALLET_FUNDING_NOT_FOUND: {
-    message: "Wallet funding not found",
-    code: "wallet_funding_not_found",
-  },
-  WALLET_FUNDING_NOT_AWAITING_APPROVAL: {
-    message: "Wallet funding is not awaiting approval",
-    code: "wallet_funding_not_in_review",
-  },
-  WALLET_FUNDING_IN_PROGRESS: {
-    message: "This wallet funding is already being processed",
-    code: "wallet_funding_in_progress",
-  },
-  WALLET_OPS_NOT_ALLOWED: {
-    message: "admin not allowed to manage wallet fundings",
-    code: "wallet_ops_not_allowed",
-  },
-  NUBAN_NOT_FOUND: {
-    message: "Please claim your NUBAN before funding your wallet",
-    code: "nuban_not_found",
-  },
   CONFIG_NOT_ALLOWED: {
     message: "admin not allowed to manage config",
     code: "config_not_allowed",
@@ -373,22 +353,6 @@ export const errors = {
   SESSION_CRITERIA_INVALID: {
     message: "cannot revoke session with invalid criteria",
     code: "session_criteria_invalid",
-  },
-  USER_NOT_A_COOK: {
-    message: "The specified user is not a cook",
-    code: "user_not_a_cook",
-  },
-  FAVOURITE_COOK_NOT_FOUND: {
-    message: "Favourite cook not found",
-    code: "favourite_cook_not_found",
-  },
-  REVIEW_SELF_NOT_ALLOWED: {
-    message: "Users cannot review themselves",
-    code: "review_self_not_allowed",
-  },
-  FUND_BY_NUBAN_ONLY: {
-    message: "Bank transfer funding happens by transferring directly to your Nuban.",
-    code: "fund_by_nuban_only",
   },
   LISTING_DATE_RANGE_INVALID: (maxDays: number) => ({
     message: `end date must be on or after start date and at most ${maxDays} days later`,

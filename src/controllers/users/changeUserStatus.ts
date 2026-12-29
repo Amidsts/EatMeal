@@ -53,7 +53,7 @@ export async function changeUserStatus(
     );
   }
 
-  // TODO: emit account.status_changed / account.activated / account.deactivated via outbox once notifications are built (spec 02 §8, 07 §9)
+  // TODO: emit account.status_changed / account.activated / account.deactivated once notifications are built (spec 02 §8, 07 §9)
 
   if (newStatus === UserStatus.DEACTIVATED) {
     await revokeSessions({ userId }, SessionRevokeReason.DEACTIVATED);

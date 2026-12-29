@@ -243,7 +243,7 @@ describe("config controller reads and updates runtime config", () => {
           .resolves(JSON.stringify([ADMIN_ID]));
         for (const key of [
           ConfigKeys.CONFIG_WHITELISTED_ADMINS,
-          ConfigKeys.WALLET_OPS_WHITELISTED_ADMINS,
+          ConfigKeys.ADMIN_INVITE_WHITELISTED_ADMINS,
         ]) {
           findEntry.withArgs({ key }).resolves(
             makeEntry({
@@ -265,7 +265,7 @@ describe("config controller reads and updates runtime config", () => {
       ];
       for (const key of [
         ConfigKeys.CONFIG_WHITELISTED_ADMINS,
-        ConfigKeys.WALLET_OPS_WHITELISTED_ADMINS,
+        ConfigKeys.ADMIN_INVITE_WHITELISTED_ADMINS,
       ]) {
         for (const [label, value] of badValues) {
           it(`should reject ${label} for ${key} with 400 and write nothing`, async () => {
@@ -309,9 +309,9 @@ describe("config controller reads and updates runtime config", () => {
         expect(update.calledOnce).to.equal(true);
       });
 
-      it("should let a config admin set a wallet-ops whitelist without themselves", async () => {
+      it("should let a config admin set an admin-invite whitelist without themselves", async () => {
         await updateConfigEntry({
-          key: ConfigKeys.WALLET_OPS_WHITELISTED_ADMINS,
+          key: ConfigKeys.ADMIN_INVITE_WHITELISTED_ADMINS,
           value: [OTHER_ID],
           adminId: ADMIN_ID,
         });

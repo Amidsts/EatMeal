@@ -2,9 +2,7 @@ import createLogger, { ModuleType } from "utils/logger";
 import { SessionEntity } from "models/session/session.entity";
 import { UserEntity } from "models/users/users.entity";
 import { IsNull, MoreThan } from "typeorm";
-import { FavouritesEntity } from "models/favourites/favourites.entity";
 import { RouteError } from "configs/errors";
-import { UserRole, UserStatus } from "./types_users";
 import { getUser } from "controllers/auth/util_auth";
 // import { getOnboardingStepsFor } from "controllers/onboarding";
 import { errors } from "utils/errors";
@@ -51,42 +49,4 @@ export async function updateUserProfile(
     }
     throw error;
   }
-}
-
-export async function addFavouriteCook(userId: string, cookId: string) {
-  logger.info("adding favourite cook", { userId, cookId });
-
-  const [_user, cook] = await Promise.all([getUser(userId), getUser(cookId)]);
-
-  if (cook.role !== UserRole.COOK || cook.status !== UserStatus.ACTIVE) {
-    const error = new RouteError(errors.USER_NOT_A_COOK);
-    logger.info("specified user is not a cook", { cookId, error });
-    throw error;
-  }
-
-  const favouriteCook = await FavouritesEntity.getFavourite({ userId, cookId });
-  if (favouriteCook) return favouriteCook;
-
-  const newFavourite = await FavouritesEntity.createFavourite({
-    userId,
-    cookId,
-  });
-  return newFavourite;
-}
-
-export async function removeFavouriteCook(userId: string, cookId: string) {
-  logger.info("removing favourite cook", { userId, cookId });
-  const [_user, cook] = await Promise.all([getUser(userId), getUser(cookId)]);
-
-  const deleted = await FavouritesEntity.updateFavourite(
-    { userId, cookId, isDeleted: false },
-    { isDeleted: true },
-  );
-  if (!deleted) {
-    const error = new RouteError(errors.FAVOURITE_COOK_NOT_FOUND);
-    logger.info("favourite cook not found", { userId, cookId, error });
-    throw error;
-  }
-
-  return { message: "Favourite cook removed successfully" };
 }

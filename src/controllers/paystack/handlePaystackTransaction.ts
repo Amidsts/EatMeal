@@ -5,34 +5,24 @@ import {
   NubanType,
 } from "models/nuban/nuban.types";
 import { UserEntity } from "models/users/users.entity";
-import { WalletFundingEntity } from "models/walletFunding/wallet_funding.entity";
-import { WalletFundingStatus } from "models/walletFunding/wallet_funding.types";
 import {
   CreatePayoutRecipientParams,
   CreatePayoutRecipientResult,
-  InitializeTransactionParams,
   InitiatePayoutParams,
   InitiatePayoutResult,
-  InitializeTransactionResult,
   TransactionProviderHandler,
 } from "controllers/providers/types_providers";
-import { paymentChannel } from "controllers/walletFunding/utils_walletfunding";
 import {
   getOrCreatePaystackCustomer,
   createPaystackDedicatedAccount,
-  initializeTransaction,
   fetchPaystackTransaction,
   resolveBankAccount,
   createTransferRecipient,
   initiatePaystackTransfer,
 } from "./client";
-import {
-  PaystackInitializedTransaction,
-  PaystackTransactionResponse,
-} from "./types_paystack";
+import { PaystackTransactionResponse } from "./types_paystack";
 import createLogger, { ModuleType } from "utils/logger";
-import { toMoney } from "utils/money";
-import { CurrencyForCountry, Provider } from "utils/types";
+import { Country, CurrencyForCountry, Provider } from "utils/types";
 
 const logger = createLogger(ModuleType.Controller, "PAYSTACK_HANDLER");
 
@@ -40,7 +30,7 @@ export const handlePaystack: TransactionProviderHandler<PaystackTransactionRespo
   {
     async createNuban(user: UserEntity): Promise<Nubans> {
       const userId = user.id;
-      const currency = CurrencyForCountry[user.country];
+      const currency = CurrencyForCountry[Country.NG];
 
       const customer = await getOrCreatePaystackCustomer({
         email: user.email,
@@ -85,54 +75,6 @@ export const handlePaystack: TransactionProviderHandler<PaystackTransactionRespo
 
       logger.info("paystack nuban ensured", { userId });
       return nuban 
-    },
-
-    async initializeTransaction({
-      userId,
-      email,
-      amount,
-      currency,
-      paymentMethod,
-    }: InitializeTransactionParams): Promise<InitializeTransactionResult> {
-      const walletFunding = await WalletFundingEntity.insertData({
-        userId,
-        provider: Provider.PAYSTACK,
-        paymentMethod,
-        amount: toMoney(amount),
-        currency,
-        status: WalletFundingStatus.PENDING,
-      });
-
-      let transaction: PaystackInitializedTransaction;
-      try {
-        transaction = await initializeTransaction({
-          email,
-          amount,
-          channels: [paymentChannel[paymentMethod]],
-        });
-      } catch (error: any) {
-        await WalletFundingEntity.updateWalletFunding(
-          { id: walletFunding!.id },
-          { errorMessage: error.message },
-        );
-        throw error;
-      }
-
-      await WalletFundingEntity.updateWalletFunding(
-        { id: walletFunding!.id },
-        {
-          providerMetadata: {
-            ...walletFunding?.providerMetadata,
-            [WalletFundingStatus.SUBMITTED]: transaction,
-          },
-          status: WalletFundingStatus.SUBMITTED,
-          providerReference: transaction?.reference,
-        },
-      );
-
-      return {
-        authorizationUrl: transaction?.authorization_url ?? "",
-      };
     },
 
     fetchPaystackTransaction,

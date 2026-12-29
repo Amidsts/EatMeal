@@ -1,6 +1,6 @@
 import { Worker } from "bullmq";
 import { redisClient as connection } from "configs/redis";
-import { processWebhookEvent } from "controllers/paystack";
+import { processPaystackWebhookEvent } from "controllers/paystack";
 import createLogger, { ModuleType } from "utils/logger";
 
 const logger = createLogger(ModuleType.Job, "PAYSTACK_WEBHOOK");
@@ -10,8 +10,8 @@ new Worker(
   async (job) => {
     try {
       switch (job.name) {
-        case "webhookEvent":
-          await processWebhookEvent(job.data);
+        case "paystackWebhookEvent":
+          await processPaystackWebhookEvent(job.data);
           break;
 
         default:

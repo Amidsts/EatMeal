@@ -6,7 +6,6 @@ export enum WalletFundingStatus {
   POSTED = "POSTED",
   SETTLED = "SETTLED",
   FAILED = "FAILED",
-  SUBMITTED = "SUBMITTED", //transaction initialisation sent to provider
   REFUNDED = "REFUNDED",
   // verified at the provider but unmatched customer_code or over the
   // WALLET_MAX_BALANCE cap, parked in pending_funds for ops to resolve/refund

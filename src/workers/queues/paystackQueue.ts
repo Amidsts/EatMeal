@@ -7,7 +7,7 @@ export const paystackQueue = new Queue("PaystackWebhookEvents", {
 
 export async function enqueuePaystackWebhookEvent(webhookEventId: string) {
   await paystackQueue.add(
-    "webhookEvent",
+    "paystackWebhookEvent",
     { webhookEventId },
     {
       removeOnComplete: true,

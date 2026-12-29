@@ -51,9 +51,6 @@ export class WalletFundingEntity extends BaseEntity {
   @Column({ name: "reverse_transfer_id", type: "uuid", nullable: true })
   reverseTransferId: string | null;
 
-  @Column({ name: "provider_transfer_id", type: "varchar", nullable: true })
-  providerTransferId: string;
-
   @Column({ name: "provider_metadata", type: "jsonb", nullable: true })
   providerMetadata: {};
 

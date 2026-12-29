@@ -54,7 +54,7 @@ export class ListingEntity extends BaseEntity {
   @Column({ name: "pickup_window_end", type: "timestamptz" })
   pickupWindowEnd: Date;
 
-  @Column({ name: "price", type: "numeric", precision: 100, scale: 6 })
+  @Column({ name: "price", type: "numeric", precision: 20, scale: 6 })
   price: string;
 
   @Column({ name: "currency", type: "char", length: 3, default: Currency.NGN })

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { WebhookEventEntity } from "models/webhookEvent/webhook_event.entity";
+import { PaystackWebhookEventEntity } from "models/paystackWebhookEvent/webhook_event.entity";
 import { enqueuePaystackWebhookEvent } from "workers/queues";
 import { RouteError } from "configs/errors";
 import appConfig from "configs";
@@ -34,10 +34,10 @@ export function verifyPaystackSignature(
  * Webhook handler, ack fast and return.
  * Durably persist the event, then enqueue it for out-of-band processing.
  */
-export async function queueWebhookEvent(
+export async function queuePaystackWebhookEvent(
   payload: PaystackWebhookEvent & { data: { id: number } },
 ): Promise<void> {
-  const webhookEvent = await WebhookEventEntity.insertData({
+  const webhookEvent = await PaystackWebhookEventEntity.insertData({
     // Paystack's data.id is numeric; webhook_events.event_id is varchar
     eventId: String(payload.data.id),
     eventType: payload.event,
@@ -65,7 +65,7 @@ export async function queueWebhookEvent(
 // export async function processStalePaystackWebhookEvents(
 //   olderThanMinutes: number = 5,
 // ): Promise<void> {
-//   const stuck = await WebhookEventEntity.getStuckEvents(olderThanMinutes);
+//   const stuck = await PaystackWebhookEventEntity.getStuckEvents(olderThanMinutes);
 //   if (!stuck.length) return;
 
 //   logger.info("re-enqueueing stuck paystack webhook events", {
@@ -77,13 +77,13 @@ export async function queueWebhookEvent(
 //   }
 // }
 
-export async function processWebhookEvent(data: {
+export async function processPaystackWebhookEvent(data: {
   webhookEventId: string;
 }): Promise<void> {
   logger.info("webhook payload", data);
 
   const { webhookEventId } = data;
-  const webhookEvent = await WebhookEventEntity.findOne({
+  const webhookEvent = await PaystackWebhookEventEntity.findOne({
     where: { id: webhookEventId },
   });
   if (!webhookEvent) {
@@ -99,7 +99,7 @@ export async function processWebhookEvent(data: {
       await processChargeEvent(payload as PaystackChargeWebhookEvent);
       break;
 
-      // transfer: paystack is sending money out
+    // transfer: paystack is sending money out
     case "transfer":
       await processTransferEvent(payload as PaystackTransferWebhookEvent);
       break;
@@ -108,5 +108,5 @@ export async function processWebhookEvent(data: {
       break;
   }
 
-  await WebhookEventEntity.markProcessed(webhookEvent.id);
+  await PaystackWebhookEventEntity.markProcessed(webhookEvent.id);
 }

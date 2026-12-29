@@ -47,7 +47,7 @@ export async function createTransfer({
       transferQuoteId: quote.id,
     });
     if (!transfer) throw error;
-    if (transfer.status !== TransferStatus.PENDING) {
+    if (transfer.status === TransferStatus.FAILED) {
       throw new RouteError(errors.TRANSFER_ALREADY_EXECUTED);
     }
     return transfer;
@@ -57,9 +57,11 @@ export async function createTransfer({
 export async function executeTransfer({
   transferId,
   pendingFundId,
+  beforeTransferValue,
 }: {
   transferId: string;
   pendingFundId?: string;
+  beforeTransferValue?: () => Promise<void>;
 }): Promise<void> {
   const transfer = await TransferEntity.findOneBy({ id: transferId });
   if (!transfer) throw new InternalError(errors.TRANSFER_NOT_FOUND);
@@ -76,6 +78,7 @@ export async function executeTransfer({
 
   const hasLedgerEntries = await LedgerEntriesEntity.existsBy({ journalId });
   if (!hasLedgerEntries) {
+    await beforeTransferValue?.();
     await transferValue({ transfer, journalId, pendingFundId });
   }
 

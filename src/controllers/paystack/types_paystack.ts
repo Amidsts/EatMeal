@@ -108,13 +108,6 @@ export interface PaystackDedicatedAccount {
   customer: PaystackCustomerSummary;
 }
 
-/** POST /transaction/initialize */
-export interface PaystackInitializedTransaction {
-  authorization_url: string;
-  access_code: string;
-  reference: string;
-}
-
 export interface PaystackAuthorization {
   authorization_code: string;
   bin: string | null;

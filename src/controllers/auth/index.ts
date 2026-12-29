@@ -158,7 +158,7 @@ export async function selectRole({
   ]);
 
   return user;
-  // TODO: emit account.role_selected / account.activated via outbox once notifications are built
+  // TODO: emit account.role_selected / account.activated once notifications are built
 }
 
 export async function signOut(sessionId: string) {

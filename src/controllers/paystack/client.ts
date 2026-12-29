@@ -7,7 +7,6 @@ import {
   PaystackCustomer,
   PaystackDedicatedAccount,
   PaystackFetchedCustomer,
-  PaystackInitializedTransaction,
   PaystackInitiatedTransfer,
   PaystackResolvedAccount,
   PaystackResponse,
@@ -119,38 +118,6 @@ export async function createPaystackDedicatedAccount({
       response,
     });
     throw new IntegrationError("Failed to set up wallet funding account", 500);
-  }
-
-  return response.data;
-}
-
-/**
- * Starts a card/USSD charge — returns a checkout authorization_url, the
- * customer completes payment there, and the webhook confirms success.
- */
-export async function initializeTransaction({
-  email,
-  amount,
-  channels,
-}: {
-  email: string;
-  amount: number;
-  channels: string[];
-}): Promise<PaystackInitializedTransaction> {
-  const response = await axiosApi<
-    PaystackResponse<PaystackInitializedTransaction>
-  >(`${PAYSTACK_BASE_URL}/transaction/initialize`, "post", authHeaders(), {
-    email,
-    amount: amount * 100,
-    channels,
-  });
-
-  if (!response.status) {
-    logger.error("paystack transaction initialize failed", {
-      email,
-      response,
-    });
-    throw new IntegrationError("Failed to initiate wallet funding", 500);
   }
 
   return response.data;

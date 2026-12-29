@@ -10,7 +10,7 @@ new Worker(
   async (job) => {
     try {
       switch (job.name) {
-        case "webhookEvent":
+        case "didItWebhookEvent":
           await processDiditWebhookEvent(job.data);
           break;
 

@@ -9,7 +9,7 @@ import { IdDocumentEntity } from "models/idDocument/id_document.entity";
 import { KycSteps, KycStepStatus } from "models/kyc/kyc.types";
 import { KycStepEntity } from "models/kyc/kyc_step.entity";
 import { LivenessCheckEntity } from "models/livenessCheck/liveness_check.entity";
-import { WebhookEventEntity } from "models/webhookEvent/webhook_event.entity";
+import { DiditWebhookEventEntity } from "models/diditWebhookEvent/didit_webhook_event.entity";
 import { encryptText, maskNumber } from "utils/encryption";
 import createLogger, { ModuleType } from "utils/logger";
 import { Country } from "utils/types";
@@ -29,7 +29,6 @@ import { errors } from "utils/errors";
 const logger = createLogger(ModuleType.Controller, "DIDIT");
 
 const { didit } = appConfig;
-export const DIDIT_EVENT_TYPE_PREFIX = "didit.";
 
 const LIVENESS_SEVERITY: Record<KycStepStatus, number> = {
   [KycStepStatus.VERIFIED]: 0,
@@ -85,9 +84,9 @@ export function verifyDiditSignature({
 export async function queueDiditWebhookEvent(
   payload: DiditWebhookPayload,
 ): Promise<void> {
-  const webhookEvent = await WebhookEventEntity.insertData({
-    eventId: `didit:${payload.event_id}`,
-    eventType: `${DIDIT_EVENT_TYPE_PREFIX}${payload.webhook_type}`,
+  const webhookEvent = await DiditWebhookEventEntity.insertData({
+    eventId: payload.event_id,
+    eventType: payload.webhook_type,
     payload,
   });
 
@@ -105,7 +104,7 @@ export async function queueDiditWebhookEvent(
 export async function processDiditWebhookEvent({
   webhookEventId,
 }: DiditWebhookJob) {
-  const webhookEvent = await WebhookEventEntity.findOneBy({
+  const webhookEvent = await DiditWebhookEventEntity.findOneBy({
     id: webhookEventId,
   });
   if (!webhookEvent || webhookEvent.processedAt) return;
@@ -178,7 +177,7 @@ export async function processDiditWebhookEvent({
     }
   }
 
-  await WebhookEventEntity.createQueryBuilder()
+  await DiditWebhookEventEntity.createQueryBuilder()
     .update()
     .set({ processedAt: () => "now()" })
     .where("id = :id", { id: webhookEventId })
@@ -302,10 +301,7 @@ async function buildVerificationData({
 export async function processStaleDiditWebhookEvents(
   olderThanMinutes = 5,
 ): Promise<void> {
-  const stuck = await WebhookEventEntity.getStuckEvents(
-    olderThanMinutes,
-    DIDIT_EVENT_TYPE_PREFIX,
-  );
+  const stuck = await DiditWebhookEventEntity.getStuckEvents(olderThanMinutes);
   for (const event of stuck) {
     await enqueueDiditWebhookEvent(event.id);
   }

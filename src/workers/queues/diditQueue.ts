@@ -7,7 +7,7 @@ export const diditQueue = new Queue("DiditWebhookEvents", {
 
 export async function enqueueDiditWebhookEvent(webhookEventId: string) {
   await diditQueue.add(
-    "webhookEvent",
+    "didItWebhookEvent",
     { webhookEventId },
     {
       attempts: 5,

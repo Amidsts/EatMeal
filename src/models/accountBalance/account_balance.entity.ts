@@ -30,7 +30,7 @@ export class AccountBalanceEntity extends BaseEntity {
   @Column({
     name: "balance",
     type: "numeric",
-    precision: 100,
+    precision: 20,
     scale: 6,
     default: 0,
   })

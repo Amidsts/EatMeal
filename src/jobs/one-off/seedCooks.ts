@@ -1,6 +1,5 @@
 import { UserEntity } from "models/users/users.entity";
 // import { MealEntity } from "models/meal/meal.entity";
-import { ReviewEntity } from "models/reviews/review.entity";
 import { CookProfileEntity } from "models/cookProfile/cook_profile.entity";
 import { AccountBalanceEntity } from "models/accountBalance/account_balance.entity";
 import { AddressEntity } from "models/address/address.entity";
@@ -164,23 +163,6 @@ const COOK_SEEDS = [
 //           "https://images.unsplash.com/photo-1543826173-70651703c5a4?w=400&q=80",
 //       },
 //     ],
-    reviews: [
-      {
-        rating: 5,
-        comment:
-          "Amaka's bitter leaf soup is the best I've had outside my grandmother's kitchen. Will order again!",
-      },
-      {
-        rating: 4,
-        comment:
-          "Jollof rice was very smoky and flavourful. Delivery was on time too.",
-      },
-      {
-        rating: 5,
-        comment:
-          "The puff puff was perfect — soft and not too oily. My kids loved it.",
-      },
-    ],
   },
   {
     email: "emeka.nwachukwu@eatmeal.dev",
@@ -318,23 +300,6 @@ const COOK_SEEDS = [
 //           "https://images.unsplash.com/photo-1601050690597-df0568f70950?w=400&q=80",
 //       },
 //     ],
-    reviews: [
-      {
-        rating: 5,
-        comment:
-          "The peppered snail is absolutely unreal. Rich, thick sauce — restaurant quality.",
-      },
-      {
-        rating: 5,
-        comment:
-          "Grilled catfish was fresh and perfectly spiced. Will order every week!",
-      },
-      {
-        rating: 4,
-        comment:
-          "Banga soup tasted just like home. The starch was smooth and not too thick.",
-      },
-    ],
   },
   {
     email: "fatima.abdullahi@eatmeal.dev",
@@ -472,23 +437,6 @@ const COOK_SEEDS = [
 //           "https://images.unsplash.com/photo-1590301157890-4810ed352733?w=400&q=80",
 //       },
 //     ],
-    reviews: [
-      {
-        rating: 5,
-        comment:
-          "Fatima's kilishi is the real deal — better than what you get at the market.",
-      },
-      {
-        rating: 4,
-        comment:
-          "Tuwon masara was very filling and the soup was fragrant. Great value.",
-      },
-      {
-        rating: 5,
-        comment:
-          "The pepper soup warmed my soul. Will definitely order again next week.",
-      },
-    ],
   },
 ];
 
@@ -506,21 +454,6 @@ export async function seedCooks() {
 
   logger.info("No cooks found — seeding mock cook data...", {});
   const now = new Date();
-
-  // Create a seed reviewer user once — all cook reviews are left by this user
-  let reviewer = await UserEntity.findOneBy({ email: "reviewer@eatmeal.dev" });
-  if (!reviewer) {
-    reviewer = await UserEntity.createUser({
-      email: "reviewer@eatmeal.dev",
-      firstName: "Seed",
-      lastName: "Reviewer",
-      phoneNumber: toE164("08000000001"),
-      role: UserRole.CUSTOMER,
-      status: UserStatus.ACTIVE,
-      emailVerifiedAt: now,
-      activatedAt: now,
-    });
-  }
 
   for (const seed of COOK_SEEDS) {
     const [firstName, ...rest] = seed.fullName.split(" ");
@@ -572,15 +505,6 @@ export async function seedCooks() {
 //         pickupAddress: `${seed.location.city}, ${seed.location.state}`,
 //       });
 //     }
-
-    for (const review of seed.reviews) {
-      await ReviewEntity.createReview({
-        userId: reviewer.id,
-        cookId: user.id,
-        rating: review.rating,
-        comment: review.comment,
-      });
-    }
 
     logger.info(`Seeded cook: ${seed.fullName}`, {});
   }

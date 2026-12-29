@@ -1,3 +1,4 @@
+import { IsNull } from "typeorm";
 import { RouteError } from "configs/errors";
 import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { getNumberConfig } from "controllers/config";
@@ -98,21 +99,31 @@ export async function requestPayout(
     });
     if (payout.status === PayoutStatus.SETTLED) return payout;
 
-    try {
-      await executeTransfer({ transferId: transfer.id });
-    } catch (error: any) {
-      await transfer.reload();
-      if (transfer.status === TransferStatus.FAILED) {
-        await Payouts.update(
-          { id: payout.id, status: PayoutStatus.PENDING },
-          { status: PayoutStatus.FAILED, errorMessage: error.message },
-        );
+    if (transfer.status === TransferStatus.PENDING) {
+      try {
+        await executeTransfer({
+          transferId: transfer.id,
+          beforeTransferValue: () => ensureQuoteIsPayable(quote),
+        });
+      } catch (error: any) {
+        const { status } = await TransferEntity.findOneByOrFail({
+          id: transfer.id,
+        });
+        if (status === TransferStatus.FAILED) {
+          await Payouts.update(
+            { id: payout.id, status: PayoutStatus.PENDING },
+            { status: PayoutStatus.FAILED, errorMessage: error.message },
+          );
+        }
+        throw error;
       }
-      throw error;
     }
 
     await Promise.all([
-      TransferQuoteEntity.update({ id: quote.id }, { transferId: transfer.id }),
+      TransferQuoteEntity.update(
+        { id: quote.id, transferId: IsNull() },
+        { transferId: transfer.id },
+      ),
       Payouts.update({ id: payout.id }, { status: PayoutStatus.PROCESSING }),
     ]);
 
@@ -169,7 +180,7 @@ export async function submitPayout(payout: Payouts): Promise<void> {
   }
 }
 
-async function verifyPayoutIsAllowed({
+async function   verifyPayoutIsAllowed({
   transferQuoteId,
   userId,
 }: {
@@ -185,6 +196,10 @@ async function verifyPayoutIsAllowed({
     throw new RouteError(errors.TRANSFER_QUOTE_USED, 409);
   }
 
+  return quote;
+}
+
+async function ensureQuoteIsPayable(quote: TransferQuoteEntity): Promise<void> {
   if (
     compareValue(quote.originAmount, 0) <= 0 ||
     compareValue(quote.destinationAmount, 0) <= 0
@@ -196,11 +211,10 @@ async function verifyPayoutIsAllowed({
   }
 
   await ensurePayoutAffordable(
-    userId,
+    quote.senderId,
     quote.originAmount,
     quote.currency,
   );
-  return quote;
 }
 
 async function ensurePayoutAffordable(

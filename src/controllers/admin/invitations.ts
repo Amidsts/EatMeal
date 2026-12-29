@@ -58,7 +58,7 @@ export async function createInvitation(adminId: string, email: string) {
         tokenHash: hashToken(token),
         expiresAt,
       });
-      // TODO: emit admin.invited via outbox once notifications are built (spec 02 §8, 07 §9)
+      // TODO: emit admin.invited once notifications are built (spec 02 §8, 07 §9)
 
       await sendInvitationEmail(email, token, expiresAt);
       return invitation;

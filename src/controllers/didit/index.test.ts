@@ -9,7 +9,7 @@ import { IdDocumentEntity } from "models/idDocument/id_document.entity";
 import { KycSteps, KycStepStatus } from "models/kyc/kyc.types";
 import { KycStepEntity } from "models/kyc/kyc_step.entity";
 import { LivenessCheckEntity } from "models/livenessCheck/liveness_check.entity";
-import { WebhookEventEntity } from "models/webhookEvent/webhook_event.entity";
+import { DiditWebhookEventEntity } from "models/diditWebhookEvent/didit_webhook_event.entity";
 import { decryptText } from "utils/encryption";
 import { Country } from "utils/types";
 import * as queues from "workers/queues/diditQueue";
@@ -164,9 +164,9 @@ describe("Didit identity verification", () => {
   });
 
   describe("queueDiditWebhookEvent", () => {
-    it("should persist with a namespaced event id and enqueue once", async () => {
+    it("should persist with the provider event id and enqueue once", async () => {
       const insert = sinon
-        .stub(WebhookEventEntity, "insertData")
+        .stub(DiditWebhookEventEntity, "insertData")
         .resolves({ id: "row-1" } as any);
       const enqueue = sinon.stub(queues, "enqueueDiditWebhookEvent").resolves();
 
@@ -175,14 +175,14 @@ describe("Didit identity verification", () => {
       );
 
       expect(insert.firstCall.args[0]).to.include({
-        eventId: "didit:evt-1",
-        eventType: "didit.status.updated",
+        eventId: "evt-1",
+        eventType: "status.updated",
       });
       expect(enqueue.firstCall.args).to.deep.equal(["row-1"]);
     });
 
     it("should not enqueue a duplicate delivery", async () => {
-      sinon.stub(WebhookEventEntity, "insertData").resolves(null);
+      sinon.stub(DiditWebhookEventEntity, "insertData").resolves(null);
       const enqueue = sinon.stub(queues, "enqueueDiditWebhookEvent").resolves();
 
       await queueDiditWebhookEvent(
@@ -219,7 +219,7 @@ describe("Didit identity verification", () => {
             [IdDocumentEntity, docRepo],
             [LivenessCheckEntity, livenessRepo],
             [KycStepEntity, stepRepo],
-            [WebhookEventEntity, eventRepo],
+            [DiditWebhookEventEntity, eventRepo],
           ]),
         ).getRepository,
       );
@@ -227,13 +227,13 @@ describe("Didit identity verification", () => {
         .stub(KycStepEntity, "createQueryBuilder")
         .returns(stepRepo.queryBuilder as any);
       sinon
-        .stub(WebhookEventEntity, "createQueryBuilder")
+        .stub(DiditWebhookEventEntity, "createQueryBuilder")
         .returns(eventRepo.queryBuilder as any);
       kycStatus = sinon
         .stub(kyc, "getKycStatus")
         .resolves({ steps: [], isComplete: true });
       changeStatus = sinon.stub(userStatus, "changeUserStatus").resolves();
-      findEvent = sinon.stub(WebhookEventEntity, "findOneBy");
+      findEvent = sinon.stub(DiditWebhookEventEntity, "findOneBy");
       getDecision = sinon
         .stub(client, "getDiditSessionDecision")
         .resolves(approvedDecision());
@@ -410,9 +410,9 @@ describe("Didit identity verification", () => {
       expect(kycStatus.calledAfter(stepRepo.queryBuilder.execute)).to.equal(
         true,
       );
-      expect(changeStatus.calledBefore(eventRepo.queryBuilder.execute)).to.equal(
-        true,
-      );
+      expect(
+        changeStatus.calledBefore(eventRepo.queryBuilder.execute),
+      ).to.equal(true);
     });
 
     it("should not activate the user while other KYC steps are missing", async () => {

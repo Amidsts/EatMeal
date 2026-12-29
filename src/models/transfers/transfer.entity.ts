@@ -51,7 +51,7 @@ export class TransferEntity extends BaseEntity {
   })
   status: TransferStatus;
 
-  @Column({ name: "origin_amount", type: "numeric", precision: 100, scale: 6 })
+  @Column({ name: "origin_amount", type: "numeric", precision: 20, scale: 6 })
   originAmount: string;
 
   @Column({ name: "currency", type: "char", length: 3 })
@@ -60,7 +60,7 @@ export class TransferEntity extends BaseEntity {
   @Column({
     name: "destination_amount",
     type: "numeric",
-    precision: 100,
+    precision: 20,
     scale: 6,
   })
   destinationAmount: string;

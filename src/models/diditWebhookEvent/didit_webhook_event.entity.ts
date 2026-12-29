@@ -7,12 +7,11 @@ import {
   Index,
   LessThan,
   IsNull,
-  Like,
 } from "typeorm";
 
 @Index(["eventId"], { unique: true })
-@Entity({ name: "webhook_events" })
-export class WebhookEventEntity extends BaseEntity {
+@Entity({ name: "didit_webhook_events" })
+export class DiditWebhookEventEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
@@ -30,7 +29,7 @@ export class WebhookEventEntity extends BaseEntity {
     type: "timestamp with time zone",
     nullable: true,
   })
-  processedAt: Date
+  processedAt: Date;
 
   @CreateDateColumn({ name: "created_at", type: "timestamp with time zone" })
   createdAt: Date;
@@ -39,11 +38,11 @@ export class WebhookEventEntity extends BaseEntity {
     eventId: string;
     eventType: string;
     payload: Record<string, unknown>;
-  }): Promise<WebhookEventEntity | null> {
+  }): Promise<DiditWebhookEventEntity | null> {
     const result = await this.getRepository()
       .createQueryBuilder()
       .insert()
-      .into(WebhookEventEntity)
+      .into(DiditWebhookEventEntity)
       .values(data)
       .orIgnore()
       .execute();
@@ -54,21 +53,12 @@ export class WebhookEventEntity extends BaseEntity {
     return this.findOne({ where: { id: insertId } });
   }
 
-  static async markProcessed(id: string): Promise<void> {
-    await this.getRepository().update({ id }, { processedAt: new Date() });
-  }
-
   static async getStuckEvents(
     olderThanMinutes: number = 5,
-    eventTypePrefix?: string,
-  ): Promise<WebhookEventEntity[]> {
+  ): Promise<DiditWebhookEventEntity[]> {
     const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
     return this.find({
-      where: {
-        processedAt: IsNull(),
-        createdAt: LessThan(cutoff),
-        ...(eventTypePrefix ? { eventType: Like(`${eventTypePrefix}%`) } : {}),
-      },
+      where: { processedAt: IsNull(), createdAt: LessThan(cutoff) },
     });
   }
 }

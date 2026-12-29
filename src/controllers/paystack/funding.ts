@@ -10,7 +10,7 @@ import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity"
 import { getBaseUserId, ReferenceType } from "models/ledgerEntries/type";
 import { PendingFundParkReason } from "models/pendingFund/pending_fund.types";
 import { ActivityEntity } from "models/activity/activity.entity";
-import { parkWalletFunding } from "controllers/walletFunding";
+import { holdWalletFundingForReview } from "controllers/walletFunding";
 import { channelPaymentMethod } from "controllers/paystack/client";
 import { handlePaystackTransaction } from "controllers/paystack/handlePaystackTransaction";
 import {
@@ -73,11 +73,7 @@ async function handleChargeSuccess(
   walletFunding: WalletFundingEntity
 ): Promise<void> {
   logger.info("processing succesful charge event", { ...data });
-  if (
-    ![WalletFundingStatus.PENDING, WalletFundingStatus.SUBMITTED].includes(
-      walletFunding!.status,
-    )
-  ) {
+  if (walletFunding!.status !== WalletFundingStatus.PENDING) {
     logger.info("wallet funding not PENDING, skipping", {
       walletFundingId: walletFunding!.id,
     });
@@ -132,7 +128,7 @@ export async function processWalletFunding(
         reference,
         customerCode: transaction.customer?.customer_code,
       });
-      await parkWalletFunding({
+      await holdWalletFundingForReview({
         walletFunding,
         webhookData,
         reason: PendingFundParkReason.NO_MATCH,
@@ -143,10 +139,7 @@ export async function processWalletFunding(
     const claimed = await WalletFundingEntity.updateWalletFunding(
       {
         id: walletFunding.id,
-        status: In([
-          WalletFundingStatus.PENDING,
-          WalletFundingStatus.SUBMITTED,
-        ]),
+        status: WalletFundingStatus.PENDING,
       },
       {
         status: WalletFundingStatus.PROCESSING,
@@ -269,7 +262,7 @@ async function verifyWalletFundingTransaction(
         userId,
         maxBalance,
       });
-      await parkWalletFunding({
+      await holdWalletFundingForReview({
         walletFunding,
         webhookData,
         reason: PendingFundParkReason.MAX_BALANCE,

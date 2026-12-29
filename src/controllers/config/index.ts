@@ -20,7 +20,6 @@ const LOCAL_CACHE_MAX_ENTRIES = 50;
 // Admin user-ID lists: a bad value here locks every admin out of the API.
 const WHITELIST_KEYS: string[] = [
   ConfigKeys.CONFIG_WHITELISTED_ADMINS,
-  ConfigKeys.WALLET_OPS_WHITELISTED_ADMINS,
   ConfigKeys.ADMIN_INVITE_WHITELISTED_ADMINS,
 ];
 

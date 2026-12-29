@@ -9,7 +9,7 @@ import {
   Index,
 } from "typeorm";
 
-@Index(["referenceType", "referenceId"])
+@Index(["referenceType", "referenceId", "status"], { unique: true })
 @Entity({ name: "activities" })
 export class ActivityEntity extends BaseEntity {
   @PrimaryGeneratedColumn({ type: "bigint" })

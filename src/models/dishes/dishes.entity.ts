@@ -34,7 +34,7 @@ export class DishEntity extends BaseEntity {
   @Column({ name: "portion_description", type: "varchar", length: 120 })
   portionDescription: string;
 
-  @Column({ name: "default_price", type: "numeric", precision: 100, scale: 6 })
+  @Column({ name: "default_price", type: "numeric", precision: 20, scale: 6 })
   defaultPrice: string;
 
   @Column({ name: "currency", type: "char", length: 3, default: Currency.NGN })

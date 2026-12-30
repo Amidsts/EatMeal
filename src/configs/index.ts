@@ -22,9 +22,6 @@ const appConfig = {
   mailgunBaseUrl: env.MAILGUN_BASE_URL as string,
 
   redisUrl: env.REDIS_URL as string,
-  adminSeedEmail: env.ADMIN_SEED_EMAIL as string,
-  adminSeedPhone: env.ADMIN_SEED_PHONE as string,
-  webAppUrl: (env.WEB_APP_URL as string).replace(/\/+$/, ""),
 
   paystackSecretKey: (env.PAYSTACK_SECRET_KEY as string) || "",
   paystackPreferredBank: env.PAYSTACK_PREFERRED_BANK as string,

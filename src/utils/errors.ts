@@ -43,34 +43,10 @@ export const errors = {
     message: "Please set up a payout bank account first",
     code: "payout_account_missing",
   },
-  CONFIG_NOT_ALLOWED: {
-    message: "admin not allowed to manage config",
-    code: "config_not_allowed",
-  },
-  CONFIG_KEY_UNKNOWN: (key: string) => ({
-    message: `Config key "${key}" not found`,
-    code: "config_key_unknown",
-  }),
-  CONFIG_VALUE_INVALID: (key: string, valueType: string) => ({
-    message: `Value for "${key}" must be a valid ${valueType}`,
-    code: "config_value_invalid",
-  }),
   CONFIG_VALUE_WRONG_TYPE: (key: string, expected: string) => ({
     message: `Config "${key}" is not a ${expected}`,
     code: "config_value_wrong_type",
   }),
-  CONFIG_VALUE_OUT_OF_BOUNDS: (key: string) => ({
-    message: `Value for "${key}" is outside its allowed bounds`,
-    code: "config_value_out_of_bounds",
-  }),
-  CONFIG_WHITELIST_INVALID: (key: string) => ({
-    message: `Value for "${key}" must be a non-empty list of admin user IDs`,
-    code: "config_whitelist_invalid",
-  }),
-  CONFIG_CANNOT_REMOVE_SELF: {
-    message: "You cannot remove yourself from the config admin whitelist",
-    code: "config_cannot_remove_self",
-  },
   TOO_MANY_REQUESTS: {
     message: "Too many requests, please try again later",
     code: "too_many_requests",
@@ -178,22 +154,6 @@ export const errors = {
     message:
       "Your identity verification is in progress, please try again shortly",
     code: "kyc_in_progress",
-  },
-  INVITATION_INVALID: {
-    message: "This invitation is invalid or has expired",
-    code: "invitation_invalid",
-  },
-  INVITATION_EMAIL_IN_USE: {
-    message: "This email already belongs to an account",
-    code: "invitation_email_in_use",
-  },
-  INVITATION_NOT_ALLOWED: {
-    message: "admin not allowed to manage invitations",
-    code: "invitation_not_allowed",
-  },
-  INVITATION_ALREADY_PENDING: {
-    message: "A pending invitation already exists for this email",
-    code: "invitation_already_pending",
   },
 
   COMMON_CONFLICT: {

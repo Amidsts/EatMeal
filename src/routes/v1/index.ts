@@ -15,7 +15,6 @@ import nubanRoutes from "./nuban";
 // import deviceTokenRoutes from "./deviceToken";
 // import cartRoutes from "./carts";
 // import cookRoutes from "./cook";
-// import adminRoutes from "./admin";
 
 const router = Router();
 
@@ -35,6 +34,5 @@ router.use("/nuban", nubanRoutes);
 // router.use("/device-token", deviceTokenRoutes);
 // router.use("/cart", cartRoutes);
 // router.use("/cook", cookRoutes);
-// router.use("/admin", adminRoutes);
 
 export { router as v1Routes };

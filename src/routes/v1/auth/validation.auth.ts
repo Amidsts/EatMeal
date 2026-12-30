@@ -36,18 +36,6 @@ export const refreshTokenSchema = Joi.object({
   refreshToken: Joi.string().trim().max(128),
 });
 
-export const invitationTokenParamSchema = Joi.object({
-  token: Joi.string().trim().max(128).required(),
-});
-
-export const acceptInvitationSchema = Joi.object({
-  token: Joi.string().trim().max(128).required(),
-  firstName: Joi.string().trim().max(80).required(),
-  lastName: Joi.string().trim().max(80).required(),
-  phoneNumber: phoneNumberSchema.required(),
-  device: deviceSchema.required(),
-});
-
 export const selectRoleSchema = Joi.object({
   role: Joi.string().trim().uppercase().required(),
 });

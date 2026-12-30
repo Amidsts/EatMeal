@@ -22,24 +22,3 @@ export async function sendOtpEmail(
   }
   await sendMail({ to: email, subject, html });
 }
-
-export async function sendInvitationEmail(
-  email: string,
-  token: string,
-  expiresAt: Date,
-) {
-  const link = `${appConfig.webAppUrl}/admin/invitations/accept?token=${encodeURIComponent(token)}`;
-  const html = `
-    <p>Hi there,</p>
-    <p>You have been invited to join the eatMeal admin team.</p>
-    <p><a href="${link}">Accept your invitation</a></p>
-    <p>This link expires on ${expiresAt.toUTCString()}.</p>
-    <p>If you were not expecting this, please ignore this email.</p>
-  `;
-
-  if (appConfig.isDev) {
-    console.log({ html });
-    return;
-  }
-  await sendMail({ to: email, subject: "Your eatMeal admin invitation", html });
-}

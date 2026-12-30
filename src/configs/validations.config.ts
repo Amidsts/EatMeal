@@ -35,9 +35,6 @@ const envSchema = Joi.object({
   MAILGUN_BASE_URL: requiredOutsideLocal(Joi.string()),
 
   REDIS_URL: Joi.string().default("redis://localhost:6379"),
-  ADMIN_SEED_EMAIL: Joi.string().allow("").default(""),
-  ADMIN_SEED_PHONE: Joi.string().allow("").default(""),
-  WEB_APP_URL: Joi.string().allow("").default("http://localhost:3001"),
 
   PAYSTACK_SECRET_KEY: requiredOutsideLocal(Joi.string()),
   PAYSTACK_PREFERRED_BANK: Joi.string().default("test-bank"),

@@ -132,28 +132,4 @@ router.post(
   }),
 );
 
-// router.get(
-//   "/admin_invitations/:token",
-//   validateInput(invitationTokenParamSchema, "params"),
-//   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-//     res.json(await getInvitationByToken(req.params.token));
-//   }),
-// );
-
-// router.post(
-//   "/admin_invitations/accept",
-//   validateInput(acceptInvitationSchema),
-//   asyncWrapper(async (req: Request, res: Response, _next: NextFunction) => {
-//     const { token, firstName, lastName, phoneNumber } = req.body;
-//     const result = await acceptInvitation({
-//       token,
-//       firstName,
-//       lastName,
-//       phoneNumber,
-//       device: sessionDevice(req),
-//     });
-//     res.status(201).json(applySessionResponse(res, result));
-//   }),
-// );
-
 export default router;

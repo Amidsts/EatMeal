@@ -2,7 +2,6 @@ import appConfig from "configs";
 import { createDbConnection, closeDbConnection } from "models/dbConnection";
 import createLogger, { ModuleType } from "utils/logger";
 import { seedBaseNgn } from "./seedBaseNgn";
-// import { seedAdmin } from "./seedAdmin";
 // import { seedCatalogConfig } from "./seedCatalogConfig";
 
 const logger = createLogger(ModuleType.Job, "Seed");
@@ -12,7 +11,6 @@ const logger = createLogger(ModuleType.Job, "Seed");
   await createDbConnection();
 
   await seedBaseNgn();
-  // await seedAdmin();
   // await seedCatalogConfig();
   if (appConfig.isDev) {
     // mock data, dev only; loaded lazily so a broken mock never blocks the release seed

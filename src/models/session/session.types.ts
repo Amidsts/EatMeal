@@ -4,7 +4,6 @@ export enum SessionRevokeReason {
   REUSE_DETECTED = "REUSE_DETECTED",
   EXPIRED = "EXPIRED",
   DEACTIVATED = "DEACTIVATED",
-  ADMIN = "ADMIN",
 }
 
 export type SessionDevice = {

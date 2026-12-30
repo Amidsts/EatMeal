@@ -1,45 +1,54 @@
-// import { UserRole } from "controllers/users/types_users";
-// import { NextFunction, Router, Response } from "express";
-// import { validateInput } from "routes/middlewares/validateInput";
-// import { asyncWrapper } from "utils/helpers";
+import { Router, Response } from "express";
+import { getCartItems, removeCartItem, addCartItem } from "controllers";
+import { UserRole } from "controllers/users/types_users";
+import { ensureUserIs, validateJwtToken } from "routes/middlewares";
+import { validateInput } from "routes/middlewares/validateInput";
+import { asyncWrapper } from "utils/helpers";
+import { IRequest } from "utils/types";
+import {
+  cartItemIdParamSchema,
+  getCartItemsSchema,
+  addCartItemSchema,
+} from "./validations.cart";
 
-// import { IRequest } from "utils/types";
-// import { validateJwtToken, ensureUserIs } from "routes/middlewares";
-// import { getCartItem, getCartItems, updateCartItems } from "controllers/carts";
-// import { updateCartSchema, getMealFromCartSchema } from "./validations.cart";
+const router = Router();
 
-// const router = Router();
-// router.use(validateJwtToken, ensureUserIs(UserRole.CUSTOMER));
+router.use(validateJwtToken, ensureUserIs([UserRole.CUSTOMER]));
 
-// router.patch(
-//   "/update",
-//   validateInput(updateCartSchema),
-//   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-//     const { userId: customerId } = req;
-//     const { items } = req.body;
-//     const response = await updateCartItems({ customerId, items });
-//     res.status(200).json({ response });
-//   }),
-// );
+router.put(
+  "/items",
+  validateInput(addCartItemSchema),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { listingId, quantity } = req.body;
+    const item = await addCartItem({
+      customerId: req.userId,
+      listingId,
+      quantity,
+    });
+    if (!item) return res.sendStatus(204);
+    res.json(item);
+  }),
+);
 
-// router.get(
-//   "/",
-//   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-//     const { userId: customerId } = req;
-//     const result = await getCartItems(customerId);
-//     res.json(result);
-//   }),
-// );
+router.get(
+  "/items",
+  validateInput(getCartItemsSchema, "query"),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    const { cursor, limit } = req.query as unknown as {
+      cursor?: string;
+      limit: number;
+    };
+    res.json(await getCartItems({ customerId: req.userId, cursor, limit }));
+  }),
+);
 
-// router.get(
-//   "/meal/:mealId",
-//   validateInput(getMealFromCartSchema, "params"),
-//   asyncWrapper(async (req: IRequest, res: Response, _next: NextFunction) => {
-//     const { userId: customerId } = req;
-//     const { mealId } = req.params;
-//     const result = await getCartItem(customerId, mealId);
-//     res.json(result);
-//   }),
-// );
+router.delete(
+  "/items/:cartItemId",
+  validateInput(cartItemIdParamSchema, "params"),
+  asyncWrapper(async (req: IRequest, res: Response) => {
+    await removeCartItem(req.userId, req.params.cartItemId);
+    res.sendStatus(204);
+  }),
+);
 
-// export default router;
+export default router;

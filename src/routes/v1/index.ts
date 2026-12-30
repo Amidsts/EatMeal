@@ -12,8 +12,8 @@ import payoutRoutes from "./payouts";
 import bankAccountRoutes from "./bankAccounts";
 import paystackRoutes from "./paystack";
 import nubanRoutes from "./nuban";
+import cartRoutes from "./carts";
 // import deviceTokenRoutes from "./deviceToken";
-// import cartRoutes from "./carts";
 // import cookRoutes from "./cook";
 
 const router = Router();
@@ -31,8 +31,8 @@ router.use("/payouts", payoutRoutes);
 router.use("/bank_accounts", bankAccountRoutes);
 router.use("/webhook/paystack", paystackRoutes);
 router.use("/nuban", nubanRoutes);
+router.use("/cart", cartRoutes);
 // router.use("/device-token", deviceTokenRoutes);
-// router.use("/cart", cartRoutes);
 // router.use("/cook", cookRoutes);
 
 export { router as v1Routes };

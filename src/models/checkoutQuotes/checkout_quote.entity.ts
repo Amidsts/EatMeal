@@ -8,7 +8,7 @@ import {
   PrimaryGeneratedColumn,
 } from "typeorm";
 import { Currency } from "utils/types";
-import { QuoteItem } from "controllers/orders/types_orders";
+import { CheckoutQuoteItem } from "controllers/orders/types_orders";
 
 @Entity({ name: "quotes" })
 @Check(
@@ -16,7 +16,7 @@ import { QuoteItem } from "controllers/orders/types_orders";
   `"total" = "subtotal" + "delivery_fee" + "service_fee"`,
 )
 @Index("IDX_quotes_customer_created_at", ["customerId", "createdAt"])
-export class QuoteEntity extends BaseEntity {
+export class CheckoutQuoteEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
@@ -39,7 +39,7 @@ export class QuoteEntity extends BaseEntity {
   currency: Currency;
 
   @Column({ name: "items", type: "jsonb" })
-  items: QuoteItem[];
+  items: CheckoutQuoteItem[];
 
   @Column({ name: "straight_line_distance", type: "integer" })
   straightLineDistance: number;

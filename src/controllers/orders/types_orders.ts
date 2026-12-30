@@ -1,9 +1,9 @@
-export type QuoteItemInput = {
+export type CheckoutQuoteItemInput = {
   listingId: string;
   quantity: number;
 };
 
-export type QuoteAddress = {
+export type CheckoutQuoteAddress = {
   id: string;
   latitude: number;
   longitude: number;
@@ -11,7 +11,7 @@ export type QuoteAddress = {
   state: string;
 };
 
-export type QuoteConfig = {
+export type CheckoutQuoteConfig = {
   deliveryBaseFee: number;
   deliveryPerKmFee: number;
   deliveryMinFee: number;
@@ -21,14 +21,14 @@ export type QuoteConfig = {
   serviceFee: number;
 };
 
-export type QuoteItem = {
+export type CheckoutQuoteItem = {
   listingId: string;
   quantity: number;
   unitPrice: string;
   lineTotal: string;
 };
 
-export type QuoteAmounts = {
+export type CheckoutQuoteAmounts = {
   subtotal: string;
   deliveryFee: string;
   serviceFee: string;

@@ -1,9 +1,9 @@
 import { expect } from "chai";
 import { addValue } from "utils/money";
 import { computeAmounts } from "./index";
-import { QuoteConfig } from "./types_orders";
+import { CheckoutQuoteConfig } from "./types_orders";
 
-const CONFIG: QuoteConfig = {
+const CONFIG: CheckoutQuoteConfig = {
   deliveryBaseFee: 500,
   deliveryPerKmFee: 150,
   deliveryMinFee: 500,

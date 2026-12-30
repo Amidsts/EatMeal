@@ -5,9 +5,11 @@ import { getKycStatus } from "controllers/kyc";
 import { UserStatus } from "controllers/users/types_users";
 import { AddressEntity } from "models/address/address.entity";
 import { AddressType } from "models/address/address.types";
+import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { AppDataSource } from "models/datasource";
 import { ListingStatus } from "models/listings/listings.types";
-import { QuoteEntity } from "models/quotes/quote.entity";
+import { CheckoutQuoteEntity } from "models/checkoutQuotes/checkout_quote.entity";
+import { In } from "typeorm";
 import { countryTimezone } from "utils/dateTime";
 import createLogger, { ModuleType } from "utils/logger";
 import { errors } from "utils/errors";
@@ -20,23 +22,23 @@ import {
   toMoney,
 } from "utils/money";
 import {
-  QuoteItem,
-  QuoteAddress,
-  QuoteAmounts,
-  QuoteConfig,
-  QuoteItemInput,
+  CheckoutQuoteItem,
+  CheckoutQuoteAddress,
+  CheckoutQuoteAmounts,
+  CheckoutQuoteConfig,
+  CheckoutQuoteItemInput,
 } from "./types_orders";
 
 const logger = createLogger(ModuleType.Controller, "ORDERS");
 
-export async function createQuote({
+export async function createCheckoutQuote({
   customerId,
   cookId,
-  items,
+  cartItemIds,
 }: {
   customerId: string;
   cookId: string;
-  items: QuoteItemInput[];
+  cartItemIds: string[];
 }) {
   const { isComplete: isKycCompleted } = await getKycStatus(cookId);
   if (!isKycCompleted) throw new RouteError(errors.COOK_KYC_INCOMPLETE, 422);
@@ -46,20 +48,36 @@ export async function createQuote({
     order: { createdAt: "DESC", id: "DESC" },
   });
   if (!address) throw new RouteError(errors.ADDRESS_NOT_FOUND, 404);
-  const quoteItems = await prepareQuoteItems({ address, cookId, items });
-  const quote = await QuoteEntity.save({
-    ...quoteItems,
+
+  const cartItems = await CartItemEntity.findBy({
+    id: In(cartItemIds),
+    cart: { userId: customerId },
+  });
+  const cartItemsById = new Map(cartItems.map((item) => [item.id, item]));
+  const items = cartItemIds.map((cartItemId) => {
+    const cartItem = cartItemsById.get(cartItemId);
+    if (!cartItem) throw new RouteError(errors.CART_ITEM_NOT_FOUND, 404);
+    return { listingId: cartItem.listingId, quantity: cartItem.quantity };
+  });
+
+  const checkoutQuoteItems = await prepareCheckoutQuoteItems({
+    address,
+    cookId,
+    items,
+  });
+  const checkoutQuote = await CheckoutQuoteEntity.save({
+    ...checkoutQuoteItems,
     customerId,
     deliveryAddressId: address.id,
   });
-  return { quoteId: quote.id, ...quoteItems };
+  return { checkoutQuoteId: checkoutQuote.id, ...checkoutQuoteItems };
 }
 
 export function computeAmounts(
   lines: { unitPrice: string; quantity: number }[],
   roadMeters: number,
-  config: QuoteConfig,
-): QuoteAmounts {
+  config: CheckoutQuoteConfig,
+): CheckoutQuoteAmounts {
   const distanceFee = addValue(
     config.deliveryBaseFee,
     calculateValue(config.deliveryPerKmFee, roadMeters, 1000),
@@ -83,20 +101,20 @@ export function computeAmounts(
   };
 }
 
-export async function prepareQuoteItems({
+export async function prepareCheckoutQuoteItems({
   address,
   cookId,
   items,
 }: {
-  address: QuoteAddress;
+  address: CheckoutQuoteAddress;
   cookId: string;
-  items: QuoteItemInput[];
+  items: CheckoutQuoteItemInput[];
 }) {
   let timezone: string;
   try {
     timezone = countryTimezone(address.country);
   } catch {
-    logger.info("quote address outside any market", { addressId: address.id });
+    logger.info("checkout quote address outside any market", { addressId: address.id });
     throw new RouteError(errors.ADDRESS_NOT_SUPPORTED, 422);
   }
 
@@ -117,7 +135,7 @@ export async function prepareQuoteItems({
     getNumberConfig(ConfigKeys.ROAD_FACTOR_BPS, 13_000),
     getNumberConfig(ConfigKeys.PRICING_SERVICE_FEE, 0),
   ]);
-  const config: QuoteConfig = {
+  const config: CheckoutQuoteConfig = {
     deliveryBaseFee,
     deliveryPerKmFee,
     deliveryMinFee,
@@ -190,7 +208,7 @@ export async function prepareQuoteItems({
   // Same rule as discovery's radius, applied forwards: estimate road distance
   // from the measured straight line.
   //   road = straight x roadFactorBps / 10_000   (13_000 bps = 1.3x)
-  // Used for the range check (the quote accepts any listing id, not only ones
+  // Used for the range check (the cart accepts any listing id, not only ones
   // discovery showed) and for the per-km delivery fee (couriers drive road km).
   const straightLineDistance: number = first.distance_m;
   const roadDistance = Math.round(
@@ -204,7 +222,7 @@ export async function prepareQuoteItems({
     throw new RouteError(errors.PRICING_OUT_OF_RANGE, 422);
   }
 
-  const lines: QuoteItem[] = items.map((item, index) => {
+  const lines: CheckoutQuoteItem[] = items.map((item, index) => {
     const unitPrice = toMoney(listings[index].price);
     return {
       listingId: item.listingId,

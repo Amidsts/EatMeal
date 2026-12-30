@@ -193,6 +193,14 @@ export const errors = {
     message: "This listing is not taking orders",
     code: "listing_not_open",
   },
+  CART_ITEM_NOT_FOUND: {
+    message: "Cart item not found",
+    code: "cart_item_not_found",
+  },
+  LISTING_CURRENCY_UNSUPPORTED: {
+    message: "This listing's currency is not supported",
+    code: "listing_currency_unsupported",
+  },
   ORDER_INSUFFICIENT_PORTIONS: {
     message: "Not enough portions left",
     code: "order_insufficient_portions",

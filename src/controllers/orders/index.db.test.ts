@@ -4,17 +4,19 @@ import { ConfigKeys } from "controllers/config/configKeys";
 import { UserRole, UserStatus } from "controllers/users/types_users";
 import { AddressEntity } from "models/address/address.entity";
 import { AddressType } from "models/address/address.types";
+import { CartEntity } from "models/cart/cart.entity";
+import { CartItemEntity } from "models/cartItem/cart_item.entity";
 import { KycStepEntity } from "models/kyc/kyc_step.entity";
 import { KycStepStatus, ROLE_KYC_STEPS } from "models/kyc/kyc.types";
 import { DishEntity } from "models/dishes/dishes.entity";
 import { ListingEntity } from "models/listings/listings.entity";
 import { ListingStatus } from "models/listings/listings.types";
-import { QuoteEntity } from "models/quotes/quote.entity";
+import { CheckoutQuoteEntity } from "models/checkoutQuotes/checkout_quote.entity";
 import { UserEntity } from "models/users/users.entity";
 import { stubConfigDefaults } from "test/helpers/stubs";
 import { startOfDate } from "utils/dateTime";
 import { errors } from "utils/errors";
-import { createQuote } from "./index";
+import { createCheckoutQuote } from "./index";
 
 const NOW = new Date("2026-12-16T10:00:00.000Z");
 const CUSTOMER_POINT = { latitude: 6.4474, longitude: 3.4747 };
@@ -98,7 +100,7 @@ async function makeListing(
   }).save();
 }
 
-describe("quote", () => {
+describe("checkout quote", () => {
   let customerId: string;
   let config: ReturnType<typeof stubConfigDefaults>;
 
@@ -115,11 +117,29 @@ describe("quote", () => {
       ...overrides,
     });
 
+  const addToCart = async (
+    listing: ListingEntity,
+    quantity = 1,
+    userId = customerId,
+  ) => {
+    await CartEntity.upsert({ userId }, ["userId"]);
+    const cart = await CartEntity.findOneByOrFail({ userId });
+    await CartItemEntity.upsert(
+      { cartId: cart.id, listingId: listing.id, quantity },
+      ["cartId", "listingId"],
+    );
+    const item = await CartItemEntity.findOneByOrFail({
+      cartId: cart.id,
+      listingId: listing.id,
+    });
+    return item.id;
+  };
+
   const quoteOne = async (listing: ListingEntity, quantity = 1) =>
-    createQuote({
+    createCheckoutQuote({
       customerId,
       cookId: listing.cookId,
-      items: [{ listingId: listing.id, quantity }],
+      cartItemIds: [await addToCart(listing, quantity)],
     });
 
   const rejection = (promise: Promise<unknown>) =>
@@ -138,17 +158,17 @@ describe("quote", () => {
       const a = await makeListing(cook);
       const b = await makeListing(cook, { price: "1000.500000" });
 
-      const quote = await createQuote({
+      const checkoutQuote = await createCheckoutQuote({
         customerId,
         cookId: cook,
-        items: [
-          { listingId: a.id, quantity: 2 },
-          { listingId: b.id, quantity: 1 },
+        cartItemIds: [
+          await addToCart(a, 2),
+          await addToCart(b, 1),
         ],
       });
 
-      expect(quote.cookId).to.equal(cook);
-      expect(quote.items).to.deep.equal([
+      expect(checkoutQuote.cookId).to.equal(cook);
+      expect(checkoutQuote.items).to.deep.equal([
         {
           listingId: a.id,
           quantity: 2,
@@ -162,25 +182,25 @@ describe("quote", () => {
           lineTotal: "1000.500000",
         },
       ]);
-      expect(quote.straightLineDistance).to.be.within(1_990, 2_010);
-      expect(quote.roadDistance).to.equal(
-        Math.round((quote.straightLineDistance * 13_000) / 10_000),
+      expect(checkoutQuote.straightLineDistance).to.be.within(1_990, 2_010);
+      expect(checkoutQuote.roadDistance).to.equal(
+        Math.round((checkoutQuote.straightLineDistance * 13_000) / 10_000),
       );
-      expect(quote.subtotal).to.equal("6000.500000");
-      expect(quote.timezone).to.equal(TZ);
+      expect(checkoutQuote.subtotal).to.equal("6000.500000");
+      expect(checkoutQuote.timezone).to.equal(TZ);
 
-      const stored = await QuoteEntity.findOneByOrFail({ id: quote.quoteId });
+      const stored = await CheckoutQuoteEntity.findOneByOrFail({ id: checkoutQuote.checkoutQuoteId });
       expect(stored).to.include({
         customerId,
         cookId: cook,
         timezone: TZ,
-        currency: quote.currency,
-        straightLineDistance: quote.straightLineDistance,
-        roadDistance: quote.roadDistance,
-        subtotal: quote.subtotal,
-        deliveryFee: quote.deliveryFee,
-        serviceFee: quote.serviceFee,
-        total: quote.total,
+        currency: checkoutQuote.currency,
+        straightLineDistance: checkoutQuote.straightLineDistance,
+        roadDistance: checkoutQuote.roadDistance,
+        subtotal: checkoutQuote.subtotal,
+        deliveryFee: checkoutQuote.deliveryFee,
+        serviceFee: checkoutQuote.serviceFee,
+        total: checkoutQuote.total,
       });
       const deliveryAddress = await AddressEntity.findOneByOrFail({
         userId: customerId,
@@ -188,9 +208,10 @@ describe("quote", () => {
       });
       expect(stored.deliveryAddressId).to.equal(deliveryAddress.id);
       expect(stored.deliveryDate.getTime()).to.equal(
-        quote.deliveryDate.getTime(),
+        checkoutQuote.deliveryDate.getTime(),
       );
-      expect(stored.items).to.deep.equal(quote.items);
+      expect(stored.items).to.deep.equal(checkoutQuote.items);
+      expect(await CartItemEntity.count()).to.equal(2);
     });
 
     it("should price against the customer's latest delivery address", async () => {
@@ -200,9 +221,9 @@ describe("quote", () => {
         latitude: CUSTOMER_POINT.latitude + 5_000 / METRES_PER_DEGREE_LAT,
       });
 
-      const quote = await quoteOne(listing);
+      const checkoutQuote = await quoteOne(listing);
 
-      expect(quote.straightLineDistance).to.be.within(3_990, 4_010);
+      expect(checkoutQuote.straightLineDistance).to.be.within(3_990, 4_010);
     });
 
     it("should issue a new quote id on every call", async () => {
@@ -211,7 +232,7 @@ describe("quote", () => {
       const first = await quoteOne(listing);
       const second = await quoteOne(listing);
 
-      expect(first.quoteId).to.not.equal(second.quoteId);
+      expect(first.checkoutQuoteId).to.not.equal(second.checkoutQuoteId);
       expect(first.total).to.equal(second.total);
     });
   });
@@ -224,7 +245,7 @@ describe("quote", () => {
 
       expect(error.statusCode).to.equal(422);
       expect(error.code).to.equal(errors.COOK_KYC_INCOMPLETE.code);
-      expect(await QuoteEntity.count()).to.equal(0);
+      expect(await CheckoutQuoteEntity.count()).to.equal(0);
     });
 
     it("should reject a listing that is not from the given cook with MIXED_COOK_LISTINGS", async () => {
@@ -232,32 +253,50 @@ describe("quote", () => {
       const otherCook = await makeCook();
 
       const error = await rejection(
-        createQuote({
+        createCheckoutQuote({
           customerId,
           cookId: otherCook,
-          items: [{ listingId: listing.id, quantity: 1 }],
+          cartItemIds: [await addToCart(listing, 1)],
         }),
       );
 
       expect(error.code).to.equal(errors.MIXED_COOK_LISTINGS.code);
     });
 
-    it("should 404 LISTING_NOT_FOUND for an unknown listing", async () => {
+    it("should 404 CART_ITEM_NOT_FOUND for an unknown cart item", async () => {
       const listing = await makeListing(await makeCook());
 
       const error = await rejection(
-        createQuote({
+        createCheckoutQuote({
           customerId,
           cookId: listing.cookId,
-          items: [
-            { listingId: listing.id, quantity: 1 },
-            { listingId: "6f1c2c2e-4a8b-4a55-9d0e-2b7f3f1a9c01", quantity: 1 },
+          cartItemIds: [
+            await addToCart(listing, 1),
+            "6f1c2c2e-4a8b-4a55-9d0e-2b7f3f1a9c01",
           ],
         }),
       );
 
       expect(error.statusCode).to.equal(404);
-      expect(error.code).to.equal(errors.LISTING_NOT_FOUND.code);
+      expect(error.code).to.equal(errors.CART_ITEM_NOT_FOUND.code);
+    });
+
+    it("should 404 CART_ITEM_NOT_FOUND for another customer's cart item", async () => {
+      const listing = await makeListing(await makeCook());
+      const otherCustomer = await makeUser(UserRole.CUSTOMER);
+      const cartItemId = await addToCart(listing, 1, otherCustomer);
+
+      const error = await rejection(
+        createCheckoutQuote({
+          customerId,
+          cookId: listing.cookId,
+          cartItemIds: [cartItemId],
+        }),
+      );
+
+      expect(error.statusCode).to.equal(404);
+      expect(error.code).to.equal(errors.CART_ITEM_NOT_FOUND.code);
+      expect(await CheckoutQuoteEntity.count()).to.equal(0);
     });
 
     it("should reject listings from different cooks with MIXED_COOK_LISTINGS", async () => {
@@ -265,12 +304,12 @@ describe("quote", () => {
       const b = await makeListing(await makeCook());
 
       const error = await rejection(
-        createQuote({
+        createCheckoutQuote({
           customerId,
           cookId: a.cookId,
-          items: [
-            { listingId: a.id, quantity: 1 },
-            { listingId: b.id, quantity: 1 },
+          cartItemIds: [
+            await addToCart(a, 1),
+            await addToCart(b, 1),
           ],
         }),
       );
@@ -284,12 +323,12 @@ describe("quote", () => {
       const b = await makeListing(cook, { date: "2026-12-19" });
 
       const error = await rejection(
-        createQuote({
+        createCheckoutQuote({
           customerId,
           cookId: cook,
-          items: [
-            { listingId: a.id, quantity: 1 },
-            { listingId: b.id, quantity: 1 },
+          cartItemIds: [
+            await addToCart(a, 1),
+            await addToCart(b, 1),
           ],
         }),
       );
@@ -401,12 +440,12 @@ describe("quote", () => {
 
       await rejection(quoteOne(listing));
 
-      expect(await QuoteEntity.count()).to.equal(0);
+      expect(await CheckoutQuoteEntity.count()).to.equal(0);
     });
   });
 
   it("should fail the request when the quote cannot be stored", async () => {
-    sinon.stub(QuoteEntity, "save").rejects(new Error("db down"));
+    sinon.stub(CheckoutQuoteEntity, "save").rejects(new Error("db down"));
     const listing = await makeListing(await makeCook());
 
     const error = await rejection(quoteOne(listing));

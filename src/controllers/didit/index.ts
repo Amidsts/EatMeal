@@ -299,9 +299,9 @@ async function buildVerificationData({
 }
 
 export async function processStaleDiditWebhookEvents(
-  olderThanMinutes = 5,
+  delayThresholdInMinutes = 5,
 ): Promise<void> {
-  const stuck = await DiditWebhookEventEntity.getStuckEvents(olderThanMinutes);
+  const stuck = await DiditWebhookEventEntity.getStuckEvents(delayThresholdInMinutes);
   for (const event of stuck) {
     await enqueueDiditWebhookEvent(event.id);
   }

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { PaystackWebhookEventEntity } from "models/paystackWebhookEvent/webhook_event.entity";
+import { PaystackWebhookEventEntity } from "models/paystackWebhookEvent/paystack_webhook_event.entity";
 import { enqueuePaystackWebhookEvent } from "workers/queues";
 import { RouteError } from "configs/errors";
 import appConfig from "configs";
@@ -30,15 +30,11 @@ export function verifyPaystackSignature(
   }
 }
 
-/**
- * Webhook handler, ack fast and return.
- * Durably persist the event, then enqueue it for out-of-band processing.
- */
 export async function queuePaystackWebhookEvent(
   payload: PaystackWebhookEvent & { data: { id: number } },
 ): Promise<void> {
   const webhookEvent = await PaystackWebhookEventEntity.insertData({
-    // Paystack's data.id is numeric; webhook_events.event_id is varchar
+    // Paystack's data.id is numeric; paystack_webhook_events.event_id is varchar
     eventId: String(payload.data.id),
     eventType: payload.event,
     payload,
@@ -54,28 +50,6 @@ export async function queuePaystackWebhookEvent(
 
   await enqueuePaystackWebhookEvent(webhookEvent.id);
 }
-
-/**
- * Mitigates the dual-write gap: a row can be durably stored but never
- * enqueued (process crash between the two writes, Redis blip, etc). Re-enqueues
- * anything still unprocessed after `olderThanMinutes`.
- * Not wired to a scheduler yet — call this from a cron/periodic-job runner
- * once one exists in this codebase.
- */
-// export async function processStalePaystackWebhookEvents(
-//   olderThanMinutes: number = 5,
-// ): Promise<void> {
-//   const stuck = await PaystackWebhookEventEntity.getStuckEvents(olderThanMinutes);
-//   if (!stuck.length) return;
-
-//   logger.info("re-enqueueing stuck paystack webhook events", {
-//     count: stuck.length,
-//   });
-
-//   for (const event of stuck) {
-//     await enqueuePaystackWebhookEvent(event.id);
-//   }
-// }
 
 export async function processPaystackWebhookEvent(data: {
   webhookEventId: string;
@@ -94,7 +68,7 @@ export async function processPaystackWebhookEvent(data: {
   const payload = webhookEvent.payload as unknown as PaystackWebhookEvent;
   const eventType = (payload?.event ?? "").split(".")[0];
   switch (eventType) {
-    // charge: paystack has collected money
+    // charge: paystack collected money
     case "charge":
       await processChargeEvent(payload as PaystackChargeWebhookEvent);
       break;

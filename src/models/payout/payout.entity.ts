@@ -7,8 +7,6 @@ import {
   BaseEntity,
   FindOptionsWhere,
   Index,
-  In,
-  LessThan,
   ManyToOne,
   JoinColumn,
 } from "typeorm";
@@ -133,19 +131,6 @@ export class Payouts extends BaseEntity {
       { referenceId: payout.id },
     );
     return payout;
-  }
-
-  static async getStuck(
-    olderThanMinutes: number,
-    take: number = 50,
-  ): Promise<Payouts[]> {
-    return this.find({
-      where: {
-        status: In([PayoutStatus.PROCESSING, PayoutStatus.SENT_FOR_PAYOUT]),
-        updatedAt: LessThan(new Date(Date.now() - olderThanMinutes * 60_000)),
-      },
-      take,
-    });
   }
 
   static async getDailyTotal(userId: string): Promise<string> {

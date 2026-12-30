@@ -278,6 +278,21 @@ export const errors = {
     message: "Your available balance is not enough",
     code: "wallet_insufficient_balance",
   },
+  WALLET_FUNDING_IN_PROGRESS: {
+    message: "This wallet funding is already being processed",
+    code: "wallet_funding_in_progress",
+  },
+  WALLET_FUNDING_TRANSACTION_NOT_SUCCESSFUL: (
+    reference: string,
+    status: string,
+  ) => ({
+    message: `wallet funding transaction ${reference} is ${status}, not success`,
+    code: "wallet_funding_transaction_not_successful",
+  }),
+  WALLET_FUNDING_NUBAN_NOT_FOUND: (reference: string) => ({
+    message: `no nuban matches wallet funding transaction ${reference}`,
+    code: "wallet_funding_nuban_not_found",
+  }),
   TRANSFER_NOT_FOUND: {
     message: "Transfer not found",
     code: "transfer_not_found",

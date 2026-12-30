@@ -47,24 +47,5 @@ export class LedgerEntriesEntity extends BaseEntity {
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
 
-  static async writeLedgerEntries(
-    transfer: TransferEntity,
-    journalId: string,
-    manager: EntityManager,
-  ): Promise<void> {
-    await manager.getRepository(LedgerEntriesEntity).insert([
-      {
-        journalId,
-        userId: transfer.senderId,
-        currency: transfer.currency,
-        amount: negateValue(transfer.originAmount),
-      },
-      {
-        journalId,
-        userId: transfer.recipientId,
-        currency: transfer.currency,
-        amount: transfer.destinationAmount,
-      },
-    ]);
-  }
+
 }

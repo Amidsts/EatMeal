@@ -12,7 +12,7 @@ import {
   TransferType,
 } from "models/transfers/transfer.types";
 import { errors } from "utils/errors";
-import { compareValue } from "utils/money";
+import { compareValue, negateValue } from "utils/money";
 
 export async function createTransfer({
   quote,
@@ -56,12 +56,12 @@ export async function createTransfer({
 
 export async function executeTransfer({
   transferId,
+  hasLedgerEntries = false,
   pendingFundId,
-  beforeTransferValue,
 }: {
   transferId: string;
+  hasLedgerEntries?: boolean;
   pendingFundId?: string;
-  beforeTransferValue?: () => Promise<void>;
 }): Promise<void> {
   const transfer = await TransferEntity.findOneBy({ id: transferId });
   if (!transfer) throw new InternalError(errors.TRANSFER_NOT_FOUND);
@@ -76,9 +76,7 @@ export async function executeTransfer({
     );
   }
 
-  const hasLedgerEntries = await LedgerEntriesEntity.existsBy({ journalId });
   if (!hasLedgerEntries) {
-    await beforeTransferValue?.();
     await transferValue({ transfer, journalId, pendingFundId });
   }
 
@@ -98,7 +96,7 @@ export async function transferValue({
   pendingFundId?: string;
 }): Promise<void> {
   const { senderId, originAmount, currency } = transfer;
-  //TODO: throw if sender and recipient are the same
+
   try {
     await AppDataSource.transaction(async (manager) => {
       if (senderId !== getBaseUserId(currency)) {
@@ -115,14 +113,54 @@ export async function transferValue({
         }
       }
 
-      await LedgerEntriesEntity.writeLedgerEntries(
-        transfer,
-        journalId,
-        manager,
-      );
+      await manager.getRepository(LedgerEntriesEntity).insert([
+        {
+          journalId,
+          userId: transfer.senderId,
+          currency: transfer.currency,
+          amount: negateValue(transfer.originAmount),
+        },
+        {
+          journalId,
+          userId: transfer.recipientId,
+          currency: transfer.currency,
+          amount: transfer.destinationAmount,
+        },
+      ]);
     });
   } catch (error) {
     await TransferEntity.failTransfer(transfer.id);
     throw error;
   }
+}
+
+export async function reverseTransfer({
+  transfer,
+  pendingFundId,
+}: {
+  transfer: TransferEntity;
+  pendingFundId?: string;
+}): Promise<TransferEntity> {
+  const { journalId } = transfer;
+  if (!journalId) {
+    throw new InternalError(
+      errors.TRANSFER_INVARIANT_VIOLATION("transfer has no journal"),
+    );
+  }
+
+  const reversedTransfer = await TransferEntity.create({
+    type: TransferType.REVERSAL,
+    referenceType: transfer.referenceType,
+    referenceId: transfer.referenceId,
+    linkedAccountId: transfer.linkedAccountId,
+    originAmount: transfer.destinationAmount,
+    currency: transfer.currency,
+    destinationAmount: transfer.originAmount,
+    senderId: transfer.recipientId,
+    recipientId: transfer.senderId,
+  }).save();
+
+  await transferValue({ transfer: reversedTransfer, journalId, pendingFundId });
+
+  return reversedTransfer;
 }

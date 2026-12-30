@@ -4,7 +4,6 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  EntityManager,
   Index,
   JoinColumn,
   ManyToOne,
@@ -58,26 +57,4 @@ export class PendingFundEntity extends BaseEntity {
   @ManyToOne(() => UserEntity)
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
-
-  static async closePendingFund(
-    {
-      referenceType,
-      referenceId,
-      status,
-    }: {
-      referenceType: PendingFundReferenceType;
-      referenceId: string;
-      status: PendingFundStatus.RELEASED | PendingFundStatus.CANCELED;
-    },
-    manager?: EntityManager,
-  ): Promise<boolean> {
-    const repo = manager
-      ? manager.getRepository(PendingFundEntity)
-      : this.getRepository();
-    const result = await repo.update(
-      { referenceType, referenceId, status: PendingFundStatus.PENDING },
-      { status },
-    );
-    return result.affected === 1;
-  }
 }

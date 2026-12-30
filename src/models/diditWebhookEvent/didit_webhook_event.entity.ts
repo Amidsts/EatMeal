@@ -54,9 +54,9 @@ export class DiditWebhookEventEntity extends BaseEntity {
   }
 
   static async getStuckEvents(
-    olderThanMinutes: number = 5,
+    delayThresholdInMinutes: number = 5,
   ): Promise<DiditWebhookEventEntity[]> {
-    const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
+    const cutoff = new Date(Date.now() - delayThresholdInMinutes * 60 * 1000);
     return this.find({
       where: { processedAt: IsNull(), createdAt: LessThan(cutoff) },
     });

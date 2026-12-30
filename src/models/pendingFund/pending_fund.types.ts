@@ -10,7 +10,3 @@ export enum PendingFundReferenceType {
   WALLET_FUNDING = "WALLET_FUNDING",
 }
 
-export enum PendingFundParkReason {
-  NO_MATCH = "NO_MATCH",
-  MAX_BALANCE = "MAX_BALANCE",
-}

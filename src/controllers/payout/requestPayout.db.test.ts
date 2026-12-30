@@ -292,7 +292,7 @@ describe("payout request", () => {
           .transferId,
       ).to.equal(null);
     });
-    it("should fail the payout and send nothing when the money cannot move", async () => {
+    it("should leave the payout PENDING and send nothing when the money cannot move", async () => {
       const initiate = stubPaystackAccepts();
       sinon
         .stub(transfers, "executeTransfer")
@@ -304,11 +304,11 @@ describe("payout request", () => {
       );
 
       const payout = await Payouts.findOneByOrFail({ transferQuoteId: quote.id });
-      expect(payout.status).to.equal(PayoutStatus.FAILED);
+      expect(payout.status).to.equal(PayoutStatus.PENDING);
       expect(
         (await TransferEntity.findOneByOrFail({ id: payout.transferId }))
           .status,
-      ).to.equal(TransferStatus.FAILED);
+      ).to.equal(TransferStatus.PENDING);
       expect(
         (await TransferQuoteEntity.findOneByOrFail({ id: quote.id }))
           .transferId,
@@ -316,7 +316,7 @@ describe("payout request", () => {
       sinon.assert.notCalled(initiate);
     });
 
-    it("should leave the payout for processStalePayouts when paystack does not accept it", async () => {
+    it("should leave the payout SENT_FOR_PAYOUT when paystack does not accept it", async () => {
       sinon.stub(paystackClient, "initiatePaystackTransfer").resolves({
         status: false,
         message: "Insufficient balance",
@@ -330,7 +330,7 @@ describe("payout request", () => {
           .status,
       ).to.equal(TransferStatus.SETTLED);
     });
-    it("should leave the payout for processStalePayouts on a 4xx from paystack", async () => {
+    it("should leave the payout SENT_FOR_PAYOUT on a 4xx from paystack", async () => {
       sinon.stub(paystackClient, "initiatePaystackTransfer").rejects({
         response: { status: 400, data: { message: "Invalid recipient" } },
       });
@@ -344,7 +344,7 @@ describe("payout request", () => {
       ).to.equal("600.000000");
     });
 
-    it("should leave the payout for processStalePayouts when paystack's outcome is unknown", async () => {
+    it("should leave the payout SENT_FOR_PAYOUT when paystack's outcome is unknown", async () => {
       sinon
         .stub(paystackClient, "initiatePaystackTransfer")
         .rejects({ response: { status: 502 }, message: "bad gateway" });

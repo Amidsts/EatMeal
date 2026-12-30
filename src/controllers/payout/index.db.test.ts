@@ -1,5 +1,6 @@
 import { expect } from "chai";
 import sinon from "sinon";
+import { Repository } from "typeorm";
 import * as paystackClient from "controllers/paystack/client";
 import {
   PaystackTransfer,
@@ -344,7 +345,7 @@ describe("payout controller", () => {
     it("should fail the reversal and leave the payout when the ledger write breaks, then refund once on retry", async () => {
       const payout = await makePayout(bola, "400");
       const writeEntries = sinon
-        .stub(LedgerEntriesEntity, "writeLedgerEntries")
+        .stub(Repository.prototype, "insert")
         .rejects(new Error("connection lost"));
 
       await expect(

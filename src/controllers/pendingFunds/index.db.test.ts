@@ -64,11 +64,10 @@ describe("pending funds controller", () => {
 
   it("should ignore released and canceled funds and other users' funds", async () => {
     const { referenceType, referenceId } = await block("3000");
-    await PendingFundEntity.closePendingFund({
-      referenceType,
-      referenceId,
-      status: PendingFundStatus.CANCELED,
-    });
+    await PendingFundEntity.update(
+      { referenceType, referenceId, status: PendingFundStatus.PENDING },
+      { status: PendingFundStatus.CANCELED },
+    );
     const bola = await makeWalletUser();
     await fundUser(bola, "100");
     await createPendingFund({
@@ -163,14 +162,15 @@ describe("pending funds controller", () => {
 
   it("should close a fund once, whichever final status comes first", async () => {
     const { referenceType, referenceId } = await block("3000");
-    const close = (
+    const close = async (
       status: PendingFundStatus.RELEASED | PendingFundStatus.CANCELED,
-    ) =>
-      PendingFundEntity.closePendingFund({
-        referenceType,
-        referenceId,
-        status,
-      });
+    ) => {
+      const { affected } = await PendingFundEntity.update(
+        { referenceType, referenceId, status: PendingFundStatus.PENDING },
+        { status },
+      );
+      return affected === 1;
+    };
 
     const results = await Promise.all([
       close(PendingFundStatus.RELEASED),

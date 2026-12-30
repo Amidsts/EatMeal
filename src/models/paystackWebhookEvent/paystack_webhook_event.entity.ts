@@ -5,11 +5,11 @@ import {
   CreateDateColumn,
   BaseEntity,
   Index,
-  LessThan,
+  Between,
   IsNull,
 } from "typeorm";
 
-@Index(["eventId"], { unique: true })
+@Index(["eventId", "eventType"], { unique: true })
 @Entity({ name: "paystack_webhook_events" })
 export class PaystackWebhookEventEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
@@ -58,14 +58,18 @@ export class PaystackWebhookEventEntity extends BaseEntity {
   }
 
   static async getStuckEvents(
-    olderThanMinutes: number = 5,
+    delayThresholdInMinutes: number = 5,
+    maxAgeInDays: number = 7,
   ): Promise<PaystackWebhookEventEntity[]> {
-    const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
+    const cutoff = new Date(Date.now() - delayThresholdInMinutes * 60 * 1000);
+    const oldest = new Date(Date.now() - maxAgeInDays * 24 * 60 * 60 * 1000);
     return this.find({
       where: {
         processedAt: IsNull(),
-        createdAt: LessThan(cutoff),
+        createdAt: Between(oldest, cutoff),
       },
+      order: { createdAt: "DESC" },
+      take: 500
     });
   }
 }

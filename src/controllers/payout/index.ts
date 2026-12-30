@@ -2,14 +2,14 @@ import { MoreThan } from "typeorm";
 import { validate as isUuid } from "uuid";
 import { InternalError } from "configs/errors";
 import { PaystackTransfer } from "controllers/paystack/types_paystack";
-import { transferValue } from "controllers/transfers";
+import { reverseTransfer } from "controllers/transfers";
 import { ActivityEntity } from "models/activity/activity.entity";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
 import { ReferenceType } from "models/ledgerEntries/type";
 import { Payouts } from "models/payout/payout.entity";
 import { PayoutStatus } from "models/payout/payout.types";
 import { TransferEntity } from "models/transfers/transfer.entity";
-import { TransferStatus, TransferType } from "models/transfers/transfer.types";
+import { TransferStatus } from "models/transfers/transfer.types";
 import { errors } from "utils/errors";
 import createLogger, { ModuleType } from "utils/logger";
 
@@ -48,21 +48,8 @@ export async function failPayout(
   }: { reason: string; transfer?: PaystackTransfer },
 ): Promise<void> {
   const { payout, transfer } = await ensureCanFailPayout(reference);
-  const journalId = transfer.journalId!;
 
-  const reversedTransfer = await TransferEntity.create({
-    type: TransferType.REVERSAL,
-    referenceType: transfer.referenceType,
-    referenceId: payout.id,
-    linkedAccountId: transfer.linkedAccountId,
-    originAmount: transfer.destinationAmount,
-    currency: transfer.currency,
-    destinationAmount: transfer.originAmount,
-    senderId: transfer.recipientId,
-    recipientId: transfer.senderId,
-  }).save();
-
-  await transferValue({ transfer: reversedTransfer, journalId });
+  const reversedTransfer = await reverseTransfer({ transfer });
 
   await Payouts.update(
     { id: payout.id },

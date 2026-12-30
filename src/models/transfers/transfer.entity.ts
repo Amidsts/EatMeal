@@ -80,8 +80,8 @@ export class TransferEntity extends BaseEntity {
   @Column({ name: "journal_id", type: "uuid", nullable: true })
   journalId: string | null;
 
-  @Column({ name: "linked_account_id", type: "uuid" })
-  linkedAccountId: string;
+  @Column({ name: "linked_account_id", type: "uuid", nullable: true })
+  linkedAccountId: string | null;
 
   @Column({
     name: "transfer_quote_id",

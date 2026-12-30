@@ -19,7 +19,7 @@ const logger = createLogger(ModuleType.Controller, "PAYSTACK_CLIENT");
 
 const { paystackSecretKey } = appConfig;
 
-const PAYSTACK_BASE_URL = "https://api.paystack.co";
+export const PAYSTACK_BASE_URL = "https://api.paystack.co";
 
 export const channelPaymentMethod: Record<string, PaymentMethod> = {
   card: PaymentMethod.CARD,

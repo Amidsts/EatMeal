@@ -13,6 +13,7 @@ import { BankAccountEntity } from "models/bankAccounts/bank_accounts.entity";
 import { UserEntity } from "models/users/users.entity";
 import { LinkedAccountType } from "./linked_accounts.types";
 
+@Index(["userId", "bankAccountId"], { unique: true })
 @Entity({ name: "linked_accounts" })
 export class LinkedAccountEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")

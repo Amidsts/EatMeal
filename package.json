@@ -14,6 +14,8 @@
     "migration:run": "typeorm migration:run -d build/models/datasource.js",
     "seed": "node build/jobs/one-off/seed.js",
     "seed:dev": "ts-node --transpile-only -r tsconfig-paths/register src/jobs/one-off/seed.ts",
+    "seed:banks": "node build/jobs/one-off/seedBanks.js",
+    "seed:banks:dev": "ts-node --transpile-only -r tsconfig-paths/register src/jobs/one-off/seedBanks.ts",
     "orchestrator": "node scripts/orchestrator.js",
     "orchestrator:status": "node scripts/orchestrator.js status",
     "ticket:done": "bash scripts/ticket-done.sh",

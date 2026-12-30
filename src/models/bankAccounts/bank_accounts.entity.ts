@@ -4,10 +4,12 @@ import {
   CreateDateColumn,
   Entity,
   FindOptionsWhere,
+  Index,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
 
+@Index(["accountNumber", "bankCode"], { unique: true })
 @Entity({ name: "bank_accounts" })
 export class BankAccountEntity extends BaseEntity {
   @PrimaryGeneratedColumn("uuid")
@@ -36,22 +38,6 @@ export class BankAccountEntity extends BaseEntity {
 
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt: Date;
-
-  static async getActiveBankAccount(
-    userId: string,
-  ): Promise<BankAccountEntity | null> {
-    return this.getRepository()
-      .createQueryBuilder("bankAccount")
-      .innerJoin(
-        "linked_accounts",
-        "linked",
-        "linked.bank_account_id = bankAccount.id",
-      )
-      .where("linked.user_id = :userId", { userId })
-      .andWhere("bankAccount.is_active = true")
-      .orderBy("bankAccount.created_at", "DESC")
-      .getOne();
-  }
 
   static async getBankAccount(
     criteria: FindOptionsWhere<BankAccountEntity>,

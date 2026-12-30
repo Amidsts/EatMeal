@@ -79,13 +79,13 @@ export const errors = {
     message: "Account does not exist",
     code: "account_not_found",
   },
+  BANK_ACCOUNT_IN_PROGRESS: {
+    message: "This bank account is already being added, please try again",
+    code: "bank_account_in_progress",
+  },
   BANK_ACCOUNT_NOT_RESOLVED: {
     message: "Bank account could not be verified",
     code: "bank_account_not_resolved",
-  },
-  BANK_ACCOUNT_NOT_FOUND: {
-    message: "No payout bank account found",
-    code: "bank_account_not_found",
   },
   EMAIL_REQUIRED: {
     message: "email is required",

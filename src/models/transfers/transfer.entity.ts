@@ -112,7 +112,7 @@ export class TransferEntity extends BaseEntity {
   @JoinColumn({ name: "admin_id" })
   admin: UserEntity;
 
-  @OneToOne(() => JournalEntity)
+  @ManyToOne(() => JournalEntity)
   @JoinColumn({ name: "journal_id" })
   journal: JournalEntity;
 

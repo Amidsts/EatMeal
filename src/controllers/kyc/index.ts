@@ -27,7 +27,7 @@ export async function startIdentityVerification(
 ): Promise<IdentitySession> {
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `kyc:identity:${userId}`,
-    45_000,
+    1_000 * 60 * 5,
   );
   if (lockExists) {
     throw new RouteError(errors.KYC_IDENTITY_VERIFICATION_IN_PROGRESS, 409);

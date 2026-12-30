@@ -1,4 +1,4 @@
-import { MoreThan, Not } from "typeorm";
+import { LessThan, Not } from "typeorm";
 import { InternalError } from "configs/errors";
 import { acquireRedlock, releaseRedlock } from "configs/redlock";
 import { getNumberConfig } from "controllers/config";
@@ -53,7 +53,7 @@ export async function processWalletFunding(reference: string): Promise<void> {
 
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `wallet_funding:${userId}`,
-    30_000,
+    1000 * 60 * 5,
   );
   if (lockExists) {
     throw new InternalError(errors.WALLET_FUNDING_IN_PROGRESS);
@@ -121,7 +121,7 @@ export async function failWalletFunding(reference: string): Promise<void> {
   const { id: walletFundingId, transferId, userId } = walletFunding;
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `wallet_funding:${userId}`,
-    30_000,
+    1000 * 60 * 5,
   );
   if (lockExists) {
     throw new InternalError(errors.WALLET_FUNDING_IN_PROGRESS);
@@ -193,8 +193,8 @@ async function reverseWalletFunding({
   });
   const isReversed = await LedgerEntriesEntity.existsBy({
     journalId: transfer.journalId!,
-    userId: transfer.senderId,
-    amount: MoreThan("0"),
+    userId: transfer.recipientId,
+    amount: LessThan("0"),
   });
   return isReversed
     ? await TransferEntity.findOneOrFail({

@@ -68,12 +68,14 @@ export async function requestPayout(
 ): Promise<Payouts> {
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `payout:${userId}`,
+    1000 * 60 * 5,
   );
   if (lockExists) {
     throw new RouteError(errors.PAYOUT_IN_PROGRESS, 400);
   }
 
   let payout: Payouts;
+  try {
   const quote = await verifyPayoutIsAllowed({ transferQuoteId, userId });
 
   const journal = await JournalEntity.save({
@@ -106,8 +108,9 @@ export async function requestPayout(
     logger.error(e.message);
   });
 
+}finally {
   await releaseRedlock(acquiredRedlock);
-
+  }
   await submitPayout(payout);
   return (await Payouts.getPayout({ id: payout.id }))!;
 }

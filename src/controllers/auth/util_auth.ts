@@ -98,6 +98,7 @@ export async function prepareLoginToken(
 ): Promise<SessionTokens> {
   const { acquiredRedlock, lockExists } = await acquireRedlock(
     `auth:login:${user.id}`,
+    1000 * 60 * 5,
   );
   if (lockExists) {
     throw new RouteError(errors.AUTH_LOGIN_IN_PROGRESS, 409);

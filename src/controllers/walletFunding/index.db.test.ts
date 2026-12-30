@@ -11,6 +11,7 @@ import { PaystackTransactionResponse } from "controllers/paystack/types_paystack
 import { getAccountBalanceAndPendingFunds } from "controllers/pendingFunds";
 import { JournalEntity } from "models/journals/journal.entity";
 import { LedgerEntriesEntity } from "models/ledgerEntries/ledger_entries.entity";
+import { AppDataSource } from "models/datasource";
 import { Nubans } from "models/nuban/nuban.entity";
 import { NubanType } from "models/nuban/nuban.types";
 import { PendingFundEntity } from "models/pendingFund/pending_fund.entity";
@@ -107,6 +108,21 @@ describe("processWalletFunding()", () => {
       journalId: transfer.journalId,
       userId: ada,
     });
+  }
+
+  async function loseCommitReply(run: () => Promise<void>) {
+    const transaction = AppDataSource.transaction.bind(
+      AppDataSource,
+    ) as (run: unknown) => Promise<unknown>;
+    const stub = sinon
+      .stub(AppDataSource, "transaction")
+      .callsFake(async (work: unknown) => {
+        await transaction(work);
+        throw new Error("connection lost");
+      });
+    await run();
+    sinon.assert.calledOnce(stub);
+    stub.restore();
   }
 
   async function expectNothingRecorded() {
@@ -264,6 +280,16 @@ describe("processWalletFunding()", () => {
       await expectReversedOnce();
     });
 
+    it("should reverse once when the commit reply was lost", async () => {
+      await processWalletFunding("ref-1");
+      failedAtPaystack();
+      await loseCommitReply(failCharge);
+
+      await failCharge();
+
+      await expectReversedOnce();
+    });
+
     it("should throw and keep the wallet funding when the money was spent", async () => {
       await processWalletFunding("ref-1");
       await PendingFundEntity.save({
@@ -283,6 +309,10 @@ describe("processWalletFunding()", () => {
       expect((await fundingOf("ref-1")).status).to.equal(
         WalletFundingStatus.SETTLED,
       );
+      const reversal = await TransferEntity.findOneByOrFail({
+        type: TransferType.REVERSAL,
+      });
+      expect(reversal.status).to.equal(TransferStatus.FAILED);
     });
   });
 
@@ -337,6 +367,15 @@ describe("processWalletFunding()", () => {
     expect(
       results.some(({ status }) => status === "fulfilled"),
     ).to.equal(true);
+    await expectCreditedOnce();
+  });
+
+  it("should credit once when the commit reply was lost", async () => {
+    await loseCommitReply(() => processWalletFunding("ref-1"));
+    await expectCreditedOnce();
+
+    await processWalletFunding("ref-1");
+
     await expectCreditedOnce();
   });
 

@@ -12,7 +12,10 @@ import {
   TransferType,
 } from "models/transfers/transfer.types";
 import { errors } from "utils/errors";
+import createLogger, { ModuleType } from "utils/logger";
 import { compareValue, negateValue } from "utils/money";
+
+const logger = createLogger(ModuleType.Controller, "TRANSFER");
 
 export async function createTransfer({
   quote,
@@ -128,10 +131,38 @@ export async function transferValue({
         },
       ]);
     });
-  } catch (error) {
-    await TransferEntity.failTransfer(transfer.id);
-    throw error;
+  } catch (error: any) {
+    logger.error("transfer value error", {
+      transferId: transfer.id,
+      journalId,
+      type: transfer.type,
+      error: error?.message,
+    });
+
+    const isFailed = await failTransfer({ transfer, journalId });
+    if (isFailed) throw error;
   }
+}
+
+async function failTransfer({
+  transfer,
+  journalId,
+}: {
+  transfer: TransferEntity;
+  journalId: string;
+}): Promise<boolean> {
+  const ledgerEntriesCount = await LedgerEntriesEntity.countBy({ journalId });
+  const movedValueCount = transfer.type === TransferType.REVERSAL ? 4 : 2;
+  if (ledgerEntriesCount === movedValueCount) return false;
+
+  logger.error("no money moved, failing transfer", {
+    transferId: transfer.id,
+    journalId,
+    type: transfer.type,
+    ledgerEntriesCount,
+  });
+  await TransferEntity.failTransfer(transfer.id);
+  return true;
 }
 
 export async function reverseTransfer({
@@ -158,9 +189,15 @@ export async function reverseTransfer({
     destinationAmount: transfer.originAmount,
     senderId: transfer.recipientId,
     recipientId: transfer.senderId,
+    journalId: transfer.journalId
   }).save();
 
   await transferValue({ transfer: reversedTransfer, journalId, pendingFundId });
 
+  //settle reverse transfer
+   await TransferEntity.update(
+     { id: reversedTransfer.id },
+     { status: TransferStatus.SETTLED },
+   );
   return reversedTransfer;
 }

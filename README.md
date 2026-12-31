@@ -1,16 +1,33 @@
-## Project
+# EatMeal
+ 
+EatMeal is a meal preorder platform. Customers order meals ahead from cooks, riders deliver them, and payment is held until the order is delivered.
+ 
+## Roles
+ 
+Each account has one role. A second role needs a separate account.
+ 
+| Role | What they do |
+|---|---|
+| Customer | Funds a wallet, preorders meals, receives deliveries |
+| Cook | Lists dishes, fulfils orders, withdraws earnings |
+| Rider | Reviews cook and rider applications; provisioned by seed or invite |
 
-EatMeal is a food pre-ordering platform connecting customers with home cooks, covering meal browsing, cart/checkout, wallet-based payments and order fulfillment.
+## Features
+ 
+- **Authentication:** passwordless sign-in by email code, with JWT access tokens, refresh rotation and role-based access.
+- **OTP:** verify and resend codes, with expiry, attempt and resend limits. Sensitive actions such as withdrawals and bank changes need a fresh code.
+- **Onboarding:** cooks and riders apply and are approved by an admin. Incomplete applications can be resumed.
+- **Dishes and listings:** cooks publish dishes for preorder. A dish with open listings cannot be archived.
+- **Cart:** items are grouped by delivery date and cook.
+- **Orders:** checkout and payment happen separately for each cook.
+- **Wallet and payment:** customers top up by bank transfer. The balance can be spent on meals but not withdrawn. Order funds are held until delivery.
+- **Delivery:** the fee is based on location, and delivery completes the order.
+- **Settlement and withdrawals:** held funds are released on delivery. Cooks and riders withdraw to a bank account on demand.
 
-## Database tests
-
-`*.db.test.ts` files run against a real Postgres + PostGIS, not stubs.
-
-```bash
-pnpm test:db:up   # starts postgis/postgis on localhost:5433 (docker-compose.yml, data in tmpfs)
-pnpm test:db      # mocha --config .mocharc.db.json
-```
-
-The suite rebuilds the schema (`synchronize(true)` + migrations) and truncates every table after each test, so it refuses to run unless the database name ends with `_test`. Override the target with `TEST_DATABASE_URL`. `pnpm test` skips these files.
-
-PostGIS is required in every environment (listings store `geography(Point,4326)`); production Postgres must allow `CREATE EXTENSION postgis` (migration `EnablePostgis`).
+## Tech stack
+ 
+| Area | Tools |
+|---|---|
+| Backend | Node.js, TypeScript, Express, TypeORM, Joi |
+| Data and queues | PostgreSQL, Redis (ioredis), BullMQ |
+| Payments | Paystack |
